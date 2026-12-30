@@ -149,6 +149,24 @@ export class Fabric {
     return this;
   }
 
+  /** Round pipe between two local points, closed at both ends. */
+  pipe(a: P3, b: P3, r: number, sides: number, look: Look = {}, ends: Look = look): this {
+    const p = (o: P3, i: number): P3 => {
+      const t = (i / sides) * Math.PI * 2, x = Math.cos(t) * r, y = Math.sin(t) * r;
+      return [o[0] + u.x * x + w.x * y, o[1] + u.y * x + w.y * y, o[2] + u.z * x + w.z * y];
+    };
+    d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    u.set(0, 1, 0).cross(d);
+    if (u.lengthSq() < 0.01) u.set(1, 0, 0);
+    u.normalize();
+    w.copy(d).cross(u);
+    for (let i = 0; i < sides; i++) {
+      this.quad(p(a, i), p(a, i + 1), p(b, i + 1), p(b, i), look);
+      this.quad(b, p(b, i), p(b, i + 1), p(b, i + 1), ends).quad(a, p(a, i + 1), p(a, i), p(a, i), ends);
+    }
+    return this;
+  }
+
   build(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));

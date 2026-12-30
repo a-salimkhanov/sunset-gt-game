@@ -39,6 +39,8 @@ export enum Skin {
 const LAYERS = 20;
 export const FIRST_LETTERED = Skin.SignsWide;
 
+/** Height of the tiled wall of the tunnel, 0.3 m of it below the road. */
+export const TUNNEL_WALL = 5.7;
 /** How many metres one repeat of a skin covers: width and height. */
 export const SPAN: Record<Skin.Office | Skin.Flats | Skin.Hotel | Skin.Old | Skin.Tower | Skin.Paving | Skin.Steel | Skin.Far | Skin.Tiles, readonly [number, number]> = {
   [Skin.Office]: [27, 28],
@@ -49,7 +51,7 @@ export const SPAN: Record<Skin.Office | Skin.Flats | Skin.Hotel | Skin.Old | Ski
   [Skin.Paving]: [6, 6],
   [Skin.Steel]: [8, 8],
   [Skin.Far]: [92, 104],
-  [Skin.Tiles]: [5, 3.5],
+  [Skin.Tiles]: [5, TUNNEL_WALL],
 };
 
 const WARM = ['#ffc36b', '#ffb04e', '#ffd595', '#ff9d45', '#ffe0b0'];
@@ -342,23 +344,36 @@ const posters: Painter = (b) => {
   });
 };
 
-/** Glazed tiles, a little different one by one, with a joint between the panels every 2.5 m. */
+/** One part of the wall of the tunnel from the kerb to the ceiling: navy tiles, a yellow band, white tiles, a steel edge every 5 m. */
 const tiles: Painter = (b) => {
-  const { c, rng } = b, tw = N / 16, th = N / 20;
-  fill(c, 'rgb(150,156,164)');
-  for (let j = 0; j < 20; j++)
-    for (let i = -1; i < 16; i++) {
-      const v = 214 + rng() * 22, x = (i + (j % 2) / 2) * tw + 1, y = j * th + 1;
-      fill(c, `rgb(${v - 6},${v},${v + 4})`, x, y, tw - 2, th - 2);
+  const { c, rng } = b, m = N / TUNNEL_WALL, COLS = 14, tw = N / COLS, th = 0.21 * m;
+  /** Canvas y of a height above the road; the wall starts 0.3 m below it. */
+  const at = (up: number): number => N - (up + 0.3) * m;
+  fill(c, 'rgb(128,136,146)');
+  for (let j = 0, y = at(1.42); y > at(4.95); j++, y -= th)
+    for (let i = -1; i < COLS; i++) {
+      const v = 212 + rng() * 20, x = (i + (j % 2) / 2) * tw + 1;
+      fill(c, `rgb(${v - 8},${v - 1},${v + 3})`, x, y - th + 1, tw - 1.6, th - 1.6);
       // The glaze catches light along its upper edge.
-      fill(c, 'rgba(255,255,255,0.55)', x + 1, y + 1, tw - 5, 2);
-      fill(c, 'rgba(90,100,116,0.22)', x, y + th - 5, tw - 2, 3);
+      fill(c, 'rgba(255,255,255,0.6)', x + 1, y - th + 2, tw - 5, 1.6);
+      fill(c, 'rgba(70,84,104,0.16)', x, y - 4, tw - 1.6, 2.4);
     }
-  for (const x of [0, N / 2]) {
-    fill(c, 'rgb(92,98,110)', x, 0, 5, N);
-    fill(c, 'rgba(255,255,255,0.5)', x + 5, 0, 1.5, N);
-  }
-  for (let k = 0; k < 14; k++) fill(c, 'rgba(120,112,100,0.10)', rng() * N, rng() * N * 0.5, 5 + rng() * 9, 60 + rng() * 200);
+  fill(c, 'rgb(16,22,44)', 0, at(1.30), N, N);
+  for (let j = 0, y = at(1.28); y < N; j++, y += th)
+    for (let i = -1; i < COLS; i++) {
+      const v = rng() * 12, x = (i + (j % 2) / 2) * tw + 1;
+      fill(c, `rgb(${26 + v},${44 + v},${96 + v * 2})`, x, y, tw - 1.6, th - 1.6);
+      fill(c, 'rgba(150,180,240,0.32)', x + 1, y + 1, tw - 5, 1.6);
+    }
+  fill(c, 'rgb(246,184,44)', 0, at(1.42), N, 0.12 * m);
+  fill(c, 'rgb(84,86,94)', 0, at(0.12), N, N);
+  fill(c, 'rgb(130,130,136)', 0, at(0.14), N, 3);
+  // Above: bare concrete behind the cables.
+  fill(c, 'rgb(74,78,90)', 0, 0, N, at(4.95));
+  // Dust that came down with the water, and the steel edge where the next part starts.
+  for (let k = 0; k < 16; k++) fill(c, 'rgba(110,98,84,0.07)', rng() * N, at(4.95), 4 + rng() * 9, 50 + rng() * 220);
+  fill(c, 'rgb(88,96,110)', 0, 0, 5, at(0.14));
+  fill(c, 'rgba(255,255,255,0.55)', 5, 0, 1.4, at(0.14));
 };
 
 /** Rows of `Panels` from the top: bare wall, wall with a stripe, six adverts in three rows, signs of the tunnel, warning stripes, waves. */
@@ -463,10 +478,24 @@ const panels: Painter = (b) => {
     c.fill();
   }
   fill(e, 'rgb(40,40,40)', 0, h, N, R);
+  // In the other half of that row: what comes after the tunnel.
+  b.lit(N / 2, h, N / 2, R, 'rgb(20,62,150)', 0.5);
+  for (const ctx of [c, e]) {
+    ctx.fillStyle = ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(N / 2 + 4, h + 4, N / 2 - 8, R - 8);
+    ctx.font = `800 27px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('СТАРЫЙ ГОРОД', N / 2 + 46, h + R / 2 + 1, N / 2 - 58);
+    ctx.beginPath();
+    for (const [px, py] of [[26, 14], [38, 30], [29, 30], [29, 50], [23, 50], [23, 30], [14, 30]]) ctx.lineTo(N / 2 + px, h + py);
+    ctx.fill();
+  }
   // The embankment has waves cast into its wall.
   wall(Panel.Waves);
   const w0 = Panel.Waves * R;
-  for (const [dy, colour, size] of [[24, 'rgba(96,92,98,0.5)', 5], [21, 'rgba(238,232,224,0.8)', 4], [38, 'rgba(96,92,98,0.4)', 4], [35.5, 'rgba(230,224,218,0.6)', 3]] as const) {
+  for (const [dy, colour, size] of [[25, 'rgba(110,106,112,0.26)', 7], [21, 'rgba(228,222,214,0.32)', 5], [40, 'rgba(110,106,112,0.2)', 5], [37, 'rgba(226,220,214,0.24)', 4]] as const) {
     c.strokeStyle = colour;
     c.lineWidth = size;
     c.beginPath();

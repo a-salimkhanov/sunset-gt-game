@@ -21,6 +21,7 @@ import { WetMirror } from './mirror';
 import type { Around } from './lamps';
 import { searchlights } from './searchlights';
 import { HAZE, makeEnvironment, makeMirror, makeSky } from './sky';
+import { buildParapet } from './parapet';
 import { strollers } from './people';
 import { Site } from './site';
 import { bayWater, wetRoad } from './wet';
@@ -49,7 +50,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials(cityAtlas(), beams.uniforms);
   wheel.build(materials.wall, group, wet.scene);
-  const put = (fabric: Fabric, name: string, ground: number): void => {
+  const put = (fabric: Fabric, name: string, ground: number | null): void => {
     if (fabric.empty) return;
     const mesh = new Mesh(fabric.build(), materials.wall);
     mesh.name = name;
@@ -57,9 +58,10 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     // Lines of sight are checked against `screens`.
     mesh.raycast = () => {};
     group.add(mesh);
-    wet.scene.add(mirrored(mesh, materials.wallMirror, ground));
+    if (ground !== null) wet.scene.add(mirrored(mesh, materials.wallMirror, ground));
   };
   site.parts.forEach((f, i) => put(f, `city-${i}`, 6));
+  buildParapet(site).forEach((f, i) => put(f, `wall-${i}`, null));
   put(site.downtown, 'downtown', 4);
   put(site.distant, 'skyline', 0);
   const halos = site.glows.build(materials.glow);

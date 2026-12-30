@@ -123,15 +123,24 @@ const MARSHALS: Roadside['marshals'] = [
   { s: 178, side: 1 }, { s: 486, side: 1 }, { s: 940, side: 1 }, { s: 1398, side: 1 }, { s: 1640, side: -1 }, { s: 2505, side: 1 }, { s: 2792, side: -1 }, { s: 3130, side: 1 }, { s: 3404, side: 1 },
 ];
 
+/** What is painted on a low wall: runs of adverts, a stripe, waves cast into it, or nothing. */
+export type WallStyle = 'adverts' | 'stripe' | 'waves' | 'bare';
+/** Low walls stand wherever houses or water are close; there is steel where there is room behind. Built by `parapet.ts`. */
+export const WALLS: readonly (Stretch & { style: WallStyle })[] = [
+  { from: 3490, to: 182, side: 1, style: 'adverts' },
+  { from: 3490, to: 182, side: -1, style: 'adverts' },
+  { from: 474, to: 1396, side: -1, style: 'waves' },
+  { from: 1396, to: 1736, side: -1, style: 'bare' },
+  { from: 1736, to: 2520, side: 1, style: 'stripe' },
+  { from: 1736, to: 2520, side: -1, style: 'stripe' },
+  { from: 2520, to: TUNNEL.from, side: 1, style: 'bare' },
+  { from: 2520, to: TUNNEL.from, side: -1, style: 'bare' },
+  { from: TUNNEL.to, to: 2830, side: 1, style: 'bare' },
+  { from: TUNNEL.to, to: 2830, side: -1, style: 'bare' },
+];
+
 export const ROADSIDE: Roadside = {
-  // Low walls wherever houses or water are close; steel where there is room behind.
-  fence: (track, s, side) => {
-    if (inside(track, s, BRIDGE, 20)) return 'wall';
-    if (inside(track, s, AVENUE, 10)) return 'wall';
-    if (inside(track, s, BAY)) return side < 0 ? 'wall' : 'rail';
-    if (inside(track, s, { from: 2500, to: 2830 })) return 'wall';
-    return inside(track, s, PORT) && side < 0 ? 'wall' : 'rail';
-  },
+  fence: (track, s, side) => (WALLS.some((w) => w.side === side && inside(track, s, w)) ? 'none' : 'rail'),
   tyres: TYRES,
   signs: SIGNS,
   adverts: ADVERTS,
