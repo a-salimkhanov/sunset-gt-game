@@ -8,7 +8,7 @@ import { figureTable, figures } from '../figures';
 import { Screen } from '../front';
 import { button, chip, sheet } from '../kit';
 import { item } from '../nav';
-import { T, money, number } from '../strings';
+import { T, money, number, stop } from '../strings';
 
 /** Used cars, printed like a page of small ads. */
 export class MarketScreen extends Screen {
@@ -35,7 +35,7 @@ export class MarketScreen extends Screen {
   }
 
   override enter(): void {
-    this.front.app.showroom.pose({ x: 0.5, y: 0.14, dist: 11 });
+    this.front.app.showroom.pose({ x: 0.42, y: 0.26, dist: 11.5 });
     this.list = market(this.career.state);
     this.present();
   }
@@ -57,7 +57,7 @@ export class MarketScreen extends Screen {
     if (left < 0) return front.say(T.noMoney(-left));
     const { name } = carById(l.model);
     front.ask({
-      title: T.market.ask(`${name}, ${l.year}`), text: `${money(l.price)}. ${T.market.left(left)}.`, yes: T.market.buy, no: T.cancel,
+      title: T.market.ask(`${name}, ${l.year}`), text: T.market.deal(l.price, left), yes: T.market.buy, no: T.cancel,
       onYes: () => {
         if (!career.buyUsed(l)) return;
         front.say(T.market.bought);
@@ -86,7 +86,7 @@ export class MarketScreen extends Screen {
         el('aside.data', {},
           el('h3', {}, `${base.maker} ${base.name}`, el('small', {}, T.market.days(ad.days))),
           el('p', {}, T.cars[base.id] ?? ''),
-          el('p.wear', {}, hp < was ? T.market.wear(hp, was) : T.market.fresh, ...(extras.length ? [`. ${T.market.extra} ${extras.join(', ')}`] : [])),
+          el('p.wear', {}, stop(hp < was ? T.market.wear(hp, was) : T.market.fresh), ...(extras.length ? [` ${T.market.extra} ${extras.join(', ')}.`] : [])),
           figureTable(['hp', 'mass', 't100', 'topKmh', 'brake100', 'grip80'], figures(spec, this.refresh)),
           el('div.row', {}, button('buy', `${T.market.buy} за ${number(ad.price)}`, () => this.buy(ad), ad.price > career.state.credits ? 'poor' : ''))),
       );

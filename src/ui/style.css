@@ -272,6 +272,11 @@ body {
   bottom: 3vh;
 }
 
+/* The race panel already counts the laps. */
+.times.short .row:first-child {
+  display: none;
+}
+
 .race,
 .test {
   position: absolute;

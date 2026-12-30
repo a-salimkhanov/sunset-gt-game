@@ -8,7 +8,7 @@ import { dyno, figureTable, figures } from '../figures';
 import { Screen } from '../front';
 import { button, chip, sheet } from '../kit';
 import { item } from '../nav';
-import { T, money } from '../strings';
+import { T, money, stop } from '../strings';
 import { WorkshopScreen } from './workshop';
 
 export class GarageScreen extends Screen {
@@ -29,7 +29,7 @@ export class GarageScreen extends Screen {
   }
 
   override enter(): void {
-    this.front.app.showroom.pose({ x: 0.42, y: 0.1, dist: 10.5 });
+    this.front.app.showroom.pose({ x: 0.42, y: 0.26, dist: 11.5 });
     this.present();
   }
 
@@ -96,7 +96,7 @@ export class GarageScreen extends Screen {
         el('div.about', {},
           el('h3', {}, `${base.maker} ${base.name}, ${car.year}`),
           ...(state.firstCar === car.uid ? [el('p.badge', {}, T.garage.first)] : []),
-          el('p', {}, `${car.bought.price ? T.garage.bought(car.bought.day, car.bought.price) : T.garage.gift}. ${T.garage.record(car.races, car.wins)}, ${T.garage.parts(parts)}.`)),
+          el('p', {}, `${stop(car.bought.price ? T.garage.bought(car.bought.day, car.bought.price) : T.garage.gift)} ${T.garage.record(car.races, car.wins)}, ${T.garage.parts(parts)}.`)),
         el('div.row', {},
           button('tune', T.garage.tune, () => {
             career.drive(car.uid);

@@ -14,21 +14,22 @@ import { SchoolScreen } from './school';
 import { WorkshopScreen } from './workshop';
 
 /** Places along the pass: distance round the lap, metres to the left of the road, and which way the sign hangs. */
-const PLACES: Record<string, { s: number; side: number; hang: 'left' | 'right' }> = {
-  races: { s: 250, side: -60, hang: 'left' },
-  garage: { s: 3760, side: 70, hang: 'right' },
-  workshop: { s: 3180, side: -70, hang: 'right' },
-  market: { s: 2760, side: -70, hang: 'right' },
-  Halden: { s: 2210, side: -90, hang: 'right' },
-  Tessaro: { s: 1560, side: -60, hang: 'left' },
-  Nomi: { s: 1080, side: -60, hang: 'left' },
-  school: { s: 620, side: 90, hang: 'left' },
+const PLACES: Record<string, { s: number; side: number; hang: 'west' | 'east' }> = {
+  races: { s: 250, side: -60, hang: 'west' },
+  garage: { s: 3760, side: 70, hang: 'east' },
+  workshop: { s: 3180, side: 80, hang: 'east' },
+  market: { s: 2760, side: -70, hang: 'east' },
+  Halden: { s: 2210, side: 90, hang: 'west' },
+  Tessaro: { s: 1560, side: -60, hang: 'west' },
+  Nomi: { s: 890, side: 70, hang: 'west' },
+  school: { s: 540, side: 90, hang: 'west' },
 };
 
 /** Home of the career: a road map of the pass with every place on it. */
 export class TownScreen extends Screen {
   /** The welcome has been said on this visit. */
   private greeted = false;
+  private empty = false;
 
   constructor(front: Screen['front']) {
     super(front, 'town');
@@ -38,10 +39,13 @@ export class TownScreen extends Screen {
   override enter(): void {
     const { app, career } = this.front;
     app.showroom.setRing();
-    app.showroom.pose({ x: -0.52, y: -0.06, dist: 13 });
+    app.showroom.pose({ x: -0.62, y: -0.04, dist: 15 });
     const car = career?.car;
     if (car) void app.showroom.show(career.spec(car));
     else app.showroom.clear();
+    // The first car is bought: from here the road leads to the races.
+    if (car && this.empty) this.cursor = 'races';
+    this.empty = !car;
     if (this.greeted || career!.state.cars.length || career!.state.stats.spent) return;
     this.greeted = true;
     this.front.ask({ title: T.intro.title, text: T.intro.text, yes: T.intro.go, no: T.back, onYes: () => this.visit('market') });

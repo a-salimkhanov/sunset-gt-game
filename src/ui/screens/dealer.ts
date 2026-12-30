@@ -33,7 +33,7 @@ export class DealerScreen extends Screen {
 
   override enter(): void {
     const { showroom } = this.front.app;
-    showroom.pose({ x: 0.42, y: 0.12, dist: 10.5 });
+    showroom.pose({ x: 0.42, y: 0.26, dist: 11.5 });
     showroom.setRing(MAKER_COLOR[this.maker]);
     void showroom.show(this.car);
   }
@@ -57,7 +57,7 @@ export class DealerScreen extends Screen {
     const left = career.state.credits - price;
     if (left < 0) return front.say(T.noMoney(-left));
     front.ask({
-      title: T.market.ask(`${car.maker} ${car.name}`), text: `${money(price)}. ${T.market.left(left)}.`, yes: T.dealer.buy, no: T.cancel,
+      title: T.market.ask(`${car.maker} ${car.name}`), text: T.market.deal(price, left), yes: T.dealer.buy, no: T.cancel,
       onYes: () => {
         if (!career.buyNew(car.id, car.paint)) return;
         front.app.showroom.setRing();

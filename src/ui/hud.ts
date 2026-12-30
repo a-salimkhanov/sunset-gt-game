@@ -239,7 +239,7 @@ export class Hud {
     setText(this.gear, gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear));
     setText(this.mode, `${car.assists.automatic ? T.auto : T.manual}${car.assists.tractionControl > 0 ? ` ${T.tc}` : ''}`);
     this.dial.classList.toggle('shift', state[S.rpm] > car.spec.engine.redlineRpm * 0.97);
-    setText(this.now, laps.running ? formatTime(laps.current) : T.outLap);
+    setText(this.now, laps.running ? formatTime(laps.current) : this.raceBlock ? formatTime(0) : T.outLap);
     setText(this.best, formatTime(laps.best));
     setText(this.last, formatTime(laps.last));
     setText(this.lapNo, String(laps.laps + (laps.running ? 1 : 0)));

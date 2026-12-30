@@ -39,7 +39,7 @@ export class RacesScreen extends Screen {
   }
 
   override enter(): void {
-    this.front.app.showroom.pose({ x: 0.52, y: 0.16, dist: 11 });
+    this.front.app.showroom.pose({ x: 0.6, y: 0.04, dist: 14 });
     this.present();
   }
 
@@ -93,6 +93,7 @@ export class RacesScreen extends Screen {
     const box = el('div.stages.series', {},
       el('h3', {}, name), el('p', {}, about),
       el('p.limits', {}, ...limitText(series.limits).map((t) => el('span', {}, t)), el('span', {}, series.licence ? T.races.licence(T.licences[series.licence - 1]) : T.races.free)),
+      el('p.field', {}, T.races.field([...new Set(series.field.map((f) => carById(f.model).name))].join(', '))),
       el(`p.${licensed && fits ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? T.races.fits(carName) : T.races.fails(carName)));
 
     if (licensed && !fits) {

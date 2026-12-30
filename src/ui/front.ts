@@ -195,8 +195,9 @@ export class Front {
   }
 
   private remember(): void {
-    const { top } = this;
-    if (top) top.cursor = this.nav.current?.dataset.k ?? top.cursor;
+    const { top, nav } = this;
+    // While screens change, the cursor may still stand on the one before.
+    if (top && nav.root === top.root) top.cursor = nav.current?.dataset.k ?? top.cursor;
   }
 
   ask(q: Question): void {

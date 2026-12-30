@@ -112,7 +112,7 @@ export function figureTable(keys: readonly FigureKey[], now: Known, other: Known
 
 /** Power and torque over engine speed. The dashed pair is the car as it is, the solid one with the part. */
 export function dyno(now: CarSpec, other: CarSpec | null = null): HTMLElement {
-  const W = 300, H = 116, L = 4, B = 16;
+  const W = 300, H = 122, L = 4, B = 19;
   const all = other ? [now, other] : [now];
   const maxRpm = Math.max(...all.map((s) => s.engine.limiterRpm));
   const curve = (s: CarSpec): { rpm: number; nm: number; hp: number }[] => {

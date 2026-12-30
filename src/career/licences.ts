@@ -134,23 +134,29 @@ class StopPilot implements Driver {
   drive(car: Vehicle, dt: number): void {
     this.pilot.drive(car, dt);
     const { spec } = car;
-    const left = Math.max(0.5, this.run.distance + (this.run.test.zone ?? 0) * 0.35 - this.run.progress);
+    const left = Math.max(0.1, this.run.distance + (this.run.test.zone ?? 0) * 0.35 - this.run.progress);
     const need = (car.speed * car.speed) / (2 * left);
-    const most = GRAVITY * spec.tires.front.mu;
-    if (need > most * this.courage) this.braking = true;
-    if (!this.braking) return;
+    // The deceleration this driver dares to plan with; the pedal then keeps to the plan.
+    const plan = GRAVITY * spec.tires.front.mu * this.courage;
+    if (need > plan) this.braking = true;
+    if (!this.braking) {
+      car.controls.throttle = 1;
+      car.controls.brake = 0;
+      return;
+    }
     // Drag may slow the car more than planned: then roll on instead of stopping short.
     const short = this.run.progress < this.run.distance + 0.5 && car.speed < 4;
     car.controls.throttle = short ? 0.35 : 0;
-    car.controls.brake = short ? 0 : car.speed < 1.5 ? 1 : clamp(need / (most * 0.8), 0, 1);
+    // The last metre is pressed out: a plan with no distance left would let the car creep on.
+    car.controls.brake = short ? 0 : car.speed < 1.5 || left < 1 ? 1 : clamp(this.courage + 6 * (need / plan - 1), 0, 1);
   }
 }
 
 /** How brave the autopilot is for gold, silver and bronze: grip it uses in corners, and how late it brakes. */
 export const PACE: readonly { skill: number; courage: number }[] = [
-  { skill: 0.93, courage: 0.78 },
+  { skill: 0.93, courage: 0.84 },
   { skill: 0.84, courage: 0.62 },
-  { skill: 0.74, courage: 0.46 },
+  { skill: 0.74, courage: 0.42 },
 ];
 
 /** Drives a test with the autopilot. Returns the time, or null when it did not pass. */

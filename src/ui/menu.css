@@ -261,10 +261,13 @@
 
 .left {
   grid-row: 2 / 4;
+  align-self: start;
   width: 38em;
+  max-height: 100%;
 }
 
 .left.wide {
+  align-self: stretch;
   width: 54em;
 }
 
@@ -303,6 +306,10 @@
   font-weight: 650;
 }
 
+.garage .left {
+  width: 46em;
+}
+
 /* Lists of cars. */
 .rows {
   display: grid;
@@ -327,6 +334,7 @@
 }
 
 .line b {
+  white-space: nowrap;
   font: italic 780 1.25em/1 var(--font);
 }
 
@@ -391,11 +399,18 @@
 
 .figures {
   display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 1em;
+  grid-template-columns: 1fr auto;
   font-size: 1.36em;
   line-height: 1.22;
   font-variant-numeric: tabular-nums;
+}
+
+.market .figures {
+  grid-template-columns: 1fr auto 1fr auto;
+}
+
+.market .figures dt:nth-of-type(even) {
+  padding-left: 1.4em;
 }
 
 .figures dt {
@@ -471,7 +486,7 @@
 
 .dyno text {
   fill: var(--faded);
-  font: 600 11px/1 var(--font);
+  font: 600 14px/1 var(--font);
   text-anchor: middle;
 }
 
@@ -837,7 +852,7 @@
   transform: translateY(-50%);
 }
 
-.front .sign.left {
+.front .sign.west {
   padding: 0.35em 0.8em 0.45em 1.1em;
   border: 0;
   border-right: 0.5em solid var(--maker);
@@ -935,9 +950,14 @@
   background: var(--paper);
 }
 
+.races .left,
+.school .left {
+  align-self: start;
+}
+
 .columns {
   display: grid;
-  grid-template-columns: 19em minmax(0, 1fr);
+  grid-template-columns: 20.5em minmax(0, 1fr);
   gap: 1.6em;
   min-height: 0;
 }
@@ -1034,6 +1054,7 @@
 .sheet .fine {
   padding: 0.12em 0.7em 0.18em;
   justify-self: start;
+  align-self: flex-start;
   background: #a5402c;
   color: #fff;
   font-weight: 620;

@@ -10,6 +10,8 @@ export const plural = (n: number, one: string, few: string, many: string): strin
   const d = Math.abs(n) % 100, u = d % 10;
   return `${number(n)}\u00a0${d > 10 && d < 20 ? many : u === 1 ? one : u >= 2 && u <= 4 ? few : many}`;
 };
+/** Ends a sentence; an abbreviation at its end already brought the full stop. */
+export const stop = (text: string): string => (text.endsWith('.') ? text : `${text}.`);
 const laps = (n: number): string => plural(n, 'круг', 'круга', 'кругов');
 const rivals = (n: number): string => plural(n, 'соперник', 'соперника', 'соперников');
 
@@ -134,7 +136,7 @@ export const T = {
     bought: (day: number, price: number): string => `Куплена в день ${day} за ${money(price)}`,
     record: (races: number, wins: number): string => (races ? `${plural(races, 'гонка', 'гонки', 'гонок')}, ${plural(wins, 'победа', 'победы', 'побед')}` : 'Ещё не гонялась'),
     sellAsk: (name: string): string => `Продать ${name}?`,
-    sellText: (price: number): string => `Дадут ${money(price)}. Детали уйдут вместе с машиной.`,
+    sellText: (price: number): string => `Дадут ${money(price)} Детали уйдут вместе с машиной.`,
     sellFirst: 'Это твоя первая машина. Второй такой не будет.',
     sellLast: 'Это единственная машина: без неё гонок не будет.',
     sold: (price: number): string => `Продано. +${money(price)}`,
@@ -154,7 +156,7 @@ export const T = {
     extra: 'Уже стоит:',
     buy: 'Купить',
     ask: (name: string): string => `Купить ${name}?`,
-    left: (left: number): string => `Останется ${money(left)}`,
+    deal: (price: number, left: number): string => `Цена ${money(price)} Останется ${money(left)}`,
     bought: 'Ключи твои!',
     note: 'Объявления меняются с каждым гоночным днём',
   },
@@ -318,6 +320,7 @@ export const T = {
       turbo: 'С турбиной',
       open: 'Любая машина',
     },
+    field: (names: string): string => `Приедут: ${names}`,
     round: (i: number): string => `Заезд ${i}`,
     laps,
     rivals,

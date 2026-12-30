@@ -30,7 +30,7 @@ export class SchoolScreen extends Screen {
   }
 
   override enter(): void {
-    this.front.app.showroom.pose({ x: 0.56, y: 0.22, dist: 12 });
+    this.front.app.showroom.pose({ x: 0.6, y: 0.4, dist: 14.5 });
     this.present();
   }
 
