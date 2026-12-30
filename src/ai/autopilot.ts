@@ -29,10 +29,12 @@ const TAIL = 0.25;
 /** How fast he gives way to somebody alongside, m/s. */
 const GIVE = 6;
 
-/** On gravel he lets the tail hang out: body slip he wants at the limit of the tyres, rad, and how hard he steers for it. */
-const HANG = 0.4, STEADY = 0.8;
+/** On gravel he lets the tail hang out: body slip he wants at the limit of the tyres, rad, less where the gas alone would push it further. */
+const HANG = { FWD: 0.4, AWD: 0.4, RWD: 0.28 } as const;
+/** How hard he steers for it, and how much of the gas he gives up for every radian too much. */
+const STEADY = 0.8, FOOT = 4;
 /** Slip angle of the front tyres at the limit there, share of the one at the peak. */
-const BITE = 0.42;
+const BITE = 0.6;
 
 type Slip = 'late' | 'wide' | 'lift';
 
@@ -298,7 +300,7 @@ export class Autopilot implements Driver {
     let angle = Math.atan(car.spec.wheelbase * k) + slip + catching + beside - car.angVel.y * 0.02 + v * k * 0.02;
     if (this.loose > 0) {
       const bend = smoothstep(0.35, 0.95, Math.abs(use)) * smoothstep(7, 14, v);
-      this.hang += (-Math.sign(use) * HANG * bend - this.hang) * Math.min(1, dt * 5);
+      this.hang += (-Math.sign(use) * HANG[car.spec.layout] * bend - this.hang) * Math.min(1, dt * 5);
       const bite = car.spec.tires.front.peakSlipAngle * SURFACES[Surface.Gravel].slipScale * BITE * use;
       const slide = Math.atan(car.spec.wheelbase * k) + bite + drift + (soon - this.hang) * STEADY + beside - (car.angVel.y - v * k) * 0.05;
       angle = lerp(angle, slide, this.loose);
@@ -401,6 +403,8 @@ export class Autopilot implements Driver {
     const slide = Math.max(...car.wheels.map((w) => (w.slipX > 0 ? w.rho : 0)));
     if (p > 0) p *= clamp(1.9 - slide * 0.8, v < 4 ? 0.6 : 0.15, 1);
     if (p > 0 && v > 7 && Math.abs(car.bodySlip - this.hang) > 0.12 + 0.08 * this.loose) p *= 0.5;
+    // More sideways than he meant to be on gravel: the gas goes before the slide costs him his speed.
+    if (p > 0 && v > 7 && this.loose > 0) p *= clamp(1 - (Math.abs(this.drift + this.sliding * CATCH) - Math.abs(this.hang) - 0.05) * FOOT * this.loose, 0.1, 1);
     if (this.slip === 'lift') p = Math.min(p, 0.1);
     this.pedal += clamp(p - this.pedal, -9 * dt, 5 * dt);
     c.throttle = Math.max(0, this.pedal);

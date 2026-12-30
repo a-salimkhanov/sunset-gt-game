@@ -1,9 +1,14 @@
 import { clamp, lerp } from '../core/math';
+import { gravelKit } from '../sim/gravel';
 import type { AxleSpec, CarSpec, DifferentialSpec, DriveLayout, TireSpec } from '../sim/spec';
+import type { TrackData } from '../track/types';
 import { offer } from './catalog';
 
-/** Part groups. Every group holds one fitted stage at a time; 0 or nothing means the factory part. */
-export const SLOTS = ['engine', 'turbo', 'exhaust', 'weight', 'gearbox', 'suspension', 'bars', 'diff', 'brakes', 'tires', 'aero'] as const;
+/**
+ * Part groups. Every group holds one fitted stage at a time; 0 or nothing means the factory part. The gravel kit is not
+ * part of the car on asphalt, so `tune` knows nothing of it: it waits in the garage, and `dressed` puts it on where it is needed.
+ */
+export const SLOTS = ['engine', 'turbo', 'exhaust', 'weight', 'gearbox', 'suspension', 'bars', 'diff', 'brakes', 'tires', 'aero', 'gravel'] as const;
 export type Slot = (typeof SLOTS)[number];
 
 /** Base price of every stage, credits. The length is the number of stages. */
@@ -19,6 +24,7 @@ const PRICES: Record<Slot, number[]> = {
   brakes: [600, 2200],
   tires: [650, 1800, 4400],
   aero: [1200, 4600],
+  gravel: [2400],
 };
 
 export const stagesOf = (slot: Slot): number => PRICES[slot].length;
@@ -87,11 +93,12 @@ const round = (v: number, step: number): number => Math.round(v / step) * step;
 /**
  * Grip of a softer compound. The gain shrinks towards `limit`, so the same tyre does a lot
  * for a city car and little for a car that already runs on slicks. A tall narrow car gets a
- * lower limit: with full slicks it would tip over instead of sliding.
+ * lower limit: with full slicks it would tip over instead of sliding. Loose stones do not care how
+ * soft the rubber is: on gravel every compound holds like the factory tyre.
  */
 const compound = (t: TireSpec, share: number, limit: number): TireSpec => {
   const mu = t.mu + Math.max(0, limit - t.mu) * share;
-  return { ...t, mu, peakSlipAngle: t.peakSlipAngle * (1 - share * 0.25), rollingResistance: t.rollingResistance * (1 + share * 0.3) };
+  return { ...t, mu, gravel: ((t.gravel ?? 1) * t.mu) / mu, peakSlipAngle: t.peakSlipAngle * (1 - share * 0.25), rollingResistance: t.rollingResistance * (1 + share * 0.3) };
 };
 
 /**
@@ -229,6 +236,9 @@ export function tune(base: CarSpec, fitted: Fitted = {}, setup: Setup = {}, wear
     },
   };
 }
+
+/** The car as it comes to the start of this track: on dirt the gravel kit is on, elsewhere nothing changes. */
+export const dressed = (spec: CarSpec, track: Pick<TrackData, 'road'>): CarSpec => (track.road === 'gravel' ? gravelKit(spec) : spec);
 
 /** Peak power in metric horsepower: the figure series limits use. */
 export function horsepower(spec: CarSpec): number {

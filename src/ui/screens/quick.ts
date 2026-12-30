@@ -1,6 +1,7 @@
 import { LAPS, LEVELS, MAX_RIVALS, readSetup, type QuickSetup } from '../../career/arcade';
 import { paintsOf } from '../../career/catalog';
 import { peaks } from '../../career/measure';
+import { dressed } from '../../career/tune';
 import { load, save } from '../../core/storage';
 import { CARS } from '../../data/cars';
 import { TRACKS } from '../../data/tracks';
@@ -71,7 +72,7 @@ export class QuickScreen extends Screen {
     const { front, car, setup } = this;
     if (setup.race) return new QuickDrive(front, car, setup).begin();
     await front.app.goTo(setup.track);
-    await front.app.start(car);
+    await front.app.start(dressed(car, front.app.track.data));
   }
 
   /** Where and how: the track with its map, then one line per choice. */
@@ -100,7 +101,8 @@ export class QuickScreen extends Screen {
       item(el('button.place', { type: 'button', tabindex: '-1' },
         svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}` }, svg('path', { d: shape.d, class: 'casing' }), svg('path', { d: shape.d, class: 'road' })),
         arrows(track.data.name, place),
-        el('span', {}, `${T.tracks[setup.track]}, ${T.school.distance(track.length)}`)),
+        el('span', {}, `${T.tracks[setup.track]}, ${T.school.distance(track.length)}`),
+        ...(track.data.road === 'gravel' ? [el('em', {}, T.quick.kit)] : [])),
       { key: 'track', pick: () => place(1), slide: place }),
       el('div.choices', {},
         choice('mode', q.mode, setup.race ? q.race : q.free, () => this.change({ race: !setup.race })),

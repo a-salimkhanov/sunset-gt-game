@@ -59,7 +59,7 @@ export function simulate(lineOf: (track: string) => RacingLine, seed: number, ho
   const laps = new Map<string, number>();
   const lap = (spec: CarSpec, skill: number, track = HOME_TRACK): number => {
     // The plan only reads these numbers, so cars that share them share a time.
-    const key = [track, spec.mass, spec.tires.front.mu, spec.tires.rear.mu, spec.aero.cdA, spec.gearbox.efficiency, spec.layout, skill.toFixed(2), ...spec.engine.torque.flat()].join();
+    const key = [track, spec.mass, spec.tires.front.mu, spec.tires.rear.mu, spec.kit, spec.tires.front.gravel, spec.aero.cdA, spec.gearbox.efficiency, spec.layout, skill.toFixed(2), ...spec.engine.torque.flat()].join();
     let t = laps.get(key);
     if (t === undefined) {
       const line = lineOf(track);
@@ -101,12 +101,11 @@ export function simulate(lineOf: (track: string) => RacingLine, seed: number, ho
 
   /** Best credits per second this car can earn now, with the round that gives them. */
   const best = (car: OwnedCar, skillNow: number, licence = career.licence): { rate: number; series: Series; round: Round; mine: number } | null => {
-    const spec = career.spec(car);
     let top: ReturnType<typeof best> = null;
     for (const series of SERIES) {
       if (licence < series.licence || career.broken(series, car).length) continue;
       for (const round of series.rounds) {
-        const mine = lap(spec, skillNow, round.track);
+        const mine = lap(career.specFor(car, round), skillNow, round.track);
         const p = place(mine, series, round);
         const rate = prizeFor(round, p, career.state.rounds[round.id]?.best === 1) / (mine * round.laps + MENUS);
         if (!top || rate > top.rate) top = { rate, series, round, mine };

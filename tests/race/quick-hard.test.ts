@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Autopilot } from '../../src/ai/autopilot';
 import { quickGrid } from '../../src/career/arcade';
+import { dressed } from '../../src/career/tune';
 import { carById } from '../../src/data/cars';
 import { TRACKS } from '../../src/data/tracks';
 import { Session, type Entry } from '../../src/game/session';
@@ -17,7 +18,7 @@ function winner(track: string, entries: Entry[]): number {
 
 // Whoever drives cleanly has to be able to win on hard: his own pace is enough, passing the others is up to him.
 it.each(TRACKS.map((t) => t.id))('a clean run on %s is quicker than the winner on hard', (track) => {
-  const spec = carById('vela'), line = lineOf(track);
+  const line = lineOf(track), spec = dressed(carById('vela'), line.track.data);
   const alone = winner(track, [{ spec, driver: new Autopilot(line, spec) }]);
   const { rivals } = quickGrid(spec, { level: 2, rivals: 5, laps: 2 }, line, 3);
   const field = winner(track, rivals);

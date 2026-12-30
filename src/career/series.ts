@@ -5,7 +5,7 @@ import type { Entry } from '../game/session';
 import type { CarSpec, DriveLayout } from '../sim/spec';
 import type { RacingLine } from '../track/line';
 import { offer, paintsOf, type Maker } from './catalog';
-import { horsepower, tune, type Fitted } from './tune';
+import { dressed, horsepower, tune, type Fitted } from './tune';
 
 /** What a car needs to enter a series. Missing fields do not matter. */
 export interface Limits {
@@ -85,6 +85,11 @@ export const SERIES: readonly Series[] = [
     rounds: at('neon-bay', rounds('lights', [2, 4, 0.35, 5000], [3, 5, 0.5, 7000], [4, 5, 0.7, 9500])), bonus: 15000,
   },
   {
+    id: 'leaves', licence: 1, limits: { maxHp: 210 },
+    field: [{ model: 'piko' }, { model: 'nori', fitted: { engine: 3, turbo: 1, weight: 1 } }, { model: 'piko', fitted: { engine: 2, exhaust: 1 } }, { model: 'piko', fitted: { engine: 3, turbo: 1 } }, { model: 'tarn' }],
+    rounds: at('birch-hollow', rounds('leaves', [2, 4, 0.2, 5600], [2, 5, 0.4, 6600], [3, 5, 0.6, 9800])), bonus: 12000,
+  },
+  {
     id: 'turbo', licence: 2, limits: { turbo: true, maxHp: 380 },
     field: [{ model: 'fjell' }, { model: 'piko', fitted: { engine: 2, turbo: 2, tires: 3, weight: 2 } }, { model: 'vela', fitted: { turbo: 1 } }, { model: 'tarn', fitted: { engine: 2, turbo: 2, tires: 2 } }, { model: 'fjell', fitted: { exhaust: 2, tires: 1 } }],
     rounds: rounds('turbo', [2, 5, 0.4, 5600], [3, 5, 0.6, 7800], [4, 5, 0.75, 10000]), bonus: 10000,
@@ -110,6 +115,12 @@ export const SERIES: readonly Series[] = [
     field: [{ model: 'vela', fitted: { engine: 2, turbo: 1, tires: 1 } }, { model: 'fjell', fitted: { engine: 1, tires: 2 } }, { model: 'corvo', fitted: { engine: 1, tires: 1 } }, { model: 'ostra', fitted: { tires: 1, weight: 1 } }, { model: 'corvo', fitted: { exhaust: 2, tires: 2 } }],
     rounds: at('neon-bay', rounds('midnight', [2, 5, 0.5, 10500], [3, 5, 0.7, 16000], [5, 5, 0.85, 25000])), bonus: 26000,
     prizeCar: { model: 'vela', paint: '#d8327c' },
+  },
+  {
+    id: 'timber', licence: 2, limits: { minHp: 240, maxHp: 400 },
+    field: [{ model: 'fjell' }, { model: 'vela', fitted: { engine: 1 } }, { model: 'corvo' }, { model: 'fjell', fitted: { engine: 2, suspension: 1 } }, { model: 'ostra', fitted: { diff: 1 } }],
+    rounds: at('birch-hollow', rounds('timber', [2, 5, 0.45, 10500], [3, 5, 0.65, 16500], [4, 5, 0.8, 23000])), bonus: 18000,
+    prizeCar: { model: 'fjell', paint: '#e9edf2' },
   },
   {
     id: 'open', licence: 3, limits: {},
@@ -151,8 +162,9 @@ export const hasTurbo = (model: string, fitted: Fitted): boolean => !!offer(mode
 /** The cars of a series as specs. Ids differ from the player's cars, so records never mix. */
 export const fieldOf = (series: Series): CarSpec[] => series.field.map(({ model, fitted }, i) => ({ ...tune(carById(model), fitted), id: `${model}~r${i}` }));
 
-/** Rivals and rules for `app.start`. The same seed gives the same grid. */
+/** Rivals and rules for `app.start`. The same seed gives the same grid. On dirt every rival comes with a gravel kit. */
 export function gridOf(series: Series, round: Round, player: CarSpec, line: RacingLine, seed: number): { rivals: Entry[]; rules: RaceRules } {
-  const rivals = createRivals({ line, player, pool: fieldOf(series), count: round.rivals, difficulty: round.difficulty, seed, paints: (spec) => paintsOf(spec).map((p) => p.color) });
+  const pool = fieldOf(series).map((c) => dressed(c, line.track.data));
+  const rivals = createRivals({ line, player, pool, count: round.rivals, difficulty: round.difficulty, seed, paints: (spec) => paintsOf(spec).map((p) => p.color) });
   return { rivals, rules: { laps: round.laps, countdown: 3 } };
 }

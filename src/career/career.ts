@@ -1,12 +1,13 @@
 import { erase, load, save } from '../core/storage';
 import { CARS, carById } from '../data/cars';
+import { HOME_TRACK, trackById } from '../data/tracks';
 import type { CarSpec } from '../sim/spec';
 import { offer } from './catalog';
 import { LICENCES, medalFor, type LicenceTest } from './licences';
 import { market, sellPrice, YEAR, type Listing } from './market';
 import { broken, hasTurbo, prizeFor, type LimitKey, type Round, type Series } from './series';
 import { newCareer, restore, type CareerState, type OwnedCar } from './state';
-import { partPrice, tune, type Fitted, type Slot, type SliderKey } from './tune';
+import { dressed, partPrice, tune, type Fitted, type Slot, type SliderKey } from './tune';
 
 /** Paid once for gold in every test of a licence. */
 export const GOLD_BONUS = [3000, 12000, 50000] as const;
@@ -49,6 +50,17 @@ export class Career {
   /** The car as it drives now. Its id is its own, so every car keeps its own lap record. */
   spec(car: OwnedCar): CarSpec {
     return { ...tune(carById(car.model), car.fitted, car.setup, car.wear), id: `${car.model}~${this.state.seed.toString(36)}-${car.uid}`, year: car.year, paint: car.paint };
+  }
+
+  /** The car as it comes to a round: a gravel kit it owns goes on for a dirt track by itself. */
+  specFor(car: OwnedCar, round: Round): CarSpec {
+    const spec = this.spec(car);
+    return car.fitted.gravel ? dressed(spec, trackById(round.track ?? HOME_TRACK)) : spec;
+  }
+
+  /** The round is on dirt and the car has nothing for it. It may start, but it will be slow. */
+  lacksKit(car: OwnedCar, round: Round): boolean {
+    return !car.fitted.gravel && trackById(round.track ?? HOME_TRACK).road === 'gravel';
   }
 
   hasTurbo(car: OwnedCar): boolean {

@@ -1,5 +1,6 @@
 import type { Career } from '../../career/career';
 import type { OwnedCar } from '../../career/state';
+import { gravelKit } from '../../sim/gravel';
 import { SLIDERS, SLOTS, horsepower, neutralOf, partPrice, slidersFor, stagesOf, tune, type Fitted, type Slider, type SliderKey, type Slot } from '../../career/tune';
 import { carById } from '../../data/cars';
 import type { Pose } from '../../render/showroom';
@@ -25,6 +26,7 @@ const VIEW: Partial<Record<Slot | 'overhaul', Partial<Pose>>> = {
   brakes: { angle: 0.9, height: 0.6, aim: 0.5, dist: 7.5 },
   tires: { angle: 0.75, height: 0.45, aim: 0.45, dist: 7.5 },
   aero: { angle: 2.35, height: 1.9, aim: 0.8, dist: 9 },
+  gravel: { angle: 0.9, height: 0.6, aim: 0.5, dist: 8.5 },
 };
 
 const FIGURES: FigureKey[] = ['hp', 'nm', 'mass', 't100', 'topKmh', 'brake100', 'grip80', 'grip140', 'roll'];
@@ -59,14 +61,15 @@ function valueText(key: SliderKey, spec: CarSpec, value: number): string {
 /** Parts and settings of the current car, with the figures before and after. */
 export class WorkshopScreen extends Screen {
   private tab: 'parts' | 'setup' = 'parts';
-  private group: Slot | 'overhaul' = 'tires';
+  private group: Slot | 'overhaul';
   /** Stage under the cursor, whose effect the figures show. */
   private stage: number | null = null;
   private slider: SliderKey | null = null;
 
-  constructor(front: Screen['front']) {
+  constructor(front: Screen['front'], group: Slot = 'tires') {
     super(front, 'workshop');
-    this.cursor = 'group tires';
+    this.group = group;
+    this.cursor = `group ${group}`;
   }
 
   private get career(): Career {
@@ -84,7 +87,9 @@ export class WorkshopScreen extends Screen {
   private present(): void {
     const { showroom } = this.front.app;
     showroom.pose({ x: 0.5, y: 0.16, dist: 10, ...(this.tab === 'parts' ? VIEW[this.group] : { angle: 1.1 }) });
-    void showroom.show(this.career.spec(this.car));
+    const spec = this.career.spec(this.car);
+    // The kit is only ever seen here: on the way to a race it is on already.
+    void showroom.show(this.tab === 'parts' && this.group === 'gravel' ? gravelKit(spec) : spec);
   }
 
   private look(group: Slot | 'overhaul', stage: number | null): void {
@@ -180,22 +185,24 @@ export class WorkshopScreen extends Screen {
     const opens = (stage: number): string => T.workshop.opens[`${group}${stage}`] ?? (stage === 1 || group === 'turbo' ? (T.workshop.opens[group] ?? '') : '');
     const stages = el('div.stages', {}, el('p', {}, T.workshop.about[group]));
     if (group === 'brakes' && !car.fitted.tires && car.wear < 0.03) stages.append(el('p.warn', {}, T.workshop.brakesFirst));
-    for (let stage = 0; stage <= stagesOf(group); stage++) {
+    // The gravel kit is not swapped for anything: it goes on and off by itself.
+    const kit = group === 'gravel';
+    for (let stage = kit ? 1 : 0; stage <= stagesOf(group); stage++) {
       const owned = career.owns(car, group, stage);
       const price = stage ? partPrice(car.model, group, stage) : 0;
-      const state = fitted === stage ? T.workshop.on : owned ? (stage ? T.workshop.fit : T.workshop.remove) : money(price);
+      const state = fitted === stage ? (kit ? T.workshop.have : T.workshop.on) : owned ? (stage ? T.workshop.fit : T.workshop.remove) : money(price);
       stages.append(
         item(
           el(`button.stage${fitted === stage ? '.fit' : ''}${!owned && price > career.state.credits ? '.dear' : ''}` as 'button', { type: 'button', tabindex: '-1' },
             el('b', {}, stage ? T.workshop.stages[group][stage - 1] : T.workshop.stock),
-            el('span', {}, stage ? opens(stage) : T.workshop.stockNote),
+            el('span', {}, kit ? (fitted ? T.workshop.kitWaits : T.workshop.kitOpens) : stage ? opens(stage) : T.workshop.stockNote),
             el('strong', {}, state)),
           { key: `stage ${stage}`, focus: () => this.look(group, stage), pick: () => this.take(group, stage) },
         ),
       );
     }
     let then: CarSpec | null = null;
-    if (this.stage !== null && this.stage !== fitted) {
+    if (!kit && this.stage !== null && this.stage !== fitted) {
       const trial: Fitted = { ...car.fitted, [group]: this.stage };
       then = tune(base, trial, car.setup, car.wear);
     }

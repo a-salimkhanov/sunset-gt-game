@@ -1,6 +1,6 @@
 import type { Career } from '../../career/career';
 import { SERIES, prizeFor, type LimitKey, type Limits, type Series } from '../../career/series';
-import { horsepower } from '../../career/tune';
+import { horsepower, partPrice } from '../../career/tune';
 import { carById } from '../../data/cars';
 import { HOME_TRACK, trackById } from '../../data/tracks';
 import { el } from '../dom';
@@ -9,6 +9,7 @@ import { Screen } from '../front';
 import { button, plate } from '../kit';
 import { item } from '../nav';
 import { T, money } from '../strings';
+import { WorkshopScreen } from './workshop';
 
 const limitTexts = (limits: Limits): [key: LimitKey | null, text: string][] => {
   const t = T.races.limits;
@@ -103,6 +104,12 @@ export class RacesScreen extends Screen {
       el('p.field', {}, T.races.field([...new Set(series.field.map((f) => carById(f.model).name))].join(', '))),
       el(`p.${licensed && fits ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? T.races.fits(carName) : fails));
 
+    const dirt = series.rounds.find((r) => trackById(r.track ?? HOME_TRACK).road === 'gravel');
+    if (dirt && car && licensed && fits) {
+      const lacks = career.lacksKit(car, dirt);
+      box.append(el(`p.${lacks ? 'warn' : 'fine'}` as 'p', {}, lacks ? T.races.kitMissing(carName, partPrice(car.model, 'gravel', 1)) : T.races.kitReady(carName)));
+      if (lacks) box.append(button('kit', T.races.kitBuy, () => front.go(new WorkshopScreen(front, 'gravel')), 'plain'));
+    }
     if (licensed && !fits) {
       const other = career.state.cars.find((c) => career.canEnter(series, c));
       if (other)
@@ -122,7 +129,7 @@ export class RacesScreen extends Screen {
         item(
           el(`button.stage.round${ready ? '' : '.dear'}` as 'button', { type: 'button', tabindex: '-1' },
             el('b', {}, T.races.round(i + 1), ...(done ? [el('em', {}, won ? T.races.won : T.races.place(done.best))] : [])),
-            el('span', {}, T.races.roundNote(trackById(round.track ?? HOME_TRACK).name, round.laps, round.rivals), won ? el('small', {}, ` ${T.races.repeat}`) : ''),
+            el('span', {}, (trackById(round.track ?? HOME_TRACK).road === 'gravel' ? T.races.roundNoteGravel : T.races.roundNote)(trackById(round.track ?? HOME_TRACK).name, round.laps, round.rivals), won ? el('small', {}, ` ${T.races.repeat}`) : ''),
             el('strong', {}, money(prizeFor(round, 1, won)))),
           {
             key: `round ${round.id}`,

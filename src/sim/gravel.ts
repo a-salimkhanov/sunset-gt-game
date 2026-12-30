@@ -10,12 +10,12 @@ const MU = 0.96, HOLD = 1.32;
 /** Springs give at least this much under the weight of the car, m, even if it came as a flat hard racer. */
 const SAG = 0.1;
 
-/** Rear tyres hold a little less than the front ones where the rear wheels do not push: that tail has to be thrown out. */
-const TAIL = { FWD: 0.94, AWD: 0.97, RWD: 1 } as const;
+/** Grip of the rear tyres against the front ones. Where the rear wheels do not push, the tail has to be thrown out; where they do, the gas does it soon enough. */
+const TAIL = { FWD: 0.94, AWD: 0.97, RWD: 1.05 } as const;
 
 const tyre = (t: TireSpec, hold = 1): TireSpec => ({
   ...t,
-  mu: (MU + (t.mu - 1.06) * OWN) * hold,
+  mu: (MU + (t.mu * (t.gravel ?? 1) - 1.06) * OWN) * hold,
   gravel: HOLD,
   peakSlipAngle: 0.135 + (t.peakSlipAngle - 0.135) * 0.5,
   rollingResistance: t.rollingResistance * 1.25,

@@ -1,9 +1,11 @@
 import { SpeedPlan } from '../ai/plan';
 import { createRivals } from '../ai/rivals';
+import { lerp } from '../core/math';
 import { CARS, carById } from '../data/cars';
 import { HOME_TRACK, TRACKS } from '../data/tracks';
 import type { RaceRules } from '../game/race';
 import type { Entry } from '../game/session';
+import { gravelKit } from '../sim/gravel';
 import type { CarSpec } from '../sim/spec';
 import type { RacingLine } from '../track/line';
 import { paintsOf } from './catalog';
@@ -68,41 +70,54 @@ const KITS: readonly Fitted[] = [
 const MODELS = 5, ALWAYS = 3, CLOSE = 0.015;
 /** A car that is too quick gets a restrictor: at least this much of its torque is left. */
 const RESTRICTED = 0.4;
+/** Dirt is won in the corners, where a restrictor does nothing: there the tyres get harder with it, down to this share of their grip. */
+const HARD = 0.8;
+/** What a car held back to nothing would lose in the choice of the field, share of a lap. */
+const HELD = 0.02;
 
-const restrict = (spec: CarSpec, share: number): CarSpec =>
-  ({ ...spec, engine: { ...spec.engine, torque: spec.engine.torque.map(([rpm, nm]) => [rpm, nm * share]) } });
+const restrict = (spec: CarSpec, share: number, dirt: boolean): CarSpec => {
+  const { engine, tires } = spec;
+  const out: CarSpec = { ...spec, engine: { ...engine, torque: engine.torque.map(([rpm, nm]) => [rpm, nm * share]) } };
+  if (!dirt) return out;
+  const k = lerp(HARD, 1, (share - RESTRICTED) / (1 - RESTRICTED));
+  return { ...out, tires: { front: { ...tires.front, mu: tires.front.mu * k }, rear: { ...tires.rear, mu: tires.rear.mu * k } } };
+};
 
 /**
  * Cars that lap like the player's, the best matches first: every model with the parts, or the restrictor, that bring
  * it closest to the wanted pace. A Rook gets tuned coupes to race, a Nori the slower half of the garage held back.
- * All of it is settled before the start: during a race nobody's car changes.
+ * With a gravel kit on the player's car they all have one, without it nobody has. All of it is settled before the start: during a race nobody's car changes.
  */
 export function matching(line: RacingLine, car: CarSpec, slower = 0): CarSpec[] {
   const lap = (spec: CarSpec): number => new SpeedPlan(line, spec).lapTime;
   const aim = lap(car) * (1 + slower);
+  const dirt = line.track.data.road === 'gravel';
+  const build = (id: string, fitted?: Fitted): CarSpec => (car.kit ? gravelKit(tune(carById(id), fitted)) : tune(carById(id), fitted));
   return CARS.map((base) => {
-    let spec = tune(carById(base.id));
-    let off = lap(spec) - aim;
+    let spec = build(base.id);
+    let off = lap(spec) - aim, held = 0;
     if (off < 0) {
       let low = RESTRICTED, high = 1;
       for (let i = 0; i < 5; i++) {
         const mid = (low + high) / 2;
-        if (lap(restrict(spec, mid)) > aim) low = mid;
+        if (lap(restrict(spec, mid, dirt)) > aim) low = mid;
         else high = mid;
       }
-      spec = restrict(spec, high);
+      spec = restrict(spec, high, dirt);
+      // On dirt anything can be held back to any pace: cars that need little of it come first, so no Rook lines up with a Nori.
+      if (dirt) held = (1 - high) * aim * HELD;
       off = lap(spec) - aim;
     } else {
       // Every kit is quicker than the one before it, so the search stops where the match gets worse again.
       for (const kit of KITS.slice(1)) {
-        const next = tune(carById(base.id), kit), by = lap(next) - aim;
+        const next = build(base.id, kit), by = lap(next) - aim;
         if (Math.abs(by) > Math.abs(off)) break;
         [spec, off] = [next, by];
       }
     }
-    return { spec: { ...spec, id: `${base.id}~q` }, off: Math.abs(off) };
+    return { spec: { ...spec, id: `${base.id}~q` }, off: Math.abs(off), held };
   })
-    .sort((a, b) => a.off - b.off)
+    .sort((a, b) => a.off + a.held - b.off - b.held)
     .filter((c, i) => i < MODELS && (i < ALWAYS || c.off < aim * CLOSE))
     .map((c) => c.spec);
 }

@@ -44,6 +44,14 @@ export function gripShare(spec: CarSpec): number {
   return Math.min(1, axle(0), axle(1));
 }
 
+/** Share of the weight the driven wheels can push with on dirt. Wheels spin in every gear there, so it decides which car gets away. */
+function dirtPull({ layout, frontWeight, cgHeight, wheelbase }: CarSpec, mu: number): number {
+  if (layout === 'AWD') return 0.85;
+  // Pulling away loads the rear axle and lifts the front one.
+  const shift = (0.45 * mu * cgHeight) / wheelbase;
+  return layout === 'RWD' ? 1 - frontWeight + shift : frontWeight - shift;
+}
+
 /** Target speed along a path for one car: corner limit, then braking and power limits. */
 export class SpeedPlan {
   readonly speed: Float64Array;
@@ -58,6 +66,7 @@ export class SpeedPlan {
     const v = new Float64Array(N);
     const power = wheelPower(spec);
     const traction = spec.layout === 'AWD' ? 0.62 : 0.42;
+    const pull = Float64Array.from(mus, (mu, i) => mu * GRAVITY * (track.gravel[i] > 0.5 ? dirtPull(spec, gravel) : traction));
     // Downforce adds grip with the square of the speed; lift takes some away.
     const press = airPress(spec);
 
@@ -82,7 +91,7 @@ export class SpeedPlan {
       for (let i = 0; i < N; i++) {
         const j = (i + 1) % N;
         const drag = (0.5 * AIR_DENSITY * spec.aero.cdA * v[i] * v[i]) / spec.mass;
-        const drive = Math.min(power / (spec.mass * Math.max(v[i], 4)), mus[i] * GRAVITY * traction) * Math.max(0.25, spare(i, v[i]));
+        const drive = Math.min(power / (spec.mass * Math.max(v[i], 4)), pull[i]) * Math.max(0.25, spare(i, v[i]));
         const a = drive - drag - GRAVITY * track.grade[i];
         v[j] = Math.min(v[j], Math.sqrt(Math.max(16, v[i] * v[i] + 2 * a * track.ds * path.stretch[i])));
       }

@@ -7,6 +7,7 @@ import { LICENCES, TestRun, medalTimes, schoolCar, type LicenceTest } from '../c
 import { TestMarkers } from '../career/markers';
 import { mix } from '../career/random';
 import { gridOf, type Round, type Series } from '../career/series';
+import { dressed } from '../career/tune';
 import { save } from '../core/storage';
 import { HOME_TRACK, trackById } from '../data/tracks';
 import type { RaceRules } from '../game/race';
@@ -121,7 +122,7 @@ export class RaceDrive extends RaceJob {
 
   begin(): Promise<void> {
     const career = this.front.career!;
-    const spec = career.spec(career.car!);
+    const spec = career.specFor(career.car!, this.round);
     return this.race(this.round.track ?? HOME_TRACK, spec, (line) => gridOf(this.series, this.round, spec, line, this.seed));
   }
 
@@ -156,7 +157,8 @@ export class QuickDrive extends RaceJob {
   }
 
   begin(): Promise<void> {
-    return this.race(this.setup.track, this.car, (line) => quickGrid(this.car, this.setup, line, this.seed));
+    const spec = dressed(this.car, trackById(this.setup.track));
+    return this.race(this.setup.track, spec, (line) => quickGrid(spec, this.setup, line, this.seed));
   }
 
   protected flag(_ctx: SessionContext, place: number): Outcome {

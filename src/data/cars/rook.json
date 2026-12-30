@@ -18,8 +18,8 @@
   },
   "wheel": { "radius": 0.33, "width": 0.29, "inertia": 1.77 },
   "tires": {
-    "front": { "mu": 1.33, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.105, "peakSlipAngle": 0.11, "shape": 1.42, "relaxLong": 0.16, "relaxLat": 0.25, "rollingResistance": 0.012 },
-    "rear": { "mu": 1.37, "longGrip": 1.22, "loadSensitivity": 0.12, "peakSlipRatio": 0.115, "peakSlipAngle": 0.115, "shape": 1.38, "relaxLong": 0.16, "relaxLat": 0.25, "rollingResistance": 0.012 }
+    "front": { "mu": 1.33, "gravel": 0.8, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.105, "peakSlipAngle": 0.11, "shape": 1.42, "relaxLong": 0.16, "relaxLat": 0.25, "rollingResistance": 0.012 },
+    "rear": { "mu": 1.37, "gravel": 0.8, "longGrip": 1.22, "loadSensitivity": 0.12, "peakSlipRatio": 0.115, "peakSlipAngle": 0.115, "shape": 1.38, "relaxLong": 0.16, "relaxLat": 0.25, "rollingResistance": 0.012 }
   },
   "engine": {
     "torque": [[1000, 150], [2500, 240], [3500, 350], [4300, 455], [5200, 490], [6200, 488], [7000, 481], [7600, 440], [8100, 370], [8700, 200]],

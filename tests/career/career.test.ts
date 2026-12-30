@@ -8,7 +8,6 @@ import { SERIES, broken, fieldOf, hasTurbo, prizeFor } from '../../src/career/se
 import { START_CREDITS, newCareer, restore, type OwnedCar } from '../../src/career/state';
 import { horsepower, tune } from '../../src/career/tune';
 import { CARS, carById } from '../../src/data/cars';
-import { TRACKS } from '../../src/data/tracks';
 import { lineOf } from '../helpers';
 
 const owned = (model: string, extra: Partial<OwnedCar> = {}): OwnedCar => ({
@@ -308,11 +307,11 @@ describe('saved game', () => {
 });
 
 describe('the night series', () => {
-  const night = SERIES.filter((s) => s.rounds.some((r) => r.track));
+  const night = SERIES.filter((s) => s.rounds.some((r) => r.track === 'neon-bay'));
 
   it('one opens with licence B, one with A, every round in the city', () => {
     expect(night.map((s) => [s.id, s.licence])).toEqual([['lights', 1], ['midnight', 2]]);
-    for (const s of night) for (const r of s.rounds) expect(TRACKS.map((t) => t.id)).toContain(r.track);
+    for (const s of night) for (const r of s.rounds) expect(r.track).toBe('neon-bay');
   });
 
   it('the prize car comes in a colour nobody sells', () => {

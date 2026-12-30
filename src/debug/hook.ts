@@ -1,6 +1,7 @@
 import type { App } from '../app/app';
 import { Autopilot } from '../ai/autopilot';
 import type { View } from '../camera/rig';
+import { dressed } from '../career/tune';
 import type { Driver } from '../core/driver';
 
 /**
@@ -26,7 +27,7 @@ export function installHook(app: App): void {
     async start(car = 'vela', auto = true, track = app.track.data.id): Promise<string> {
       app.paused = true;
       await app.goTo(track);
-      await app.start(app.carSpec(car), auto ? 'autopilot' : undefined);
+      await app.start(dressed(app.carSpec(car), app.track.data), auto ? 'autopilot' : undefined);
       app.rig.cut();
       app.present(0);
       return g.info();

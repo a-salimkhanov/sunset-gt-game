@@ -747,6 +747,17 @@
     color: var(--faded);
   }
 
+  .place em {
+    margin-top: 0.3em;
+    font: 620 1.25em/1.15 var(--font);
+    text-align: center;
+    color: var(--leaf);
+  }
+
+  .place.cur em {
+    color: var(--cream);
+  }
+
   .place.cur {
     background: var(--ink);
     color: var(--cream);

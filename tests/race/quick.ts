@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest';
 import { quickGrid } from '../../src/career/arcade';
+import { dressed } from '../../src/career/tune';
 import { carById } from '../../src/data/cars';
 import { Session } from '../../src/game/session';
 import { KeyboardBot, lineOf } from '../helpers';
 
 /** Final place of a keyboard driver in a quick race of two laps against five rivals, from the back of the grid. */
 function place(model: string, track: string, level: number, skill: number, seed: number): number {
-  const spec = carById(model), line = lineOf(track);
+  const line = lineOf(track), spec = dressed(carById(model), line.track.data);
   const { rivals, rules } = quickGrid(spec, { level, rivals: 5, laps: 2 }, line, seed);
   const s = new Session(line.track, line, [{ spec, driver: new KeyboardBot(spec, skill, 12, 1, line), grid: rivals.length }, ...rivals], rules);
   const race = s.race!;
