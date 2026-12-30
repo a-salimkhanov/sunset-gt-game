@@ -1,7 +1,8 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three';
 import { makeRng } from '../../../core/math';
 import { FONT, N, fill, grain, tube, word, type Brush, type Painter } from './brush';
-import { SHEETS, Sheet, paintShops, type Canvas2 } from './shopfronts';
+import { KINDS, ROOM_SHEETS, orderRooms, shopRng } from './rooms';
+import { SHEETS, paintShops, type Canvas2 } from './shopfronts';
 
 /**
  * Everything the city is made of, painted in code: one texture array, so a whole district is one
@@ -514,13 +515,6 @@ const PAINTERS: Partial<Record<Skin, Painter>> = {
   [Skin.Paving]: paving, [Skin.Steel]: steel, [Skin.Far]: far, [Skin.Tiles]: tiles, [Skin.Panels]: panels, [Skin.SignsWide]: signsWide, [Skin.SignsTall]: signsTall, [Skin.Posters]: posters, [Skin.Titles]: titles,
 };
 
-/** Shop skins, one after the other in the enum. */
-const FIRST_SHOP = Skin.Shops, LAST_SHOP = Skin.Lobbies;
-/** Sheets of a kind of shop in `rooms`, all but the facade. */
-export const ROOM_SHEETS = SHEETS - 1;
-/** A little light reaches everything in a room. */
-const DIM = 0.05;
-
 export interface CityAtlas {
   /** One layer per `Skin`. */
   skins: DataArrayTexture;
@@ -541,10 +535,19 @@ const arrayTexture = (data: Uint8Array<ArrayBuffer>, layers: number): DataArrayT
   return t;
 };
 
-export function cityAtlas(): CityAtlas {
-  const kinds = LAST_SHOP - FIRST_SHOP + 1;
+/** The rooms behind the glass: dark until the worker has painted them, a moment after the city stands. */
+export function cityRooms(): DataArrayTexture {
+  const rooms = arrayTexture(new Uint8Array(N * N * 4 * KINDS * ROOM_SHEETS), KINDS * ROOM_SHEETS);
+  orderRooms((texels) => {
+    rooms.image.data!.set(texels);
+    rooms.needsUpdate = true;
+  });
+  return rooms;
+}
+
+/** All other skins. */
+export function citySkins(): DataArrayTexture {
   const data = new Uint8Array(N * N * 4 * LAYERS), texels = new Uint32Array(data.buffer);
-  const inner = new Uint8Array(N * N * 4 * kinds * ROOM_SHEETS);
   const canvas = (): CanvasRenderingContext2D => {
     const el = document.createElement('canvas');
     el.width = el.height = N;
@@ -560,34 +563,16 @@ export function cityAtlas(): CityAtlas {
       for (let x = 0; x < N; x++) texels[to + x] = (colour[from + x] & 0xffffff) | ((light[from + x] & 255) << 24);
     }
   };
-  const linear = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
-  const STEPS = 4095, back = Uint8Array.from({ length: STEPS + 1 }, (_, i) => Math.round(255 * (i / STEPS <= 0.0031308 ? (i / STEPS) * 12.92 : 1.055 * (i / STEPS) ** (1 / 2.4) - 0.055)));
-  /** Colour times light times cover, so that it blends right at any size. */
-  const storeRoom = (layer: number, { c, e }: Canvas2): void => {
-    const colour = pixels(c), light = pixels(e);
-    for (let y = 0; y < N; y++) {
-      let from = (N - 1 - y) * N * 4, to = (layer * N + y) * N * 4;
-      for (let x = 0; x < N; x++, from += 4, to += 4) {
-        const a = colour[from + 3];
-        if (!a) continue;
-        const k = ((DIM + ((1 - DIM) * light[from]) / 255) * a * STEPS) / 255;
-        inner[to] = back[(linear[colour[from]] * k) | 0];
-        inner[to + 1] = back[(linear[colour[from + 1]] * k) | 0];
-        inner[to + 2] = back[(linear[colour[from + 2]] * k) | 0];
-        inner[to + 3] = a;
-      }
-    }
-  };
   const paint = (layer: Skin): void => {
-    const rng = makeRng(700 + layer), kind = layer - FIRST_SHOP;
-    if (kind >= 0 && kind < kinds) {
+    // Shop skins follow each other in the enum. Only the facade is kept here.
+    const kind = layer - Skin.Shops;
+    if (kind >= 0 && kind < KINDS) {
       for (const s of sheets) for (const ctx of [s.c, s.e]) ctx.clearRect(0, 0, N, N);
-      paintShops(kind, sheets, rng);
+      paintShops(kind, sheets, shopRng(kind));
       store(layer);
-      inner.fill(0, kind * ROOM_SHEETS * N * N * 4, (kind + 1) * ROOM_SHEETS * N * N * 4);
-      for (let k = Sheet.Near; k < SHEETS; k++) storeRoom(kind * ROOM_SHEETS + k - 1, sheets[k]);
       return;
     }
+    const rng = makeRng(700 + layer);
     fill(e, '#000');
     const lit: Brush['lit'] = (x, y, w, h, colour, strength = 1) => {
       fill(c, colour, x, y, w, h);
@@ -598,14 +583,14 @@ export function cityAtlas(): CityAtlas {
     store(layer);
   };
   for (let l = 0; l < LAYERS; l++) paint(l);
-  const skins = arrayTexture(data, LAYERS), rooms = arrayTexture(inner, kinds * ROOM_SHEETS);
+  const skins = arrayTexture(data, LAYERS);
   skins.wrapS = skins.wrapT = RepeatWrapping;
   const font = `800 40px ${FONT}`;
   if (!document.fonts.check(font, 'Sю'))
     void Promise.all([document.fonts.load(font, 'Sю'), document.fonts.load(`italic ${font}`, 'Sю')]).then(() => {
       for (let l = FIRST_LETTERED; l < LAYERS; l++) paint(l);
       for (const l of [Skin.Shops, Skin.Bars, Skin.Corners, Skin.Lobbies, Skin.Boxes]) paint(l);
-      skins.needsUpdate = rooms.needsUpdate = true;
+      skins.needsUpdate = true;
     });
-  return { skins, rooms };
+  return skins;
 }

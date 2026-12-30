@@ -1,8 +1,9 @@
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, FrontSide, Mesh, ShaderMaterial, Sphere, UniformsLib, UniformsUtils, Vector3, type IUniform } from 'three';
 import { AIR, TIME, type RGB } from '../materials';
-import { FIRST_LETTERED, ROOM_SHEETS, SPAN, Skin, type CityAtlas } from './atlas';
+import { FIRST_LETTERED, SPAN, Skin, type CityAtlas } from './atlas';
 import { BEAM_LIGHT, type BeamUniforms } from './beams';
 import type { Lamps } from './lamps';
+import { ROOM_SHEETS } from './rooms';
 import { Sheet, WINDOW } from './shopfronts';
 
 export type P3 = readonly [number, number, number];

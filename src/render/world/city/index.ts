@@ -9,7 +9,7 @@ import { buildRoad, type Bake } from '../road';
 import { buildSigns } from '../signs';
 import { Eye, followingSun, shadowMover, stageOf, sunDirection, type WorldView } from '../stage';
 import { asphaltTexture, glossTexture, kerbTexture, vergeTexture } from '../textures';
-import { cityAtlas } from './atlas';
+import { cityRooms, citySkins } from './atlas';
 import { Beams, litByCars } from './beams';
 import { cityMaterials, mirrored, type Fabric } from './fabric';
 import { buildBay, buildGround } from './ground';
@@ -33,7 +33,8 @@ const LAMP_SHARE = 3.2;
 
 /** Neon Bay: a city by the water at night, an hour after the rain. */
 export function buildCity(track: Track, line: RacingLine, renderer: WebGLRenderer): WorldView {
-  const group = new Group();
+  // Painted by a worker, so it is asked for before anything else.
+  const rooms = cityRooms(), group = new Group();
   group.name = 'world';
   const glowDir = sunDirection(track.data.sun.azimuth, track.data.sun.elevation);
   const air: Air = { sunDir: glowDir, fog: HAZE, grade: { dark: [0.90, 0.95, 1.16], light: [1.04, 1.0, 0.97] }, glare: 0, bloom: 0.05 };
@@ -49,7 +50,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   buildLines(site);
   buildLandmarks();
 
-  const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials(cityAtlas(), beams.uniforms);
+  const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials({ skins: citySkins(), rooms }, beams.uniforms);
   wheel.build(materials.wall, group, wet.scene);
   movers.build(materials.wall, materials.glow, materials.glowMirror, group, wet.scene);
   const put = (fabric: Fabric, name: string, ground: number | null): void => {
