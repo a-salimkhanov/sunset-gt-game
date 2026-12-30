@@ -37,12 +37,17 @@ class Output {
   mix: Mixdown | null = null;
   private readonly listeners = new Set<(m: Mixdown) => void>();
   muted = load('muted', false);
+  /** The music alone can be switched off: some prefer to hear only the engines. */
+  musicOff = load('music-off', false);
+  onMusicSwitch: () => void = () => {};
 
   constructor() {
     if (typeof document === 'undefined') return;
     document.addEventListener('visibilitychange', () => this.settle());
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.toggle();
+      if (e.code !== 'KeyM' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.shiftKey) this.toggleMusic();
+      else this.toggle();
     });
   }
 
@@ -71,6 +76,13 @@ class Output {
     save('muted', this.muted);
     this.unlock();
     this.toast(this.muted ? 'Звук выключен' : 'Звук включён');
+  }
+
+  toggleMusic(): void {
+    this.musicOff = !this.musicOff;
+    save('music-off', this.musicOff);
+    this.onMusicSwitch();
+    this.toast(this.musicOff ? 'Музыка выключена' : 'Музыка включена');
   }
 
   private settle(): void {

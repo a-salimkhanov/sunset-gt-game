@@ -1,6 +1,7 @@
 import type { GameModule } from '../app/module';
 import './audio.css';
 import { Bank } from './bank';
+import { music } from './music';
 import { Orchestra } from './orchestra';
 import { output } from './output';
 
@@ -15,6 +16,7 @@ export function createAudio(): GameModule {
     onSessionStart({ session }) {
       orchestra?.dispose();
       orchestra = new Orchestra(session, bank);
+      music.play('race');
     },
     onFrame(ctx, dt) {
       const { context, mix } = output;
