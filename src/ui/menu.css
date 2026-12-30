@@ -315,6 +315,7 @@
   display: grid;
   overflow: hidden auto;
   scrollbar-width: thin;
+  scrollbar-color: #b9a68c transparent;
 }
 
 .front .line {
@@ -1075,6 +1076,12 @@
   border: 1px solid var(--ink);
 }
 
+.limits .miss {
+  border-color: #a5402c;
+  color: #a5402c;
+  font-weight: 700;
+}
+
 .bonus {
   color: var(--faded);
 }
@@ -1088,11 +1095,12 @@
   display: grid;
   overflow: hidden auto;
   scrollbar-width: thin;
+  scrollbar-color: #b9a68c transparent;
 }
 
 .slider {
   display: grid;
-  grid-template-columns: 13em 4.4em minmax(0, 1fr) 4.4em 7em;
+  grid-template-columns: 10.6em 4em minmax(0, 1fr) 4em 5.8em;
   align-items: center;
   gap: 0.6em;
   padding: 0.34em 0.7em 0.4em;

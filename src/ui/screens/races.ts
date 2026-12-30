@@ -1,5 +1,6 @@
 import type { Career } from '../../career/career';
-import { SERIES, prizeFor, type Limits, type Series } from '../../career/series';
+import { SERIES, prizeFor, type LimitKey, type Limits, type Series } from '../../career/series';
+import { horsepower } from '../../career/tune';
 import { carById } from '../../data/cars';
 import { el } from '../dom';
 import { RaceDrive } from '../drive';
@@ -8,17 +9,17 @@ import { button, plate } from '../kit';
 import { item } from '../nav';
 import { T, money } from '../strings';
 
-const limitText = (limits: Limits): string[] => {
+const limitTexts = (limits: Limits): [key: LimitKey | null, text: string][] => {
   const t = T.races.limits;
-  const out: string[] = [];
-  if (limits.model) out.push(t.model(carById(limits.model).name));
-  if (limits.maker) out.push(t.maker(limits.maker));
-  if (limits.layout) out.push(T.layout[limits.layout]);
-  if (limits.turbo) out.push(t.turbo);
-  if (limits.maxHp) out.push(t.maxHp(limits.maxHp));
-  if (limits.minHp) out.push(t.minHp(limits.minHp));
-  if (limits.minMass) out.push(t.minMass(limits.minMass));
-  return out.length ? out : [t.open];
+  const out: [LimitKey | null, string][] = [];
+  if (limits.model) out.push(['model', t.model(carById(limits.model).name)]);
+  if (limits.maker) out.push(['maker', t.maker(limits.maker)]);
+  if (limits.layout) out.push(['layout', T.layout[limits.layout]]);
+  if (limits.turbo) out.push(['turbo', t.turbo]);
+  if (limits.maxHp) out.push(['maxHp', t.maxHp(limits.maxHp)]);
+  if (limits.minHp) out.push(['minHp', t.minHp(limits.minHp)]);
+  if (limits.minMass) out.push(['minMass', t.minMass(limits.minMass)]);
+  return out.length ? out : [[null, t.open]];
 };
 
 /** Series, their conditions and rounds. */
@@ -88,13 +89,16 @@ export class RacesScreen extends Screen {
     const { car } = career;
     const [name, about] = T.races.series[series.id];
     const licensed = career.licence >= series.licence;
-    const fits = !!car && career.broken(series, car).length === 0;
+    const misses = car ? career.broken(series, car) : [];
+    const fits = !!car && misses.length === 0;
     const carName = car ? carById(car.model).name : '';
+    // Over the limit by power is the one thing the workshop can undo, so say by how much.
+    const fails = misses.includes('maxHp') ? T.races.tooStrong(carName, Math.round(horsepower(career.spec(car!)))) : T.races.fails(carName);
     const box = el('div.stages.series', {},
       el('h3', {}, name), el('p', {}, about),
-      el('p.limits', {}, ...limitText(series.limits).map((t) => el('span', {}, t)), el('span', {}, series.licence ? T.races.licence(T.licences[series.licence - 1]) : T.races.free)),
+      el('p.limits', {}, ...limitTexts(series.limits).map(([key, t]) => el(`span${key && misses.includes(key) ? '.miss' : ''}` as 'span', {}, t)), el(`span${licensed ? '' : '.miss'}` as 'span', {}, series.licence ? T.races.licence(T.licences[series.licence - 1]) : T.races.free)),
       el('p.field', {}, T.races.field([...new Set(series.field.map((f) => carById(f.model).name))].join(', '))),
-      el(`p.${licensed && fits ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? T.races.fits(carName) : T.races.fails(carName)));
+      el(`p.${licensed && fits ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? T.races.fits(carName) : fails));
 
     if (licensed && !fits) {
       const other = career.state.cars.find((c) => career.canEnter(series, c));
@@ -119,7 +123,7 @@ export class RacesScreen extends Screen {
           {
             key: `round ${round.id}`,
             pick: () => {
-              if (!ready) return front.say(licensed ? T.races.fails(carName) : T.races.needLicence(T.licences[series.licence - 1]));
+              if (!ready) return front.say(licensed ? fails : T.races.needLicence(T.licences[series.licence - 1]));
               void new RaceDrive(front, series, round).begin();
             },
           },

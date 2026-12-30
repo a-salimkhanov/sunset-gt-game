@@ -334,6 +334,7 @@ export const T = {
     bonusDone: 'Серия выиграна',
     fits: (name: string): string => `${name} подходит`,
     fails: (name: string): string => `${name} не проходит`,
+    tooStrong: (name: string, hp: number): string => `${name} не проходит: ${hp} л.с. Сними деталь в мастерской`,
     swap: 'Сесть в подходящую',
     swapNone: 'В гараже нет подходящей машины',
     needLicence: (l: string): string => `Нужна лицензия ${l}`,
