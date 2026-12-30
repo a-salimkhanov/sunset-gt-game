@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { CarSpec } from '../../sim/spec';
 import { boxModel } from './view';
 
+export { PAINTS, isMetallic, type Paint } from './paints';
 export { CarView } from './view';
 
 const cache = new Map<string, Promise<Object3D>>();

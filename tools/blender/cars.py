@@ -134,7 +134,7 @@ def piko():
     k.deck_line(b, 1.12, 0.62)
     k.deck_side(b, (0.66, 1.12), (0.6, 1.7))
     k.wing(b, -1.57, -1.33, 1.372, 0.53, t=0.026, rise=-0.004)
-    b.tube((0.44, 0.31, c['rear'] + 0.06), 0.036, 0.2, 'chrome')
+    b.tube((0.44, 0.31, c['rear'] + 0.1), 0.036, 0.2, 'chrome')
     end(b, c)
 
 
@@ -175,7 +175,7 @@ def tarn():
     k.deck_line(b, -1.15, 0.52)
     k.deck_side(b, (0.52, -1.78), (0.53, -1.15))
     for x in (0.36, 0.46):
-        b.tube((x, 0.27, c['rear'] + 0.12), 0.03, 0.2, 'chrome')
+        b.tube((x, 0.27, c['rear'] + 0.17), 0.03, 0.2, 'chrome')
     end(b, c)
 
 
@@ -278,7 +278,7 @@ def vela():
     b.pocket('shell', [(s.z(0.86), 0.47), (s.z(0.7), 0.5), (s.z(0.74), 0.61), (s.z(0.86), 0.61)], 0.035, 'grille')
     k.ducktail(b, s, -2.12, -1.93, 0.05, 0.62)
     for x in (0.43, 0.53):
-        b.tube((x, 0.3, c['rear'] + 0.09), 0.038, 0.2, 'chrome')
+        b.tube((x, 0.3, c['rear'] + 0.15), 0.038, 0.2, 'chrome')
     b.pocket('deck', chamfer(rect(0.2, 0.46, 1.02, 1.2), 0.03), 0.03, 'grille')
     k.deck_line(b, 0.86, 0.66)
     k.deck_side(b, (0.69, 0.86), (0.5, 1.98))
@@ -338,7 +338,7 @@ def fjell():
     b.inside = k.body_inside
     b.pocket('deck', rect(0.4, 0.58, 1.12, 1.28), 0.025, 'grille')
     k.wing(b, -2.15, -1.9, 1.15, 0.71, t=0.032, rise=0.012, plates=(0.02, 0.1), post=(0.55, 0.045, 0.95, -2.06, -1.92, 'paint'))
-    b.tube((0.47, 0.315, c['rear'] + 0.05), 0.052, 0.22, 'chrome')
+    b.tube((0.47, 0.315, c['rear'] + 0.1), 0.052, 0.22, 'chrome')
     end(b, c)
 
 
@@ -438,7 +438,7 @@ def ostra():
     b.pocket('deck', chamfer(rect(-0.2, 0.2, 0.9, 1.02), 0.02), 0.03, 'grille')
     k.ducktail(b, s, -2.31, -2.1, 0.045, 0.66)
     for x in (0.47, 0.57):
-        b.tube((x, 0.31, c['rear'] + 0.07), 0.04, 0.2, 'chrome')
+        b.tube((x, 0.31, c['rear'] + 0.12), 0.04, 0.2, 'chrome')
     end(b, c)
 
 
