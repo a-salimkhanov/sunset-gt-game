@@ -21,7 +21,7 @@ import type { WorldView } from '../render/world';
 import { now } from '../replay/now';
 import type { CarSpec } from '../sim/spec';
 import type { RacingLine } from '../track/line';
-import type { Track } from '../track/track';
+import { makeFrame, type Track } from '../track/track';
 import { el } from '../ui/dom';
 import { Front } from '../ui/front';
 import { Hud } from '../ui/hud';
@@ -43,6 +43,7 @@ export interface Settings {
 
 /** How long the loading card waits for pictures that are still being painted, ms. On a busy machine they come into view later. */
 const PATIENCE = 800;
+const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** Wires everything together: renderer, screens, session, modules and the frame loop. */
 export class App {
@@ -173,28 +174,49 @@ export class App {
   async goTo(id: string): Promise<void> {
     const venue = (this.heading = this.venueOf(id));
     if (venue === this.venue) return;
-    if (!venue.built) {
-      const card = el('div.loading', {}, el('strong', {}, venue.track.data.name), el('span', {}, T.loading));
-      this.ui.append(card);
-      this.loading = true;
-      const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
-      try {
-        // Lets the card paint first. Not rAF: a background tab never gets one.
-        await pause(30);
-        await Promise.race([venue.world(this.renderer).complete, pause(PATIENCE)]);
-      } finally {
-        this.loading = false;
-        card.remove();
-      }
+    if (venue.built) return this.move(venue);
+    const card = el('div.loading', {}, el('strong', {}, venue.track.data.name), el('span', {}, T.loading));
+    this.ui.append(card);
+    this.loading = true;
+    try {
+      // Lets the card paint first. Not rAF: a background tab never gets one.
+      await pause(30);
+      await Promise.race([venue.world(this.renderer).complete, pause(PATIENCE)]);
+      // Somebody changed his mind in the meantime, or asked twice.
+      if (venue !== this.heading || venue === this.venue) return;
+      this.move(venue);
+      await this.firstPicture();
+    } finally {
+      this.loading = false;
+      card.remove();
     }
-    // Somebody changed his mind in the meantime, or asked twice.
-    if (venue !== this.heading || venue === this.venue) return;
+  }
+
+  private move(venue: Venue): void {
     if (this.ctx) this.leave();
     this.world.leave(this.scene);
     const { scale } = this.quality;
     this.venue = venue;
     this.world.enter(this.scene);
     if (this.quality.scale !== scale) this.resize();
+  }
+
+  /**
+   * The first picture of a world takes the graphics card as long as six others, because every texture goes there
+   * with it. It is drawn from the grid while the loading card is up, and the race starts without a hitch.
+   */
+  private async firstPicture(): Promise<void> {
+    const { camera, renderer } = this, f = this.track.frameAt(this.track.length - 30, makeFrame());
+    camera.position.set(f.x, f.y + 3, f.z);
+    camera.lookAt(f.x + f.tx * 50, f.y, f.z + f.tz * 50);
+    camera.updateMatrixWorld();
+    this.post.prepare(this.scene, camera);
+    this.post.render(this.scene, camera);
+    const gl = renderer.getContext() as WebGL2RenderingContext, drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!drawn) return;
+    gl.flush();
+    for (let i = 0; i < 40 && gl.getSyncParameter(drawn, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await pause(8);
+    gl.deleteSync(drawn);
   }
 
   // ------------------------------------------------------------------ screens
