@@ -41,6 +41,9 @@ export interface Settings {
   sharpness: Sharpness;
 }
 
+/** How long the loading card waits for pictures that are still being painted, ms. On a busy machine they come into view later. */
+const PATIENCE = 800;
+
 /** Wires everything together: renderer, screens, session, modules and the frame loop. */
 export class App {
   readonly renderer: WebGLRenderer;
@@ -71,6 +74,8 @@ export class App {
   /** The game is paused: the session stands still and modules get frames of 0 s. */
   held = false;
   private fixedSize = false;
+  /** The loading card is up: keys pressed now were meant for the screen under it, which has done its job. */
+  private loading = false;
 
   constructor(canvas: HTMLCanvasElement, private readonly ui: HTMLElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -171,11 +176,14 @@ export class App {
     if (!venue.built) {
       const card = el('div.loading', {}, el('strong', {}, venue.track.data.name), el('span', {}, T.loading));
       this.ui.append(card);
-      // Lets the card paint first. Not rAF: a background tab never gets one.
-      await new Promise((done) => setTimeout(done, 30));
+      this.loading = true;
+      const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
       try {
-        venue.world(this.renderer);
+        // Lets the card paint first. Not rAF: a background tab never gets one.
+        await pause(30);
+        await Promise.race([venue.world(this.renderer).complete, pause(PATIENCE)]);
       } finally {
+        this.loading = false;
         card.remove();
       }
     }
@@ -304,6 +312,7 @@ export class App {
   }
 
   private onAction(a: Action): void {
+    if (this.loading) return;
     const { ctx, front } = this;
     if (a === 'look') {
       this.setLook(LOOKS[(LOOKS.indexOf(this.settings.look) + 1) % LOOKS.length]);

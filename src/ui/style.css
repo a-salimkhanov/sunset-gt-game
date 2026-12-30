@@ -52,8 +52,9 @@ body {
   font-size: clamp(15px, 1.75vh, 24px);
 }
 
-/* Covers the menu it comes from: text over text cannot be read. The notes of the menu stay below it. */
+/* Covers the menu it comes from: text over text cannot be read. The notes of the menu stay below it, and clicks do not get through. */
 .loading {
+  pointer-events: auto;
   position: absolute;
   inset: 0;
   z-index: 4;

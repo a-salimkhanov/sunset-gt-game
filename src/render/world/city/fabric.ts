@@ -471,14 +471,47 @@ export class Glows {
   }
 }
 
+/** A dark triangle smaller than this, m², is less than a dot in the picture of the wet road from `FAR` metres on. */
+const SPECK = 0.35, FAR = 150;
+
+/**
+ * The corners of a fabric with only the triangles that its mirror image can show. Left out: what lies below the
+ * ground, and tops, which a mirror on the ground turns away from every eye. Dark specks come last: `userData.bold`
+ * is the length of the index without them.
+ */
+export function reflection(fabric: BufferGeometry): BufferGeometry {
+  const p = fabric.getAttribute('position').array, look = fabric.getAttribute('look').array, all = fabric.getIndex()!.array;
+  const bold: number[] = [], specks: number[] = [];
+  for (let i = 0; i < all.length; i += 3) {
+    const a = all[i], b = all[i + 1], c = all[i + 2], ground = look[4 * a + 2];
+    const x = p[3 * a], y = p[3 * a + 1], z = p[3 * a + 2];
+    if (y <= ground && p[3 * b + 1] <= ground && p[3 * c + 1] <= ground) continue;
+    const ux = p[3 * b] - x, uy = p[3 * b + 1] - y, uz = p[3 * b + 2] - z, vx = p[3 * c] - x, vy = p[3 * c + 1] - y, vz = p[3 * c + 2] - z;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, twice = Math.hypot(nx, ny, nz);
+    if (ny > 0.9999 * twice) continue;
+    (look[4 * a + 1] === 0 && twice < 2 * SPECK ? specks : bold).push(a, b, c);
+  }
+  const g = new BufferGeometry(), index = new Uint32Array(bold.length + specks.length);
+  index.set(bold);
+  index.set(specks, bold.length);
+  for (const name of ['position', 'uv', 'light', 'look']) g.setAttribute(name, fabric.getAttribute(name));
+  g.setIndex(new BufferAttribute(index, 1));
+  g.boundingSphere = fabric.boundingSphere;
+  g.userData.bold = bold.length;
+  return g;
+}
+
 /** Mesh of a mirror image: same corners, other material, and a ball around it that lies below the ground. */
-export function mirrored(mesh: Mesh, material: ShaderMaterial, ground: number): Mesh {
-  const m = new Mesh(mesh.geometry, material) as Mesh & { boundingSphere?: Sphere };
+export function mirrored(mesh: Mesh, material: ShaderMaterial, ground: number, geometry = mesh.geometry): Mesh {
+  const m = new Mesh(geometry, material) as Mesh & { boundingSphere?: Sphere };
   const ball = mesh.geometry.boundingSphere;
   if (ball) {
     m.boundingSphere = ball.clone();
     m.boundingSphere.center.y = 2 * ground - ball.center.y;
   }
+  const { bold } = geometry.userData as { bold?: number };
+  if (ball && bold !== undefined)
+    m.onBeforeRender = (_renderer, _scene, camera) => geometry.setDrawRange(0, ball.distanceToPoint(camera.position) > FAR ? bold : Infinity);
   m.frustumCulled = mesh.frustumCulled;
   m.matrixAutoUpdate = false;
   return m;

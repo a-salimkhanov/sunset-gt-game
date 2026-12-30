@@ -10,7 +10,7 @@ import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
 import { TUNNEL, inside } from '../src/render/world/city/layout';
 import { placeLamps } from '../src/render/world/city/lighting';
 import type { Around } from '../src/render/world/city/lamps';
-import { roomReach } from '../src/render/world/city/fabric';
+import { Fabric, reflection, roomReach } from '../src/render/world/city/fabric';
 import { Movers } from '../src/render/world/city/movers';
 import { Site } from '../src/render/world/city/site';
 import { RacingLine } from '../src/track/line';
@@ -90,6 +90,25 @@ describe('Neon Bay', () => {
       for (const s of [slope, -slope]) for (const p of [0.11, 0.34, 0.5, 0.79]) expect(reach(s, p, 0.1, 0.8, Math.max, Math.min), `slope ${s}, at ${p}`).toBeGreaterThan(3);
     expect(reach(0.1, 0.5, 0.1, 0.8, Math.max, Math.min)).toBeCloseTo(3);
     expect(reach(-0.1, 0.5, 0.1, 0.8, Math.max, Math.min)).toBeCloseTo(4);
+  });
+
+  it('the wet road leaves out only what a mirror cannot show', () => {
+    const fabric = new Fabric(site.lamps);
+    const count = (): [all: number, bold: number] => {
+      const g = reflection(fabric.build());
+      return [g.getIndex()!.count / 3, (g.userData.bold as number) / 3];
+    };
+    // Four walls of a house stay, its roof does not.
+    fabric.at(0, 0, 0).box(0, 0, 0, 10, 12, 8);
+    expect(count()).toEqual([8, 8]);
+    // A cellar is under the road.
+    fabric.box(0, -3, 0, 10, 3, 8);
+    expect(count()).toEqual([8, 8]);
+    // A beam above eye level shows its belly. Small dark sides are drawn near the camera only, a lit one always.
+    fabric.box(20, 5, 0, 0.3, 0.3, 0.3);
+    expect(count()).toEqual([18, 8]);
+    fabric.box(30, 5, 0, 0.3, 0.3, 0.3, { emit: 1 });
+    expect(count()).toEqual([28, 18]);
   });
 
   it('the echo of the engine is on where the tunnel stands', () => {
