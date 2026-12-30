@@ -1,5 +1,5 @@
 import { makeCarState, lerpState, type CarState } from '../core/carstate';
-import type { Driver } from '../core/driver';
+import type { Driver, Surroundings } from '../core/driver';
 import type { CarSpec } from '../sim/spec';
 import { SIM_DT, type Assists, type SimEvent } from '../sim/types';
 import type { Vehicle } from '../sim/vehicle';
@@ -13,6 +13,8 @@ export interface Entry {
   spec: CarSpec;
   driver: Driver;
   assists?: Partial<Assists>;
+  /** Shown in standings and results. Left out for the player. */
+  name?: string;
   /** Paint override, #rrggbb. */
   paint?: string;
   bestLap?: number | null;
@@ -47,10 +49,14 @@ export class Session {
   readonly race: Race | null;
   private readonly prev: CarState[] = [];
   private readonly curr: CarState[] = [];
+  private readonly around: Surroundings & { held: boolean };
   private acc = 0;
+  /** Counts restarts: anything that remembers the run, like a recording, starts over when it changes. */
+  runs = 1;
 
   constructor(readonly track: Track, readonly line: RacingLine, entries: Entry[], rules?: RaceRules) {
     this.world = new World(track);
+    this.around = { cars: this.world.cars, held: false };
     entries.forEach((entry, index) => {
       const car = this.world.addCar(entry.spec, entry.assists);
       this.participants.push({
@@ -76,6 +82,21 @@ export class Session {
     const s = this.track.wrap(-GRID_FIRST - slot * GRID_GAP);
     this.placeAt(index, s, slot % 2 === 0 ? 2.1 : -2.1);
     this.participants[index].laps.reset();
+    this.race?.regrid(index);
+  }
+
+  /** Runs the same race again from the grid, or voids the lap in free practice. Best laps stay. */
+  restart(): void {
+    for (const p of this.participants) {
+      this.toGrid(p.index);
+      p.laps.restart();
+      p.lapEvent = null;
+      p.entry.driver.reset?.();
+    }
+    this.world.restart();
+    this.race?.restart();
+    this.acc = 0;
+    this.runs++;
   }
 
   /** Puts a car at rest on the road at (s, lateral), facing along the lap. */
@@ -90,7 +111,20 @@ export class Session {
 
   /** Reset key: back onto the road at the nearest point, lap clock keeps running. */
   recover(index: number): void {
-    this.placeAt(index, this.participants[index].car.ground.s, 0);
+    const { car, entry } = this.participants[index];
+    const { s } = car.ground;
+    const p = { x: 0, y: 0, z: 0 };
+    // Not on top of somebody: the middle first, then either side, then a little further back.
+    for (let i = 0; i < 12; i++) {
+      const at = s - Math.floor(i / 3) * 7, lateral = [0, 2.6, -2.6][i % 3];
+      this.track.point(at, lateral, p);
+      if (this.world.cars.every((c) => c === car || Math.hypot(c.pos.x - p.x, c.pos.z - p.z) > 5.2)) {
+        this.placeAt(index, this.track.wrap(at), lateral);
+        break;
+      }
+      if (i === 11) this.placeAt(index, s, 0);
+    }
+    entry.driver.reset?.();
   }
 
   /** Call after teleporting a car so the renderer does not blend across the jump. */
@@ -103,9 +137,12 @@ export class Session {
 
   /** Exactly one simulation step. */
   step(): void {
+    const held = this.race?.phase === 'grid';
+    this.around.held = held;
     for (const p of this.participants) {
-      p.entry.driver.drive(p.car, SIM_DT);
-      if (this.race?.phase === 'grid') Object.assign(p.car.controls, { throttle: 0, brake: 0, handbrake: 1 });
+      if (p.entry.driver.stranded) this.recover(p.index);
+      p.entry.driver.drive(p.car, SIM_DT, this.around);
+      if (held) Object.assign(p.car.controls, { throttle: 0, brake: 0, handbrake: 1 });
     }
     this.world.step();
     for (const p of this.participants) {

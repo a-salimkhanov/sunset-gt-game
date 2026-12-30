@@ -31,6 +31,12 @@ export class World {
     return car;
   }
 
+  /** Back to time zero. Whoever calls it places the cars. */
+  restart(): void {
+    this.tick = 0;
+    this.events.length = 0;
+  }
+
   step(): void {
     this.events.length = 0;
     wakes(this.cars);

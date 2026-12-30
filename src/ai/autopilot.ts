@@ -1,30 +1,194 @@
-import { clamp } from '../core/math';
-import type { Driver } from '../core/driver';
+import { clamp, makeRng, saturate, smoothstep, wrapAngle } from '../core/math';
+import type { Driver, Surroundings } from '../core/driver';
 import type { CarSpec } from '../sim/spec';
-import { GRAVITY } from '../sim/types';
+import { GRAVITY, Surface } from '../sim/types';
 import type { Vehicle } from '../sim/vehicle';
 import type { RacingLine } from '../track/line';
+import { NEUTRAL, type Character } from './character';
+import { LINE, lanesOf, sampleAt, type Lanes } from './lanes';
 import { SpeedPlan } from './plan';
+import { DRIFT, Tactics } from './tactics';
 
-/** Follows the racing line. Deterministic and stateless apart from pedal smoothing. */
+/** Steps between two looks at the traffic. */
+const THINK = 12;
+
+type Slip = 'late' | 'wide' | 'lift';
+
+/**
+ * A computer driver: follows the racing line, races whoever is near and gets himself out of trouble.
+ * He drives the same car as the player through the same controls. Without `Surroundings` he drives as
+ * if alone. Deterministic: the same seed and the same race give the same drive.
+ */
 export class Autopilot implements Driver {
+  /** Speeds on the racing line. */
   readonly plan: SpeedPlan;
-  private pedal = 0;
+  readonly tactics: Tactics;
+  /** The path he is on or moving to, an index into the lanes. */
+  path = LINE;
+  stranded = false;
+  private readonly lanes: Lanes;
+  private readonly plans: SpeedPlan[];
   private readonly target = { x: 0, z: 0 };
+  private rng: () => number;
 
-  constructor(private readonly line: RacingLine, spec: CarSpec, skill = 0.88) {
-    this.plan = new SpeedPlan(line, spec, skill);
+  /** Share of each path in the way he takes now, and in the way he left. */
+  private readonly mix = new Float64Array(LINE + 1);
+  private readonly from = new Float64Array(LINE + 1);
+  private blend = 1;
+  private blendTime = 1;
+  private pedal = 0;
+  private aside = 0;
+  private tick = 0;
+  private clock = 0;
+  private wait = 0;
+  private cooling = 0;
+
+  private slip: Slip | null = null;
+  private slipLeft = 0;
+  private slipSize = 0;
+  private nextSlip = Infinity;
+
+  private rescue: 'none' | 'turn' | 'back' = 'none';
+  private rescueTime = 0;
+  private idle = 0;
+  private helpless = 0;
+  private anchorS = NaN;
+
+  constructor(private readonly line: RacingLine, spec: CarSpec, readonly skill = 0.88, readonly who: Character = NEUTRAL, private readonly seed = 1) {
+    this.lanes = lanesOf(line);
+    this.plans = this.lanes.paths.map((p) => new SpeedPlan(p, spec, skill));
+    this.plan = this.plans[LINE];
+    this.tactics = new Tactics(this.lanes, this.plans, spec, who);
+    this.rng = makeRng(seed);
+    this.reset();
   }
 
-  drive(car: Vehicle, dt: number): void {
-    const { line } = this;
+  reset(): void {
+    this.rng = makeRng(this.seed);
+    this.mix.fill(0);
+    this.mix[LINE] = 1;
+    this.path = LINE;
+    this.blend = 1;
+    this.pedal = this.aside = this.tick = this.clock = this.cooling = 0;
+    this.wait = this.who.reaction;
+    this.slip = null;
+    this.planSlip();
+    this.rescue = 'none';
+    this.idle = this.helpless = this.rescueTime = 0;
+    this.anchorS = NaN;
+    this.stranded = false;
+    this.tactics.others.length = 0;
+  }
+
+  finish(): void {
+    this.cooling = 1e-3;
+  }
+
+  drive(car: Vehicle, dt: number, around?: Surroundings): void {
     const c = car.controls;
-    const s = car.ground.s;
+    c.handbrake = 0;
+    if (around?.held) {
+      c.throttle = c.brake = c.steer = 0;
+      return;
+    }
+    this.clock += dt;
+    if (this.cooling > 0) this.cooling += dt;
+    const racing = around !== undefined && around.cars.length > 1;
+    if (racing && this.clock < this.wait) {
+      c.throttle = c.brake = 0;
+      return;
+    }
+    if (racing) this.tactics.see(car, around.cars);
+    if (around && this.recover(car, dt)) return;
+
+    if (racing && this.tick % THINK === (car.index * 2) % THINK) this.think(car);
+    this.tick++;
+    this.steer(car, dt, racing);
+    this.pedals(car, this.wanted(car, dt, racing), dt);
+  }
+
+  /** Speed relative to the plans: form of the day, cooling down after the flag. */
+  private get pace(): number {
+    const form = this.who.waver * Math.sin(this.clock * 0.045 + this.seed);
+    return (1 + form) * (1 - 0.3 * smoothstep(1, 20, this.cooling));
+  }
+
+  // ------------------------------------------------------------------ choosing a way
+
+  private think(car: Vehicle): void {
+    const next = this.tactics.choose(car, this.path, THINK / 120, this.pace);
+    if (next === this.path) return;
+    const s = car.ground.s + car.speed * 0.8;
+    const move = Math.abs(this.offsetOn(next, s) - this.mixed(s));
+    this.from.set(this.mix);
+    this.path = next;
+    this.blend = 0;
+    // Close to the limit there is little grip left for going sideways as well.
+    const k = Math.abs(this.line.curvatureAt(car.ground.s));
+    const use = saturate((car.speed * car.speed * k) / (GRAVITY * car.spec.tires.front.mu * 0.9));
+    this.blendTime = Math.max(0.6, move / DRIFT) * (1 + 0.6 * use);
+  }
+
+  private offsetOn(path: number, s: number): number {
+    return sampleAt(this.line, this.lanes.paths[path].offset, s);
+  }
+
+  private mixed(s: number): number {
+    let y = 0;
+    for (let i = 0; i <= LINE; i++) if (this.mix[i] > 0) y += this.mix[i] * this.offsetOn(i, s);
+    return y;
+  }
+
+  private planned(s: number): number {
+    let v = 0;
+    for (let i = 0; i <= LINE; i++) if (this.mix[i] > 0) v += this.mix[i] * this.plans[i].at(s);
+    return v;
+  }
+
+  // ------------------------------------------------------------------ steering
+
+  private steer(car: Vehicle, dt: number, racing: boolean): void {
+    const { line, mix, from } = this;
+    const { track } = line;
+    if (this.blend < 1) {
+      this.blend = Math.min(1, this.blend + dt / this.blendTime);
+      const b = smoothstep(0, 1, this.blend);
+      for (let i = 0; i <= LINE; i++) mix[i] = from[i] * (1 - b) + (i === this.path ? b : 0);
+    }
+    const { s, lateral } = car.ground;
     const v = Math.max(0, car.speed);
 
-    // Pure pursuit from the rear axle towards a point ahead on the line.
+    // Lean away from whoever is alongside.
+    let away = 0;
+    if (racing)
+      for (const o of this.tactics.others) {
+        if (Math.abs(o.along) > o.long + 0.6) continue;
+        const side = lateral - o.lateral;
+        const free = Math.abs(side) - o.wide;
+        away += Math.max(0, 0.35 + this.who.room - free) * (side >= 0 ? 1 : -1);
+      }
+    this.aside += (clamp(away, -1.6, 1.6) - this.aside) * Math.min(1, dt * 7);
+
+    // Pure pursuit from the rear axle towards a point ahead.
     const ahead = 5 + v * 0.42;
-    line.pointAt(s + ahead, this.target);
+    const at = s + ahead - (this.slip === 'wide' ? this.slipSize : 0);
+    let aim = this.mixed(s) + this.aside;
+    const waiting = racing && this.mustWait(car);
+    if (waiting) {
+      // Beside the road with traffic coming: stay there until it has gone by.
+      const y = clamp(lateral, car.ground.barrierRight + 1.5, car.ground.barrierLeft - 1.5);
+      const p = track.wrap(s + ahead);
+      aim = y;
+      this.target.x = sampleAt(line, track.px, p) + sampleAt(line, track.tz, p) * y;
+      this.target.z = sampleAt(line, track.pz, p) - sampleAt(line, track.tx, p) * y;
+    } else if (mix[LINE] === 1 && Math.abs(this.aside) < 0.01 && this.slip !== 'wide') line.pointAt(s + ahead, this.target);
+    else {
+      const edge = sampleAt(line, track.half, s + ahead) - car.spec.body.width / 2 + 0.1;
+      const y = clamp(this.mixed(at) + this.aside, -edge, edge);
+      (this as any).dbgY = y;
+      this.target.x = sampleAt(line, track.px, s + ahead) + sampleAt(line, track.tz, s + ahead) * y;
+      this.target.z = sampleAt(line, track.pz, s + ahead) - sampleAt(line, track.tx, s + ahead) * y;
+    }
     const rear = car.wheels[2].z;
     const dx = this.target.x - (car.pos.x + car.fwd.x * rear);
     const dz = this.target.z - (car.pos.z + car.fwd.z * rear);
@@ -34,19 +198,179 @@ export class Autopilot implements Driver {
     // Extra lock for the slip angle the front tyres need at this cornering force.
     const use = clamp((v * v * k) / (GRAVITY * car.spec.tires.front.mu), -1, 1);
     const slip = car.spec.tires.front.peakSlipAngle * 0.35 * use;
-    const angle = Math.atan(car.spec.wheelbase * k) + slip - car.angVel.y * 0.02 + v * k * 0.02;
-    c.steer = clamp(angle / car.spec.steering.maxAngle, -1, 1);
+    // In a slide the front wheels point where the car is going, not where it faces.
+    const drift = v > 5 ? car.bodySlip : 0;
+    const catching = Math.sign(drift) * Math.max(0, Math.abs(drift) - 0.09) * 0.75;
+    // Pursuit alone lets a car that understeers settle beside its path.
+    const beside = clamp(aim - lateral, -1.5, 1.5) * (0.5 / (5 + v));
+    const angle = Math.atan(car.spec.wheelbase * k) + slip + catching + beside - car.angVel.y * 0.02 + v * k * 0.02;
+    car.controls.steer = clamp(angle / car.spec.steering.maxAngle, -1, 1);
+  }
 
-    const want = Math.min(this.plan.at(s + v * 0.12), this.plan.at(s + v * 0.3) + 1.5);
+  /** Off the asphalt while somebody faster is about to come past. */
+  private mustWait(car: Vehicle): boolean {
+    const { lateral } = car.ground;
+    if (Math.abs(lateral) < sampleAt(this.line, this.line.track.half, car.ground.s) - 0.2) return false;
+    return this.tactics.others.some((o) => o.along < o.long && o.along > -60 && -o.along - o.long < (o.speed - Math.max(0, car.speed)) * 2.5 && Math.abs(o.lateral) < Math.abs(lateral));
+  }
+
+  // ------------------------------------------------------------------ speed
+
+  private wanted(car: Vehicle, dt: number, racing: boolean): number {
+    const v = Math.max(0, car.speed);
+    this.stumble(car, dt);
+    const s = car.ground.s - (this.slip === 'late' ? this.slipSize : 0);
+    let want = Math.min(this.planned(s + v * 0.12), this.planned(s + v * 0.3) + 1.5) * (racing ? this.pace : 1);
+    let loose = 0;
+    for (const w of car.wheels) if (w.surface === Surface.Grass) loose++;
+    if (loose > 2) want = Math.min(want, Math.max(12, want * (1 - 0.07 * loose)));
+    if (racing) { (this as any).dbgWant = want; (this as any).dbgLim = this.trafficLimit(car, v); }
+    return racing ? Math.min(want, this.trafficLimit(car, v)) : want;
+  }
+
+  /** Highest speed that still lets him stop closing in on the car he is behind. */
+  private trafficLimit(car: Vehicle, v: number): number {
+    let limit = Infinity;
+    const { lateral, s } = car.ground;
+    for (const o of this.tactics.others) {
+      if (!o.near || o.along < o.long * 0.7) continue;
+      const need = o.wide + 0.2;
+      const gap = o.along - o.long;
+      const now = need - Math.abs(lateral - o.lateral);
+      const later = need - Math.abs(this.mixed(s + o.along) - o.lateral);
+      if (now <= 0 && later <= 0) continue;
+      // His speed in a moment: brake lights count more than the speed he still has.
+      const his = Math.max(0, o.speed + Math.min(0, o.accel) * 0.3);
+      if (later <= 0) {
+        // Already pulling out: no need to lift if the way is clear in time.
+        const clear = now / DRIFT;
+        if (gap > (v - his) * clear * 1.2 + 0.5) continue;
+      }
+      const keep = this.tactics.headway(v) * 0.6;
+      const spare = gap - keep;
+      const soft = 5.5 + 1.5 * this.who.aggression;
+      limit = Math.min(limit, spare > 0 ? his + Math.sqrt(2 * soft * spare) * 0.8 : Math.max(0, his + spare * 0.8));
+    }
+    return limit;
+  }
+
+  private pedals(car: Vehicle, want: number, dt: number): void {
+    const c = car.controls;
+    const v = Math.max(0, car.speed);
     const err = want - v;
     let p = clamp(err > 0 ? 0.25 + err * 0.55 : err * 0.32, -1, 1);
+    // Leaning hard into a corner the tyres have little left for the brakes, and a closed throttle upsets the car.
+    const use = saturate((v * Math.abs(car.angVel.y)) / (GRAVITY * car.spec.tires.front.mu * 0.92));
+    if (p < 0 && use > 0.5) p = err > -0.5 ? 0.1 : Math.max(p, -Math.max(0.25, Math.sqrt(1 - use * use)));
+    if (p < 0 && v > 7 && Math.abs(car.bodySlip) > 0.2) p = Math.max(p, -0.1);
+    // Two wheels on the grass and a full brake pedal end in a spin.
+    if (p < -0.25 && car.wheels[0].surface !== car.wheels[1].surface) p = -0.25;
     // Ease off while the driven end is sliding.
     const slide = Math.max(...car.wheels.map((w) => (w.slipX > 0 ? w.rho : 0)));
     if (p > 0) p *= clamp(1.9 - slide * 0.8, 0.15, 1);
     if (p > 0 && v > 7 && Math.abs(car.bodySlip) > 0.12) p *= 0.5;
+    if (this.slip === 'lift') p = Math.min(p, 0.1);
     this.pedal += clamp(p - this.pedal, -9 * dt, 5 * dt);
     c.throttle = Math.max(0, this.pedal);
     c.brake = Math.max(0, -this.pedal);
-    c.handbrake = 0;
+  }
+
+  // ------------------------------------------------------------------ mistakes
+
+  private planSlip(): void {
+    const mean = this.who.errors > 0 ? 30 / this.who.errors : Infinity;
+    this.nextSlip = this.clock + 6 - Math.log(1 - this.rng()) * mean;
+  }
+
+  /** Now and then he brakes too late, turns in too late or misses a gear. */
+  private stumble(car: Vehicle, dt: number): void {
+    if (this.slip) {
+      this.slipLeft -= dt;
+      if (this.slipLeft <= 0) this.slip = null;
+      return;
+    }
+    if (this.nextSlip === Infinity) return;
+    // Somebody in the mirror makes mistakes likelier.
+    if (this.tactics.others.some((o) => o.along < 0 && o.along > -12)) this.nextSlip -= dt * 0.8;
+    if (this.clock < this.nextSlip || car.speed < 15) return;
+    const r = this.rng(), size = this.rng();
+    if (r < 0.45) [this.slip, this.slipLeft, this.slipSize] = ['late', 4, 5 + 9 * size];
+    else if (r < 0.75) [this.slip, this.slipLeft, this.slipSize] = ['wide', 2.5, 4 + 5 * size];
+    else [this.slip, this.slipLeft, this.slipSize] = ['lift', 0.35 + 0.4 * size, 0];
+    this.planSlip();
+  }
+
+  // ------------------------------------------------------------------ getting out of trouble
+
+  /** Turns the car round after a spin and backs away from walls. Returns true while he is busy with it. */
+  private recover(car: Vehicle, dt: number): boolean {
+    const c = car.controls;
+    const { track } = this.line;
+    const g = car.ground;
+    const v = car.speed;
+
+    // No ground covered for long, or lying on the roof: he needs a hand.
+    if (!(Math.abs(track.delta(this.anchorS, g.s)) < 12)) {
+      this.anchorS = g.s;
+      this.helpless = 0;
+    } else this.helpless += dt;
+    this.stranded = this.helpless > (car.up.y < 0.3 ? 3 : 14);
+
+    const off = wrapAngle(Math.atan2(car.fwd.x, car.fwd.z) - Math.atan2(-g.leftZ, g.leftX));
+    const lost = Math.abs(off) > 1.1;
+    this.rescueTime += dt;
+    if (this.rescue === 'none') {
+      this.idle = Math.abs(v) < 0.8 ? this.idle + dt : 0;
+      if (lost && Math.abs(v) < 6) this.enter('turn');
+      else if (this.idle > 1.1 && !this.blocked()) this.enter('back');
+      else return false;
+    }
+
+    if (this.rescue === 'turn') {
+      if (Math.abs(off) < 0.5) {
+        if (car.gear < 1) c.shiftUp = true;
+        else {
+          this.rescue = 'none';
+          this.idle = 0;
+          return false;
+        }
+      }
+      if (car.gear < 1) c.shiftUp = true;
+      // The nose is against something, or the wall is coming up.
+      const wall = Math.sin(off) > 0 ? g.barrierLeft - g.lateral : g.lateral - g.barrierRight;
+      this.idle = Math.abs(v) < 0.6 ? this.idle + dt : 0;
+      if (this.rescueTime > 0.8 && (this.idle > 0.7 || (wall < 3.1 && Math.abs(Math.sin(off)) > 0.5))) this.enter('back');
+      c.steer = off > 0 ? -1 : 1;
+      c.throttle = car.gear < 1 ? 0 : v < 5 ? 0.45 : 0.1;
+      c.brake = car.gear < 1 || v > 7 ? 0.6 : 0;
+    } else {
+      if (car.gear > -1) {
+        c.throttle = 0;
+        c.brake = Math.abs(v) > 0.5 ? 0.8 : 0;
+        if (Math.abs(v) < 1.5) c.shiftDown = true;
+        c.steer = 0;
+        if (this.rescueTime > 2.5) this.rescueTime = 0;
+        return true;
+      }
+      this.idle = Math.abs(v) < 0.5 ? this.idle + dt : 0;
+      c.steer = Math.abs(off) < 0.15 ? 0 : off > 0 ? 1 : -1;
+      c.throttle = v < -4 ? 0 : 0.5;
+      c.brake = 0;
+      const wall = Math.sin(off) > 0 ? g.lateral - g.barrierRight : g.barrierLeft - g.lateral;
+      if (this.rescueTime > 2.2 || (this.rescueTime > 1 && (this.idle > 0.6 || (wall < 3.1 && Math.abs(Math.sin(off)) > 0.5)))) this.enter('turn');
+    }
+    this.pedal = 0;
+    return true;
+  }
+
+  private enter(state: 'turn' | 'back'): void {
+    this.rescue = state;
+    this.rescueTime = 0;
+    this.idle = 0;
+  }
+
+  /** Somebody stands right in front: waiting or steering round him beats backing off. */
+  private blocked(): boolean {
+    return this.tactics.others.some((o) => o.along > 0 && o.along < o.long + 2.5 && o.speed > 0.5);
   }
 }

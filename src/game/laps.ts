@@ -33,6 +33,13 @@ export class LapTimer {
     this.prev = NaN;
   }
 
+  /** A new race: no laps, no last lap. The best lap stays. */
+  restart(): void {
+    this.reset();
+    this.laps = 0;
+    this.last = null;
+  }
+
   /** The car was moved (put back on the road) but the lap goes on. */
   relocate(s: number): void {
     this.prev = s;

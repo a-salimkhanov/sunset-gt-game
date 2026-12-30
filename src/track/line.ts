@@ -1,6 +1,40 @@
 import { clamp } from '../core/math';
 import { makeFrame, type Track } from './track';
 
+export interface Path {
+  readonly track: Track;
+  readonly offset: Float64Array;
+  readonly x: Float64Array;
+  readonly z: Float64Array;
+  readonly curvature: Float64Array;
+  readonly stretch: Float64Array;
+}
+
+export function measurePath(track: Track, o: Float64Array): Omit<Path, 'track' | 'offset'> {
+  const N = track.count;
+  const x = new Float64Array(N), z = new Float64Array(N), curvature = new Float64Array(N), stretch = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    x[i] = track.px[i] + track.tz[i] * o[i];
+    z[i] = track.pz[i] - track.tx[i] * o[i];
+  }
+  const raw = new Float64Array(N);
+  const w = 3;
+  for (let i = 0; i < N; i++) {
+    const a = (i + N - w) % N, b = (i + w) % N;
+    const ax = x[i] - x[a], az = z[i] - z[a];
+    const bx = x[b] - x[i], bz = z[b] - z[i];
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    raw[i] = (2 * Math.asin(clamp((az * bx - ax * bz) / (la * lb), -1, 1))) / (la + lb);
+    stretch[i] = lb / (w * track.ds);
+  }
+  for (let i = 0; i < N; i++) {
+    let sum = 0;
+    for (let j = -3; j <= 3; j++) sum += raw[(i + j + N) % N];
+    curvature[i] = sum / 7;
+  }
+  return { x, z, curvature, stretch };
+}
+
 /**
  * Minimum-curvature line through the lap. Shared by the autopilot, by future
  * opponents and by the road mesh, which paints the rubbered-in groove along it.
@@ -56,29 +90,11 @@ export class RacingLine {
       o = next;
     }
     this.offset = o;
-    this.x = new Float64Array(N);
-    this.z = new Float64Array(N);
-    this.curvature = new Float64Array(N);
-    this.stretch = new Float64Array(N);
-    for (let i = 0; i < N; i++) {
-      this.x[i] = track.px[i] + track.tz[i] * o[i];
-      this.z[i] = track.pz[i] - track.tx[i] * o[i];
-    }
-    const raw = new Float64Array(N);
-    const w = 3;
-    for (let i = 0; i < N; i++) {
-      const a = (i + N - w) % N, b = (i + w) % N;
-      const ax = this.x[i] - this.x[a], az = this.z[i] - this.z[a];
-      const bx = this.x[b] - this.x[i], bz = this.z[b] - this.z[i];
-      const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-      raw[i] = (2 * Math.asin(clamp((az * bx - ax * bz) / (la * lb), -1, 1))) / (la + lb);
-      this.stretch[i] = lb / (w * track.ds);
-    }
-    for (let i = 0; i < N; i++) {
-      let sum = 0;
-      for (let j = -3; j <= 3; j++) sum += raw[(i + j + N) % N];
-      this.curvature[i] = sum / 7;
-    }
+    const m = measurePath(track, o);
+    this.x = m.x;
+    this.z = m.z;
+    this.curvature = m.curvature;
+    this.stretch = m.stretch;
   }
 
   private at(a: Float64Array, s: number): number {
