@@ -2,6 +2,7 @@ import { Group, Mesh, type Material } from 'three';
 import { saturate } from '../../core/math';
 import type { RacingLine } from '../../track/line';
 import { makeFrame, type Track } from '../../track/track';
+import { DAMP, DAMP_BASE, within } from './layout';
 import { StripBuilder } from './ribbon';
 
 export interface RoadMaterials {
@@ -10,16 +11,27 @@ export interface RoadMaterials {
   verge: Material;
 }
 
-/** Sun visibility and ambient at a world point, both 0..1. */
-export type Bake = (x: number, y: number, z: number, s: number) => { sun: number; ambient: number };
+/** Light that never changes: sun visibility 0..1 and the ambient light with the tunnel lamps in it. */
+export interface Baked {
+  sun: number;
+  r: number;
+  g: number;
+  b: number;
+}
+export type Bake = (x: number, y: number, z: number, s: number) => Baked;
 
 /** Track samples per chunk (about 2 m each); chunks are culled one by one. */
 export const CHUNK = 48;
 /** How far the verge continues behind the barrier, where the terrain takes over. */
 export const VERGE_OVERLAP = 2.2;
 
-/** Asphalt, kerbs and verges, built from the same Track.profile the physics uses. */
-export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, bake: Bake): Group {
+const dampAt = (track: Track, s: number): number => DAMP.reduce((v, d) => Math.max(v, d.amount * within(track, s, d, 45)), DAMP_BASE);
+
+/**
+ * Asphalt, kerbs, paved run-off and verges, built from the same Track.profile the physics
+ * uses. `skyAhead` tells how much open sky a driver sees mirrored in the road, 0..1.
+ */
+export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, bake: Bake, skyAhead: (x: number, y: number, z: number, tx: number, tz: number) => number): Group {
   const group = new Group();
   group.name = 'road';
   const f = makeFrame();
@@ -30,7 +42,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
   for (let start = 0; start < track.count; start += CHUNK) {
     const end = Math.min(start + CHUNK, track.count);
     const asphalt = new StripBuilder(), kerb = new StripBuilder(), verge = new StripBuilder();
-    const rowsA: number[][] = [], rowsV: number[][][] = [[], []], rowsK: (number[] | null)[][] = [[], []];
+    const rowsA: number[][] = [], rowsV: number[][][] = [[], []], rowsK: (number[] | null)[][] = [[], []], rowsP: (number[] | null)[][] = [[], []];
 
     for (let i = start; i <= end; i++) {
       const s = i * track.ds;
@@ -40,6 +52,9 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
         return [f.x + f.lx * lat, f.y + prof.h, f.z + f.lz * lat];
       };
       const mid = bake(f.x, f.y + 0.5, f.z, s);
+      const damp = dampAt(track, s);
+      const inside = track.tunnelAt(s);
+      const sky = skyAhead(f.x, f.y, f.z, f.tx, f.tz) * (1 - 0.93 * inside);
 
       // Asphalt, darker where tyres run.
       const groove = line.offsetAt(s);
@@ -52,8 +67,10 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
         const worn = 1 - 0.3 * saturate(1.25 - d / 1.5);
         const edge = 1 - 0.06 * saturate((Math.abs(lat) - f.half + 1) / 1);
         const b = bake(x, y + 0.3, z, s);
-        const c = worn * edge * b.ambient;
-        row.push(asphalt.vertex(x, y, z, u, s / 9, c, c, c, b.sun));
+        const c = worn * edge;
+        row.push(asphalt.vertex(x, y, z, u, s / 9, c * b.r, c * b.g, c * b.b, b.sun));
+        // Tyres dry their own lane first.
+        asphalt.shine(damp * (0.8 + 0.2 * saturate(d / 2.5 - 0.3)), sky);
       }
       rowsA.push(row);
 
@@ -66,20 +83,36 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
           const kr: number[] = [];
           for (const t of [0, 0.4, 0.75, 1]) {
             const [x, y, z] = at(sign * (f.half + t * kw * 0.9999 + 1e-4));
-            kr.push(kerb.vertex(x, y, z, t, s / 2.4, mid.ambient, mid.ambient, mid.ambient, mid.sun));
+            kr.push(kerb.vertex(x, y, z, t, s / 2.4, mid.r, mid.g, mid.b, mid.sun));
           }
           rowsK[side].push(kr);
         } else rowsK[side].push(null);
 
-        const inner = f.half + (has ? kw : 0) + 2e-4;
+        let inner = f.half + (has ? kw : 0) + 2e-4;
+        // Paved run-off: older, paler tarmac without lines.
+        const paved = f.half + (side === 0 ? f.pavedLeft : f.pavedRight);
+        if (paved > inner + 0.05) {
+          const pr: number[] = [];
+          for (const t of [0, 0.5, 1]) {
+            const lat = sign * (inner + (paved - inner) * t);
+            const [x, y, z] = at(lat);
+            const b = bake(x, y + 0.3, z, s);
+            const c = 1.22 - 0.1 * t;
+            // u stays between the edge lines of the texture.
+            pr.push(asphalt.vertex(x, y, z, 0.16 + 0.06 * Math.abs(lat), s / 9 + 0.37, c * b.r, c * b.g * 0.98, c * b.b * 0.94, b.sun));
+            asphalt.shine(damp * 0.5, sky);
+          }
+          rowsP[side].push(pr);
+          inner = paved + 2e-4;
+        } else rowsP[side].push(null);
         const outer = barrier + VERGE_OVERLAP;
         const vr: number[] = [];
         for (const t of [0, 0.2, 0.5, 0.8, 1]) {
           const lat = sign * (inner + (outer - inner) * t);
           const [x, y, z] = at(lat);
           const b = bake(x, y + 0.3, z, s);
-          const tone = (0.86 + 0.14 * Math.sin(s * 0.13 + t * 5) * Math.cos(s * 0.041)) * b.ambient;
-          vr.push(verge.vertex(x, y, z, lat / 3, s / 3, tone, tone, tone, b.sun));
+          const tone = 0.86 + 0.14 * Math.sin(s * 0.13 + t * 5) * Math.cos(s * 0.041);
+          vr.push(verge.vertex(x, y, z, lat / 3, s / 3, tone * b.r, tone * b.g, tone * b.b, b.sun));
         }
         rowsV[side].push(vr);
       }
@@ -92,6 +125,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
         const strips: [StripBuilder, number[] | null, number[] | null][] = [
           [verge, rowsV[side][r], rowsV[side][r + 1]],
           [kerb, rowsK[side][r], rowsK[side][r + 1]],
+          [asphalt, rowsP[side][r], rowsP[side][r + 1]],
         ];
         for (const [builder, p, q] of strips) {
           if (!p || !q) continue;
@@ -108,6 +142,8 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
       mesh.name = `${name}-${start}`;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
+      // The tunnel lamps are mirrored onto the road before anything can hide them, see tunnel.ts.
+      if (mat === mats.asphalt && track.tunnelAt(((start + end) / 2) * track.ds) > 0) mesh.renderOrder = -2;
       group.add(mesh);
     }
   }

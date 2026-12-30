@@ -6,6 +6,7 @@ export class StripBuilder {
   private readonly uv: number[] = [];
   private readonly col: number[] = [];
   private readonly sun: number[] = [];
+  private readonly gloss: number[] = [];
   private readonly idx: number[] = [];
 
   get empty(): boolean {
@@ -18,6 +19,11 @@ export class StripBuilder {
     this.col.push(r, g, b);
     this.sun.push(sun);
     return this.pos.length / 3 - 1;
+  }
+
+  /** For road surfaces only: how damp the last vertex is and how much open sky it sees. */
+  shine(wet: number, sky: number): void {
+    this.gloss.push(wet, sky);
   }
 
   /** Counter-clockwise seen from the visible side. */
@@ -36,6 +42,7 @@ export class StripBuilder {
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
     // Baked visibility of the sun, see materials.ts.
     g.setAttribute('sunVis', new BufferAttribute(new Float32Array(this.sun), 1));
+    if (this.gloss.length) g.setAttribute('gloss', new BufferAttribute(new Float32Array(this.gloss), 2));
     g.setIndex(this.idx);
     g.computeVertexNormals();
     g.computeBoundingSphere();

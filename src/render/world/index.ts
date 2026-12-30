@@ -1,17 +1,23 @@
 import {
-  BufferAttribute, CircleGeometry, Color, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight, Mesh, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Scene, Vector3,
-  type PerspectiveCamera, type Texture, type WebGLRenderer,
+  BufferAttribute, Color, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight, Mesh, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Scene, Vector3,
+  type PerspectiveCamera, type ShaderMaterial, type Texture, type WebGLRenderer,
 } from 'three';
 import type { RacingLine } from '../../track/line';
-import { lerp } from '../../core/math';
+import { lerp, smoothstep } from '../../core/math';
 import { makeFrame, type Track } from '../../track/track';
 import { buildBarriers } from './barriers';
+import { buildDecals } from './decals';
+import { buildLife } from './life';
 import { SHADOW_RANGE, TIME, patchShaders, withBakedSun } from './materials';
 import { buildRoad, type Bake } from './road';
 import { buildScatter } from './scatter';
+import { buildScenery } from './scenery';
+import { buildSigns } from './signs';
 import { makeEnvironment, makeSky } from './sky';
-import { HeightGrid, Terrain, WATER_Y, noise2 } from './terrain';
-import { asphaltTexture, kerbTexture, vergeTexture } from './textures';
+import { HeightGrid, Terrain, noise2 } from './terrain';
+import { asphaltTexture, glossTexture, kerbTexture, vergeTexture } from './textures';
+import { LAMP_COLOUR, lampLight } from './tunnel';
+import { buildLake } from './water';
 
 /** Everything static around the cars, plus the light. */
 export interface WorldView {
@@ -31,7 +37,7 @@ export interface WorldView {
 }
 
 /** Ambient inside a tunnel relative to the open road. */
-const TUNNEL_AMBIENT = 0.3;
+const TUNNEL_AMBIENT = 0.2;
 
 export const sunDirection = (azimuth: number, elevation: number): Vector3 => {
   const az = (azimuth * Math.PI) / 180, el = (elevation * Math.PI) / 180;
@@ -65,24 +71,48 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
 
   const terrain = new Terrain(track);
   const grid = new HeightGrid(terrain);
-  const lightAt = (s: number): number => 1 - (1 - TUNNEL_AMBIENT) * track.tunnelAt(s);
+  // Reflections on cars flare up under every pair of lamps.
+  const lightAt = (s: number): number => {
+    const t = track.tunnelAt(s);
+    return t > 0 ? 1 - t * (1 - TUNNEL_AMBIENT - 0.5 * lampLight(track, s)) : 1;
+  };
   const sunAt = (x: number, y: number, z: number, s: number): number => {
     const t = track.tunnelAt(s);
     return t >= 1 ? 0 : grid.sunVisibility(x, y, z, sunDir) * (1 - t);
   };
-  const bake: Bake = (x, y, z, s) => ({ sun: sunAt(x, y, z, s), ambient: lightAt(s) });
+  const bake: Bake = (x, y, z, s) => {
+    const t = track.tunnelAt(s);
+    const day = 1 - (1 - TUNNEL_AMBIENT) * t;
+    const lamp = t > 0 ? lampLight(track, s) * t * 1.25 : 0;
+    return { sun: sunAt(x, y, z, s), r: day + lamp * LAMP_COLOUR[0], g: day + lamp * LAMP_COLOUR[1], b: day + lamp * LAMP_COLOUR[2] };
+  };
+  // A road mirrors what stands ahead of it: hills down the road take the shine away.
+  const skyAhead = (x: number, y: number, z: number, tx: number, tz: number): number => {
+    let steepest = 0;
+    for (let d = 40; d < 420; d += 20) steepest = Math.max(steepest, (grid.at(x + tx * d, z + tz * d) - y) / d);
+    return 1 - 0.75 * smoothstep(0.06, 0.34, steepest);
+  };
 
-  const scatter = buildScatter(track, terrain, (x, y, z) => grid.sunVisibility(x, y, z, sunDir));
+  const gloss = glossTexture();
+  gloss.repeat.set(1.3, 0.24);
+  const openSun = (x: number, y: number, z: number): number => grid.sunVisibility(x, y, z, sunDir);
+  const scatter = buildScatter(track, terrain, openSun);
+  const scenery = buildScenery(track, terrain, openSun);
+  const life = buildLife(track);
   group.add(
     buildRoad(track, line, {
-      asphalt: withBakedSun(new MeshStandardMaterial({ map: asphaltTexture(), vertexColors: true, roughness: 0.72, envMap: environment, envMapIntensity: 0.35 })),
+      asphalt: withBakedSun(new MeshStandardMaterial({ map: asphaltTexture(), roughnessMap: gloss, vertexColors: true, roughness: 0.74, envMap: environment, envMapIntensity: 0.42 }), { gloss: true }),
       kerb: withBakedSun(new MeshLambertMaterial({ map: kerbTexture(), vertexColors: true })),
       verge: withBakedSun(new MeshLambertMaterial({ map: vergeTexture(), vertexColors: true })),
-    }, bake),
-    terrain.build(withBakedSun(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })), (x, y, z) => grid.sunVisibility(x, y, z, sunDir)),
+    }, bake, skyAhead),
+    terrain.build(withBakedSun(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })), openSun),
+    buildDecals(track, line, bake),
     buildBarriers(track, bake),
+    buildSigns(track, terrain, openSun),
     scatter.group,
-    lake(environment),
+    scenery.group,
+    life.group,
+    buildLake(track, terrain, openSun, (sky.material as ShaderMaterial).uniforms.map.value as Texture, gloss),
     horizon(sunDir),
   );
   scene.add(group);
@@ -100,6 +130,8 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
       scatter.update(camera.position);
       camera.getWorldDirection(ahead);
       eye.update(camera.position, ahead, dt);
+      scenery.update();
+      life.update(eye.sun, eye.s);
       centre.copy(focus).addScaledVector(ahead, SHADOW_RANGE * 0.55);
       const a = Math.round(centre.dot(right) / texel) * texel, b = Math.round(centre.dot(up) / texel) * texel;
       centre.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(sunDir, focus.dot(sunDir));
@@ -115,8 +147,10 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
  * way out is blinding for a moment. The post pipelines read `scene.userData.exposure`.
  */
 class EyeAdaptation {
+  /** Lap distance of the camera and how much sun reaches it. */
+  s = NaN;
+  sun = 1;
   private value = 1;
-  private s = NaN;
   private readonly last = new Vector3(Infinity, 0, 0);
   private readonly f = makeFrame();
 
@@ -133,27 +167,13 @@ class EyeAdaptation {
     this.track.project(at.x, at.z, jump ? NaN : this.s, this.f);
     this.s = this.f.s;
     const tunnel = this.track.tunnelAt(this.s);
-    const sun = this.sunAt(at.x, at.y, at.z, this.s);
+    const sun = (this.sun = this.sunAt(at.x, at.y, at.z, this.s));
     const glare = Math.max(0, looking.dot(this.sunDir)) ** 6 * sun;
     const want = lerp(lerp(1.16, 1, sun) - 0.14 * glare, 2.1, tunnel);
     // Eyes close faster than they open.
     this.value = jump ? want : this.value + (want - this.value) * (1 - Math.exp(-dt * (want < this.value ? 1.7 : 1.1)));
     this.scene.userData.exposure = this.value;
   }
-}
-
-/** Flat water in the valley: mostly a mirror for the sunset. */
-function lake(environment: Texture): Mesh {
-  const water = new Mesh(
-    new CircleGeometry(5200, 48),
-    new MeshStandardMaterial({ color: '#1c2436', roughness: 0.16, metalness: 0.55, envMap: environment, envMapIntensity: 0.9 }),
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = WATER_Y;
-  water.matrixAutoUpdate = false;
-  water.updateMatrix();
-  water.name = 'lake';
-  return water;
 }
 
 /** Two rings of distant ridges that the fog turns into silhouettes. */

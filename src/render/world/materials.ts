@@ -103,6 +103,10 @@ export interface WorldShaderOptions {
    * the sky at low angles, `sky` (0..1) is how much open sky the spot can see.
    */
   gloss?: boolean;
+  /** Cloth on a pole: object space, the pole at x = 0. Instanced. */
+  flag?: boolean;
+  /** People atlas: figures jump to the cheering row at times. Phase in `gloss.x`. */
+  crowd?: boolean;
 }
 
 /**
@@ -111,12 +115,12 @@ export interface WorldShaderOptions {
  * only has to cover what is close to the car.
  */
 export function withBakedSun<T extends Material>(material: T, options: WorldShaderOptions = {}): T {
-  const { sway = 0, gloss = false } = options;
+  const { sway = 0, gloss = false, flag = false, crowd = false } = options;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = TIME;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float sunVis;\nvarying float vSunVis;\nuniform float uTime;${gloss ? '\nattribute vec2 gloss;\nvarying vec2 vGloss;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvSunVis = sunVis;${gloss ? '\n\tvGloss = gloss;' : ''}${sway ? swayChunk(sway) : ''}`);
+      .replace('#include <common>', `#include <common>\nattribute float sunVis;\nvarying float vSunVis;\nuniform float uTime;${gloss || crowd ? '\nattribute vec2 gloss;' : ''}${gloss ? '\nvarying vec2 vGloss;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvSunVis = sunVis;${gloss ? '\n\tvGloss = gloss;' : ''}${sway ? swayChunk(sway) : ''}${flag ? FLAG : ''}${crowd ? CROWD : ''}`);
     shader.fragmentShader = sunMultiplier(shader.fragmentShader, `varying float vSunVis;${gloss ? '\nvarying vec2 vGloss;' : ''}`, 'vSunVis');
     if (gloss)
       shader.fragmentShader = shader.fragmentShader
@@ -128,9 +132,9 @@ export function withBakedSun<T extends Material>(material: T, options: WorldShad
 	float roughnessFactor = mix( roughness * ( 0.82 + 0.36 * glossMask ), 0.13, wet );
 	diffuseColor.rgb *= 1.0 - 0.42 * wet;`,
         )
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.indirectSpecular *= vGloss.y * ( 1.0 + 1.6 * wet );');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.indirectSpecular *= vGloss.y * ( 1.0 + 0.9 * wet );\n\treflectedLight.indirectSpecular /= 1.0 + 0.85 * reflectedLight.indirectSpecular.r;');
   };
-  material.customProgramCacheKey = () => `baked-sun ${sway} ${gloss}`;
+  material.customProgramCacheKey = () => `baked-sun ${sway} ${gloss} ${flag} ${crowd}`;
   return material;
 }
 
@@ -145,6 +149,25 @@ const swayChunk = (amount: number): string => /* glsl */ `
 		transformed.z += bend * 0.7 * cos( uTime * 1.55 + root.y * 0.6 );
 	}
 	#endif`;
+
+const FLAG = /* glsl */ `
+	#ifdef USE_INSTANCING
+	{
+		float phase = uTime * 7.5 - position.x * 4.2 + instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.4;
+		transformed.z += sin( phase ) * position.x * 0.17;
+		transformed.y -= position.x * ( 0.10 + 0.05 * sin( phase * 0.5 ) );
+	}
+	#endif`;
+
+const CROWD = /* glsl */ `
+	{
+		float mood = fract( uTime * 0.31 + gloss.x + 0.35 * sin( uTime * 0.17 + gloss.x * 21.0 ) );
+		float cheer = step( 0.62, mood ) * step( 0.5, fract( uTime * 2.6 + gloss.x * 7.0 ) );
+		#ifdef USE_MAP
+			vMapUv.y -= 0.5 * cheer;
+		#endif
+		transformed.y += 0.06 * cheer;
+	}`;
 
 /** Same, but with one value for the whole object: used by moving cars. Returns the uniform. */
 export function withSunUniform(material: Material, uniform: { value: number }): void {

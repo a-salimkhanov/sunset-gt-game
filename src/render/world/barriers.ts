@@ -1,9 +1,12 @@
-import { BoxGeometry, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFrame, type Track } from '../../track/track';
+import { TYRES, within } from './layout';
 import { withBakedSun } from './materials';
 import { StripBuilder } from './ribbon';
 import { CHUNK, type Bake } from './road';
-import { bannerTexture, chequerTexture, chevronTexture, concreteTexture, railTexture } from './textures';
+import { buildTunnels } from './tunnel';
+import { bannerTexture, chequerTexture, chevronTexture, concreteTexture, railTexture, tyreTexture } from './textures';
 
 const m = new Matrix4();
 const q = new Quaternion();
@@ -13,6 +16,10 @@ const Y = new Vector3(0, 1, 0);
 
 /** Concrete stands where the pit wall would be; steel rails everywhere else. */
 const isWall = (track: Track, s: number): boolean => track.wrap(s + 190) < 420;
+
+const TYRE_RADIUS = 0.34;
+/** The physics barrier is the face of the tyres, so the rail behind them moves back by their depth. */
+const setBack = (track: Track, s: number, side: number): number => TYRES.reduce((v, t) => (t.side === side ? Math.max(v, 0.78 * within(track, s, t, 7)) : v), 0);
 
 /** Guardrails, start-straight walls, tunnel shells, corner boards and the start gantry. */
 export function buildBarriers(track: Track, bake: Bake): Group {
@@ -37,11 +44,11 @@ export function buildBarriers(track: Track, bake: Bake): Group {
           prev = null;
           continue;
         }
-        const lat = side > 0 ? f.barrierLeft : f.barrierRight;
+        const lat = (side > 0 ? f.barrierLeft : f.barrierRight) + side * setBack(track, s, side);
         track.point(s, lat, p);
         const b = bake(p.x, p.y + 0.8, p.z, s);
         const at = (h: number, out: number, u: number, v: number, builder: StripBuilder, tone = 1): number =>
-          builder.vertex(p.x + f.lx * side * out, p.y + h, p.z + f.lz * side * out, u, v, b.ambient * tone, b.ambient * tone, b.ambient * tone, b.sun);
+          builder.vertex(p.x + f.lx * side * out, p.y + h, p.z + f.lz * side * out, u, v, b.r * tone, b.g * tone, b.b * tone, b.sun);
         const u = s / 4;
         let row: number[], top: number[];
         if (kind === 1) {
@@ -85,79 +92,49 @@ export function buildBarriers(track: Track, bake: Bake): Group {
     group.add(mesh);
   }
 
-  group.add(tunnels(track, bake, wall), boards(track, bake), gantry(track, bake));
+  group.add(tyreWalls(track, bake), buildTunnels(track, bake, wall), boards(track, bake), gantry(track, bake));
   return group;
 }
 
-/** Arched concrete shell with lamp strips, closed by a portal face at each end. */
-function tunnels(track: Track, bake: Bake, concrete: MeshLambertMaterial): Group {
+/** Stacks of three tyres, one instanced mesh per corner. */
+function tyreWalls(track: Track, bake: Bake): Group {
   const group = new Group();
+  group.name = 'tyres';
+  const h = 1.02;
+  const side = new CylinderGeometry(TYRE_RADIUS, TYRE_RADIUS, h, 9, 1, true).translate(0, h / 2, 0);
+  const top = new CylinderGeometry(TYRE_RADIUS, TYRE_RADIUS, 0.001, 9, 1, false).translate(0, h, 0);
+  // The lid takes one dark texel of the texture.
+  const uv = top.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.06);
+  const geo = mergeGeometries([side, top]);
+  const mat = withBakedSun(new MeshLambertMaterial({ map: tyreTexture() }));
   const f = makeFrame();
-  const lamp = new MeshBasicMaterial({ color: new Color(3.2, 1.9, 0.85) });
-  for (const t of track.data.tunnels) {
-    const len = track.wrap(t.to - t.from);
-    const n = Math.round(len / 4);
-    const shell = new StripBuilder(), lights = new StripBuilder();
-    // Cross-section from the left foot over the roof to the right foot: [lateral 0..1, height].
-    const arch: [number, number][] = [[1, -0.3], [1, 1.1], [1, 3.2], [0.88, 4.7], [0.6, 5.7], [0.25, 6.15], [-0.25, 6.15], [-0.6, 5.7], [-0.88, 4.7], [-1, 3.2], [-1, 1.1], [-1, -0.3]];
-    const place = (s: number, l: number, h: number): [number, number, number] => {
+  const p = { x: 0, y: 0, z: 0 };
+  for (const zone of TYRES) {
+    const len = track.wrap(zone.to - zone.from);
+    const spots: { x: number; y: number; z: number; sun: number; yaw: number }[] = [];
+    // The outside of a corner is longer than its centre line, so step by real distance.
+    for (let d = 0; d < len; ) {
+      const s = track.wrap(zone.from + d);
       track.frameAt(s, f);
-      const lat = l > 0 ? l * (f.barrierLeft + 0.02) : l * (-f.barrierRight + 0.02);
-      return [f.x + f.lx * lat, f.y + h, f.z + f.lz * lat];
-    };
-    let prev: number[] | null = null;
-    for (let i = 0; i <= n; i++) {
-      const s = track.wrap(t.from + (i / n) * len);
-      const dim = bake(0, 0, 0, s).ambient;
-      const row = arch.map(([l, h], k) => {
-        const [x, y, z] = place(s, l, h);
-        // A dark dado along the bottom, warm light pooling under the lamps.
-        const pool = h > 4 ? 1.35 : h < 1.2 ? 0.7 : 1;
-        const c = Math.min(1.4, (dim + 0.22) * pool);
-        return shell.vertex(x, y, z, (i * 4) / 5, k / 3, c * 1.08, c * 0.92, c * 0.74, 0);
-      });
-      if (prev) for (let k = 0; k + 1 < row.length; k++) shell.quad(prev[k], row[k], row[k + 1], prev[k + 1]);
-      prev = row;
-      if (i > 0 && i < n && i % 3 === 0)
-        for (const side of [0.72, -0.72]) {
-          const a = track.wrap(s - 1.1), b = track.wrap(s + 1.1);
-          const h = 5.2;
-          const w = Math.sign(side) * 0.05;
-          const v = [place(a, side + w, h - 0.12), place(a, side - w, h + 0.12), place(b, side - w, h + 0.12), place(b, side + w, h - 0.12)].map(([x, y, z]) => lights.vertex(x, y, z, 0, 0));
-          if (side > 0) lights.quad(v[3], v[2], v[1], v[0]);
-          else lights.quad(v[0], v[1], v[2], v[3]);
-        }
+      const lat = (zone.side > 0 ? f.barrierLeft : f.barrierRight) + zone.side * (TYRE_RADIUS + 0.02);
+      track.point(s, lat, p);
+      spots.push({ x: p.x, y: p.y, z: p.z, sun: bake(p.x, p.y + 0.8, p.z, s).sun, yaw: spots.length * 1.7 });
+      d += (TYRE_RADIUS * 2 + 0.015) / Math.max(0.4, 1 - f.curvature * lat);
     }
-    const inner = new Mesh(shell.build(), concrete);
-    inner.name = 'tunnel';
-    group.add(inner, new Mesh(lights.build(), lamp));
-
-    // Portal: a stone frame around the arch, up to the hill above.
-    for (const [s, dir] of [[track.wrap(t.from), -1], [track.wrap(t.to), 1]] as const) {
-      const face = new StripBuilder();
-      track.frameAt(s, f);
-      const b = bake(f.x - f.tx * dir * -3, f.y + 5, f.z - f.tz * dir * -3, track.wrap(s + dir * 14));
-      const off = dir * 0.35;
-      const vert = (x: number, y: number, z: number, d: number, u: number, v: number, tone = 1): number =>
-        face.vertex(x + f.tx * d, y, z + f.tz * d, u, v, tone * b.ambient, tone * b.ambient, tone * b.ambient, b.sun);
-      const outer: [number, number][] = [[2.5, -2], [2.5, 1.5], [2.5, 5], [2.4, 8.5], [1.6, 11.6], [0.5, 12.6], [-0.5, 12.6], [-1.6, 11.6], [-2.4, 8.5], [-2.5, 5], [-2.5, 1.5], [-2.5, -2]];
-      const ring = (pts: [number, number][], d: number, tone: number): number[] =>
-        pts.map(([l, h]) => {
-          const [x, y, z] = place(s, l, h);
-          track.frameAt(s, f);
-          return vert(x, y, z, d, l * 2.4, h / 3, tone);
-        });
-      const inn = ring(arch, off, 1), out = ring(outer, off, 0.92), back = ring(outer, -dir * 3.5, 0.8), lip = ring(arch, -dir * 0.1, 0.6);
-      for (let k = 0; k + 1 < arch.length; k++) {
-        const quads: [number[], number[]][] = [[inn, out], [out, back], [lip, inn]];
-        for (const [a, c] of quads)
-          if (dir < 0) face.quad(a[k], a[k + 1], c[k + 1], c[k]);
-          else face.quad(a[k + 1], a[k], c[k], c[k + 1]);
-      }
-      const mesh = new Mesh(face.build(), concrete);
-      mesh.name = 'portal';
-      group.add(mesh);
-    }
+    const g = geo.clone();
+    g.setAttribute('sunVis', new InstancedBufferAttribute(new Float32Array(spots.map((b) => b.sun)), 1));
+    const mesh = new InstancedMesh(g, mat, spots.length);
+    // Every group of six is painted, the way circuits do it: here through the instance colour.
+    const plain = new Color(0.62, 0.6, 0.62), red = new Color(1.25, 0.32, 0.25), white = new Color(1.15, 1.1, 1.05);
+    spots.forEach((b, i) => {
+      mesh.setMatrixAt(i, m.compose(pos.set(b.x, b.y - 0.03, b.z), q.setFromAxisAngle(Y, b.yaw), scale));
+      const k = Math.floor(i / 5) % 4;
+      mesh.setColorAt(i, k === 0 ? red : k === 2 ? white : plain);
+    });
+    mesh.computeBoundingSphere();
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
   }
   return group;
 }
@@ -179,12 +156,12 @@ function boards(track: Track, bake: Bake): Group {
   for (let i = 0; i < track.count; i++) {
     const c = track.curvature[i];
     const s = i * track.ds;
-    if (Math.abs(c) > 0.0125 && s - last > 7) {
+    if (Math.abs(c) > 0.0125 && s - last > 8) {
       spots.push({ turn: Math.sign(c), s });
       last = s;
     }
   }
-  const geo = new PlaneGeometry(1.25, 1.25);
+  const geo = new PlaneGeometry(1.7, 1.7);
   for (const turn of [1, -1]) {
     const list = spots.filter((b) => b.turn === turn);
     if (!list.length) continue;
@@ -194,8 +171,9 @@ function boards(track: Track, bake: Bake): Group {
     list.forEach((b, i) => {
       track.frameAt(b.s, f);
       // Outside of the corner, facing the cars that arrive.
-      const lat = turn > 0 ? f.barrierRight - 0.5 : f.barrierLeft + 0.5;
-      const y = f.y + lat * f.bank * 0.3 + 1.45;
+      const back = 0.5 + setBack(track, b.s, -turn);
+      const lat = turn > 0 ? f.barrierRight - back : f.barrierLeft + back;
+      const y = f.y + lat * f.bank * 0.3 + 1.75;
       const x = f.x + f.lx * lat, z = f.z + f.lz * lat;
       const inward = Math.atan2(-f.tx + f.lx * turn * 1.2, -f.tz + f.lz * turn * 1.2);
       sun[i] = bake(x, y, z, b.s).sun;
