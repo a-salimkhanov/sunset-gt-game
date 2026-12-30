@@ -23,6 +23,7 @@ export class Site {
   /** Nothing that moves or watches may be inside of these: world x, z of a corner, two edges, bottom and top. */
   readonly hulls: { x: number; z: number; cos: number; sin: number; w: number; d: number; y0: number; y1: number }[] = [];
   private readonly heights = new Float32Array(NX * NZ);
+  private readonly rough: number[] = [];
 
   constructor(readonly track: Track) {
     this.coast = coastOf(track);
@@ -56,6 +57,10 @@ export class Site {
     for (let j = 0; j < NZ; j++)
       for (let i = 0; i < NX; i++) {
         const x = X0 + i * CELL, z = Z0 + j * CELL;
+        if (coast.sea(x, z)) {
+          heights[j * NX + i] = -7;
+          continue;
+        }
         let sum = 0, all = 0, near = Infinity, flying = false;
         for (let k = 0; k < pts.length; k++) {
           const [px, pz, y] = pts[k], d2 = (px - x) ** 2 + (pz - z) ** 2, w = 1 / (d2 + 300) ** 2;
@@ -67,7 +72,7 @@ export class Site {
           }
         }
         // Next to the road the pavement is the ground; the land hides below it.
-        heights[j * NX + i] = coast.sea(x, z) ? -7 : sum / all - (near < 900 && !flying ? 1.6 : 0);
+        heights[j * NX + i] = sum / all - (near < 900 && !flying ? 1.6 : 0);
       }
   }
 
@@ -89,16 +94,23 @@ export class Site {
 
   /** Distance from a point to the middle of the nearest road, and the lap distance there. */
   nearest(x: number, z: number): { d: number; s: number } {
-    const { track } = this;
+    const { track: { px, pz, count, ds }, rough } = this, half = ROUGH / 2;
+    // First every so many metres, then closely wherever the nearest point can still be.
+    let limit = Infinity;
+    for (let k = 0, i = 0; i < count; k++, i += ROUGH) limit = Math.min(limit, (rough[k] = Math.hypot(px[i] - x, pz[i] - z)));
+    limit += 2 * half * ds;
     let best = Infinity, at = 0;
-    for (let i = 0; i < track.count; i += 3) {
-      const d = (track.px[i] - x) ** 2 + (track.pz[i] - z) ** 2;
-      if (d < best) {
-        best = d;
-        at = i;
+    for (let k = 0, i = 0; i < count; k++, i += ROUGH) {
+      if (rough[k] > limit) continue;
+      for (let n = i - half; n <= i + half; n += 2) {
+        const j = (n + count) % count, d = (px[j] - x) ** 2 + (pz[j] - z) ** 2;
+        if (d < best) {
+          best = d;
+          at = j;
+        }
       }
     }
-    return { d: Math.sqrt(best), s: at * track.ds };
+    return { d: Math.sqrt(best), s: at * ds };
   }
 
   /** Claims ground for a building with its middle at x, z. False when something stands there or the road is too close. */
@@ -150,6 +162,9 @@ export class Site {
     return m;
   }
 }
+
+/** Every so many points of the lap are looked at first when the nearest one is wanted. */
+const ROUGH = 16;
 
 /** Two upright boxes seen from above: do they overlap? */
 function meets(a: { x: number; z: number; cos: number; sin: number; w: number; d: number }, b: typeof a): boolean {

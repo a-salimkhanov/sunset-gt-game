@@ -53,11 +53,11 @@ const AROUND = /* glsl */ `
       float on = step( 0.62, hash( floor( cell ) + 17.0 ) );
       vec2 q = abs( fract( cell ) - 0.5 );
       vec3 tone = mix( vec3( 1.0, 0.62, 0.30 ), vec3( 0.55, 0.75, 1.0 ), step( 0.66, hash( floor( cell ) + 5.0 ) ) );
-      col = vec3( 0.020, 0.018, 0.036 ) + tone * 0.85 * on * step( q.x, 0.33 ) * step( q.y, 0.3 );
+      col = vec3( 0.020, 0.018, 0.036 ) + tone * 0.65 * on * step( q.x, 0.33 ) * step( q.y, 0.3 );
       // Shop windows and neon at street level.
       float n = hash( vec2( floor( turn * 2.0 ), 1.0 ) );
       vec3 neon = n < 0.3 ? vec3( 1.0, 0.10, 0.42 ) : n < 0.55 ? vec3( 0.08, 0.75, 1.0 ) : vec3( 1.0, 0.62, 0.28 );
-      col += neon * 1.6 * smoothstep( 0.015, 0.03, h ) * smoothstep( 0.10, 0.075, h ) * step( 0.2, n );
+      col += neon * 0.95 * smoothstep( 0.015, 0.03, h ) * smoothstep( 0.10, 0.075, h ) * step( 0.2, n );
     }
     return mix( col, vec3( 0.022, 0.020, 0.032 ), smoothstep( 0.01, -0.02, ray.y ) );
   }`;

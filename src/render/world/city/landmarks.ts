@@ -578,5 +578,5 @@ const PLANS: readonly Plan[] = [start, arches, tunnel, oldTown, port, liner, bri
 /** Claims the ground of all landmarks and lets them shine. What it returns builds them. */
 export function planLandmarks(site: Site, crowd: Crowd): () => void {
   const builders = PLANS.map((plan) => plan(site, crowd));
-  return () => builders.forEach((build, i) => { const t = performance.now(); build(); console.log('CITY   plan', i, Math.round(performance.now() - t)); });
+  return () => builders.forEach((build) => build());
 }

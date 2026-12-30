@@ -60,6 +60,25 @@ export class Lamps {
     return out;
   }
 
+  /** Light on level ground, and how much of it comes from the one lamp that hangs above. */
+  ground(x: number, y: number, z: number, out: { r: number; g: number; b: number; share: number }): void {
+    let best = 0, sum = 0, r = DUSK[0], g = DUSK[1], b = DUSK[2];
+    for (const l of this.near(x, z)) {
+      const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, r2 = l.reach * l.reach;
+      if (d2 >= r2) continue;
+      const w = 1 - d2 / r2, k = l.power * w * w, e = (k * (Math.max(0, dy / (Math.sqrt(d2) + 0.01)) * 0.9 + 0.1)) / (d2 + 1.5), a = k / (d2 + 4);
+      r += e * l.colour[0];
+      g += e * l.colour[1];
+      b += e * l.colour[2];
+      sum += a;
+      if (dy > 2 && a > best) best = a;
+    }
+    out.r = r;
+    out.g = g;
+    out.b = b;
+    out.share = sum > 0 ? best / (sum + 0.25) : 0;
+  }
+
   /** Light around a point from all sides, for cars and smoke, and the one lamp that shines most. */
   around(x: number, y: number, z: number, out: { r: number; g: number; b: number; share: number; lamp: Lamp | null }): void {
     let best = 0, sum = 0;
