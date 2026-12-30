@@ -17,6 +17,8 @@ const ARC = 1.05;
 
 /** How far ahead he sees a slide coming, s. */
 const CATCH = 0.12;
+/** How fast he gives way to somebody alongside, m/s. */
+const GIVE = 6;
 
 type Slip = 'late' | 'wide' | 'lift';
 
@@ -43,7 +45,9 @@ export class Autopilot implements Driver {
   private blend = 1;
   private blendTime = 1;
   private pedal = 0;
+  /** How far the others push him off his path, here and at the point he steers for, m. */
   private aside = 0;
+  private asideAhead = 0;
   /** Curvature of the arc he is steering, smoothed. */
   private arc = 0;
   private drift = 0;
@@ -81,7 +85,7 @@ export class Autopilot implements Driver {
     this.mix[LINE] = 1;
     this.path = LINE;
     this.blend = 1;
-    this.pedal = this.aside = this.arc = this.drift = this.sliding = this.tick = this.clock = this.cooling = 0;
+    this.pedal = this.aside = this.asideAhead = this.arc = this.drift = this.sliding = this.tick = this.clock = this.cooling = 0;
     this.wait = this.who.reaction;
     this.slip = this.due = null;
     this.planSlip();
@@ -187,16 +191,23 @@ export class Autopilot implements Driver {
         const side = lateral - o.lateral;
         const free = Math.abs(side) - o.wide;
         away += Math.max(0, 0.35 + this.who.room - free) * (side >= 0 ? 1 : -1);
+        // Nose to tail is no side by side: that is a matter for the brakes.
+        if (free < -0.3) continue;
         if (side >= 0) from = Math.max(from, o.lateral + o.wide + this.who.room);
         else to = Math.min(to, o.lateral - o.wide - this.who.room);
       }
-    this.aside += (clamp(away, -1.6, 1.6) - this.aside) * Math.min(1, dt * 7);
+    if (from > to) from = to = (from + to) / 2;
+    away = clamp(away, -1.6, 1.6);
 
     // Pure pursuit from the rear axle towards a point ahead.
     const ahead = 5 + v * 0.42;
     const at = s + ahead - (this.slip === 'wide' ? this.slipSize : 0);
-    if (from > to) from = to = (from + to) / 2;
-    let aim = clamp(this.mixed(s), from, to) + this.aside;
+    const here = this.mixed(s), there = this.mixed(at);
+    // Others pull alongside and drop back from one moment to the next; the wheel must not jump with them.
+    const ease = (now: number, wish: number): number => now + clamp(wish - now, -GIVE * dt, GIVE * dt);
+    this.aside = ease(this.aside, clamp(here, from, to) + away - here);
+    this.asideAhead = ease(this.asideAhead, clamp(there, from, to) + away - there);
+    let aim = here + this.aside;
     const waiting = racing && this.mustWait(car);
     if (waiting) {
       // Beside the road with traffic coming: stay there until it has gone by.
@@ -205,10 +216,10 @@ export class Autopilot implements Driver {
       aim = y;
       this.target.x = sampleAt(line, track.px, p) + sampleAt(line, track.tz, p) * y;
       this.target.z = sampleAt(line, track.pz, p) - sampleAt(line, track.tx, p) * y;
-    } else if (mix[LINE] === 1 && Math.abs(aim - lateral) < 1 && Math.abs(this.aside) < 0.01 && this.slip !== 'wide' && from === -Infinity && to === Infinity) line.pointAt(s + ahead, this.target);
+    } else if (mix[LINE] === 1 && Math.abs(aim - lateral) < 1 && this.asideAhead === 0 && this.slip !== 'wide') line.pointAt(s + ahead, this.target);
     else {
       const edge = sampleAt(line, track.half, s + ahead) - car.spec.body.width / 2 + 0.1;
-      let y = clamp(clamp(this.mixed(at), from, to) + this.aside, -edge, edge);
+      let y = clamp(there + this.asideAhead, -edge, edge);
       // Far from his path he works his way back instead of swerving, on the grass more gently still.
       const err = lateral - aim;
       const shift = ((car.wheels.some((w) => w.surface === Surface.Grass) ? 0.6 : 1.2) * DRIFT * ahead) / Math.max(v, 8);
