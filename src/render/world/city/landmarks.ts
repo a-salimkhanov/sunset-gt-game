@@ -358,7 +358,7 @@ const tunnel: Plan = (site) => {
   const { track, lamps, glows, f } = site, len = track.wrap(TUNNEL.to - TUNNEL.from), DEEP = 25, TALL = 31, ROOF = 7.2;
   for (let d = 5; d < len; d += 10) {
     track.frameAt(TUNNEL.from + d, f);
-    lamps.add(f.x, f.y + 5.6, f.z, [0.86, 0.95, 1.0], 44, 26);
+    lamps.add(f.x, f.y + 5.6, f.z, [0.86, 0.95, 1.0], 27, 24);
   }
   for (let d = 12.5; d < len; d += 25) {
     track.frameAt(TUNNEL.from + d, f);
@@ -391,8 +391,20 @@ const tunnel: Plan = (site) => {
       const tile = (tone: number): Look => ({ skin: Skin.Steel, tint: [0.92 * tone, 0.94 * tone, tone], uv: [(k * step) / 8, 0, ((k + 1) * step) / 8, 0.5], cuts: [2, 2] });
       const la = wallL(a), lb = wallL(b), ra = wallR(a), rb = wallR(b);
       // Walls from the cars' side, the ceiling, and lines of light where they meet.
-      fab.sheet(place(a, la, -0.3), place(b, lb, -0.3), place(b, lb, 5.4), place(a, la, 5.4), tile(0.95));
-      fab.sheet(place(b, rb, -0.3), place(a, ra, -0.3), place(a, ra, 5.4), place(b, rb, 5.4), tile(0.95));
+      const blue: Look = { ...tile(1), tint: [0.10, 0.16, 0.34], cuts: [2, 1] };
+      for (const [y0, y1, look] of [[-0.3, 1.4, blue], [1.4, 5.4, tile(0.9)]] as const) {
+        fab.sheet(place(a, la, y0), place(b, lb, y0), place(b, lb, y1), place(a, la, y1), look);
+        fab.sheet(place(b, rb, y0), place(a, ra, y0), place(a, ra, y1), place(b, rb, y1), look);
+      }
+      // Lit posters go by faster than they can be read.
+      if (k % 5 === 2 || k % 5 === 4) {
+        const n = (k * 3 + 1) % 8, m = (n + 3) % 8, uv = (i: number): readonly [number, number, number, number] => [(i % 2) / 2 + 0.004, 1 - ((i >> 1) + 1) / 4 + 0.004, (i % 2) / 2 + 0.496, 1 - (i >> 1) / 4 - 0.004];
+        const poster = (i: number): Look => ({ skin: Skin.Posters, emit: 1.25, flat: 0.1, uv: uv(i) }), c = a - 0.7, d = b + 0.7;
+        const lc = wallL(c), ld = wallL(d), rc = wallR(c), rd = wallR(d);
+        fab.sheet(place(c, lc - 0.09, 1.75), place(d, ld - 0.09, 1.75), place(d, ld - 0.09, 4.65), place(c, lc - 0.09, 4.65), poster(n));
+        fab.sheet(place(d, rd + 0.09, 1.75), place(c, rc + 0.09, 1.75), place(c, rc + 0.09, 4.65), place(d, rd + 0.09, 4.65), poster(m));
+        track.frameAt(a, f);
+      }
       fab.sheet(place(a, la, 5.4), place(b, lb, 5.4), place(b, lb - 1.6, 6.5), place(a, la - 1.6, 6.5), tile(0.7));
       fab.sheet(place(b, rb, 5.4), place(a, ra, 5.4), place(a, ra + 1.6, 6.5), place(b, rb + 1.6, 6.5), tile(0.7));
       fab.sheet(place(a, la - 1.6, 6.5), place(b, lb - 1.6, 6.5), place(b, rb + 1.6, 6.5), place(a, ra + 1.6, 6.5), tile(0.42));
@@ -566,5 +578,5 @@ const PLANS: readonly Plan[] = [start, arches, tunnel, oldTown, port, liner, bri
 /** Claims the ground of all landmarks and lets them shine. What it returns builds them. */
 export function planLandmarks(site: Site, crowd: Crowd): () => void {
   const builders = PLANS.map((plan) => plan(site, crowd));
-  return () => builders.forEach((build) => build());
+  return () => builders.forEach((build, i) => { const t = performance.now(); build(); console.log('CITY   plan', i, Math.round(performance.now() - t)); });
 }

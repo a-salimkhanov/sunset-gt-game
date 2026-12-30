@@ -33,12 +33,11 @@ export function buildDecals(track: Track, line: RacingLine, plan: Roadside, bake
       const d = (i / n) * length;
       const s = track.wrap(from + d);
       const l = lat(d);
-      const light = bake(0, 0, 0, s);
       const row = [l + w / 2, l - w / 2].map((x, k) => {
         track.point(s, x, p);
-        const sun = bake(p.x, p.y + 0.3, p.z, s).sun;
+        const light = bake(p.x, p.y + 0.3, p.z, s);
         const u = paint ? 0.56 + 0.4 * k : 0.02 + 0.46 * k;
-        return b.vertex(p.x, p.y + 0.004, p.z, u, d / 5 + from * 0.37, light.r * tone, light.g * tone, light.b * tone, sun);
+        return b.vertex(p.x, p.y + 0.004, p.z, u, d / 5 + from * 0.37, light.r * tone, light.g * tone, light.b * tone, light.sun);
       }) as [number, number];
       if (prev) b.quad(prev[0], prev[1], row[1], row[0]);
       prev = row;

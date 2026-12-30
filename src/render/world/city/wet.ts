@@ -34,7 +34,9 @@ export function wetRoad<T extends Material>(material: T, mask: Texture, sky: Tex
 	vec2 spot = vMapUv / vRetroW;
 	float mask = texture2D( glossMask, spot * vec2( 1.3, 0.24 ) ).r;
 	float puddle = smoothstep( 1.0 - 0.62 * vGloss.x, 1.16 - 0.62 * vGloss.x, mask + 0.22 * vGloss.x );
-	diffuseColor.rgb *= 0.80 - 0.42 * puddle;`)
+	// The film of water fills the grain: half of it is gone.
+	vec3 even = texture2D( map, vMapUv / vRetroW, 3.5 ).rgb / max( sampledDiffuseColor.rgb, 0.01 );
+	diffuseColor.rgb *= mix( vec3( 1.0 ), even, 0.55 ) * ( 0.56 - 0.30 * puddle );`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
 	{
 		vec3 toEye = normalize( vViewPosition );

@@ -38,7 +38,7 @@ export class Beams {
   private readonly quads: InstancedBufferGeometry;
 
   constructor() {
-    this.uniforms = { beams: { value: this.target.texture }, beamBox: { value: new Vector4(0, 0, 1 / SIDE, 6.5) } };
+    this.uniforms = { beams: { value: this.target.texture }, beamBox: { value: new Vector4(0, 0, 1 / SIDE, 13) } };
     const g = (this.quads = new InstancedBufferGeometry());
     // Two rectangles per car in its own frame, metres: x to the left, y ahead. z tells them apart.
     const rect = (x: number, y0: number, y1: number, k: number): number[] => [-x, y0, k, x, y0, k, x, y1, k, -x, y0, k, x, y1, k, -x, y1, k];
@@ -72,12 +72,14 @@ export class Beams {
           vec3 c;
           if ( vSpot.z < 0.5 ) {
             float e = 0.0;
-            // Two lamps, each a cone that opens to the sides; the light gets thin with distance.
+            // Two lamps: a pool of light in front of the car, a weak spill to the sides and a narrow reach far ahead.
             for ( int i = 0; i < 2; i ++ ) {
-              vec2 d = vec2( vSpot.x - ( i == 0 ? 0.62 : -0.62 ), vSpot.y - 1.0 );
+              vec2 d = vec2( vSpot.x - ( i == 0 ? 0.66 : -0.66 ), vSpot.y - 1.2 );
               float r = length( d ), a = d.x / max( r, 0.1 );
-              float cone = exp( - a * a * 16.0 ) + 0.28 * exp( - a * a * 3.2 );
-              e += cone * smoothstep( 1.2, 7.5, r ) * ( 0.62 * exp( - r / 15.0 ) + 0.20 * exp( - r / 40.0 ) ) * smoothstep( 62.0, 36.0, r );
+              float pool = exp( - a * a * 26.0 ) * smoothstep( 1.5, 8.0, r ) * exp( - max( 0.0, r - 8.0 ) / 13.0 );
+              float spill = 0.13 * exp( - a * a * 3.0 ) * smoothstep( 1.0, 5.0, r ) * exp( - r / 13.0 );
+              float reach = 0.17 * exp( - a * a * 70.0 ) * smoothstep( 6.0, 20.0, r ) * smoothstep( 62.0, 26.0, r );
+              e += pool + spill + reach;
             }
             c = vec3( 1.0, 0.89, 0.70 ) * e;
           } else {
@@ -102,7 +104,7 @@ export class Beams {
     for (let i = 0; i < n; i++) {
       const c = cars[i];
       place.setXYZW(i, c.x, c.z, c.dirX, c.dirZ);
-      tail.setX(i, c.brake ? 0.62 : 0.14);
+      tail.setX(i, c.brake ? 0.15 : 0.035);
     }
     place.needsUpdate = tail.needsUpdate = true;
     this.quads.instanceCount = n;

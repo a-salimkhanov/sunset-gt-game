@@ -22,6 +22,7 @@ import { HAZE, makeEnvironment, makeMirror, makeSky } from './sky';
 import { strollers } from './people';
 import { Site } from './site';
 import { bayWater, wetRoad } from './wet';
+import { Wheel } from './wheel';
 
 /** How much stronger the lamp that throws the shadow is than all other light where it shines alone. */
 const LAMP_SHARE = 3.2;
@@ -32,19 +33,29 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   group.name = 'world';
   const glowDir = sunDirection(track.data.sun.azimuth, track.data.sun.elevation);
   const air: Air = { sunDir: glowDir, fog: HAZE, grade: { dark: [0.90, 0.95, 1.16], light: [1.04, 1.0, 0.97] }, glare: 0, bloom: 0.05 };
+  const T0 = performance.now(); let T1 = T0; const lap = (n: string): void => { const t = performance.now(); console.log('CITY', n, Math.round(t - T1)); T1 = t; };
   const environment = makeEnvironment(renderer, glowDir), sky = makeSky(renderer, glowDir), mirror = makeMirror(renderer, glowDir);
 
+  lap('sky');
   // First everything that shines, then everything it shines on.
   const site = new Site(track), { lamps } = site;
-  const crowd = new Crowd(site), buildLandmarks = planLandmarks(site, crowd), poles = placeLamps(site), houses = planHouses(site);
+  lap('site');
+  const wheel = new Wheel(site), crowd = new Crowd(site), buildLandmarks = planLandmarks(site, crowd), poles = placeLamps(site), houses = planHouses(site);
+  lap('plan');
   buildGround(site);
+  lap('ground');
   buildHouses(site, houses);
+  lap('houses');
   buildSkyline(site);
+  lap('skyline');
   buildPoles(site, poles);
   buildLines(site);
   buildLandmarks();
+  lap('landmarks');
 
   const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials(cityAtlas(), beams.uniforms);
+  lap('atlas');
+  wheel.build(materials.wall, group, wet.scene);
   const put = (fabric: Fabric, name: string, ground: number): void => {
     if (fabric.empty) return;
     const mesh = new Mesh(fabric.build(), materials.wall);
@@ -62,6 +73,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   group.add(halos, site.screens());
   wet.scene.add(mirrored(halos, materials.glowMirror, 0));
 
+  lap('meshes');
   // A soft light from everywhere times the colour baked into the corners, and one lamp whose shadow moves around the car.
   const lamp = followingSun('#ffffff', 1);
   group.add(sky, lamp, lamp.target, new HemisphereLight('#ffffff', '#ffffff', Math.PI));
@@ -70,6 +82,11 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     lamps.around(x, y, z, here);
     const [r, g, b] = lamps.on(x, y, z, 0, 1, 0), sun = 0.85 * here.share, k = 1 / (1 + LAMP_SHARE * sun);
     return { sun, r: r * k, g: g * k, b: b * k };
+  };
+  // The film of water makes paint as dark as the tarmac around it.
+  const onPaint: Bake = (x, y, z, s) => {
+    const { sun, r, g, b } = onRoad(x, y, z, s);
+    return { sun, r: r * 0.6, g: g * 0.6, b: b * 0.6 };
   };
   // Fences stand upright: light from the road side reaches them, and no shadow of the lamp.
   const onFence: Bake = (x, y, z) => {
@@ -85,8 +102,11 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     kerb: lambert(kerbTexture()),
     verge: lambert(vergeTexture()),
   }, onRoad, () => 1);
-  const decals = buildDecals(track, line, ROADSIDE, onRoad), fences = buildBarriers(track, ROADSIDE, onFence);
+  lap('road');
+  const decals = buildDecals(track, line, ROADSIDE, onPaint), fences = buildBarriers(track, ROADSIDE, onFence);
+  lap('decals, fences');
   const signs = buildSigns(track, ROADSIDE, () => 0, undefined, (x, y, z, nx, ny, nz) => lamps.on(x, y, z, nx, ny, nz));
+  lap('signs');
   const fans = new Mesh(crowd.strip.build(), withBakedSun(new MeshLambertMaterial({ map: strollers(), vertexColors: true, alphaTest: 0.5, side: DoubleSide }), { crowd: true }));
   fans.name = 'crowd';
   fans.raycast = () => {};
@@ -109,6 +129,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     });
   group.add(road, decals, fences, signs, fans, start, buildBay(bayWater(gloss, mirror, wet.uniforms)));
 
+  lap('road and fences');
   // ------------------------------------------------------------------ cars
 
   let cars: CarAtNight[] = [];
@@ -116,9 +137,9 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     meet(car, out: StreetLight) {
       cars.push({ ...car });
       lamps.around(car.x, car.y + 0.6, car.z, here);
-      const { lamp: l, share } = here, k = 0.6 * (1 - 0.7 * share);
+      const { lamp: l, share } = here, k = 0.34 * (1 - 0.7 * share);
       out.around = [here.r * k, here.g * k, here.b * k];
-      const e = l ? share * (here.r + here.g + here.b) * 0.3 : 0;
+      const e = l ? share * (here.r + here.g + here.b) * 0.24 : 0;
       out.lamp = l ? [e * l.colour[0], e * l.colour[1], e * l.colour[2]] : [0, 0, 0];
       out.row = [8, 6, 31, 1];
       out.rowColour = l ? [...l.colour] : [1, 0.7, 0.4];
@@ -166,6 +187,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       TIME.value += dt;
       camera.getWorldDirection(ahead);
       eye.update(camera.position, ahead, dt);
+      wheel.update(dt);
       follow(focus);
       aim(focus, ahead);
       beams.aim(cars, focus, ahead);

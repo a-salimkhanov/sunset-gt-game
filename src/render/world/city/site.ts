@@ -49,7 +49,7 @@ export class Site {
   /** Smooth land that follows the road, except where the road flies over it. */
   private level(): void {
     const { track, coast, heights } = this, pts: [number, number, number][] = [];
-    for (let i = 0; i < track.count; i += 6) {
+    for (let i = 0; i < track.count; i += 11) {
       const s = i * track.ds;
       pts.push([track.px[i], track.pz[i], inside(track, s, BRIDGE) ? LOW_GROUND : track.py[i] - 0.35]);
     }

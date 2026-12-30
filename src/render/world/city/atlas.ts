@@ -348,7 +348,7 @@ const PAINTERS: Record<Skin, Painter> = {
 };
 
 export function cityAtlas(): DataArrayTexture {
-  const data = new Uint8Array(N * N * 4 * LAYERS);
+  const data = new Uint8Array(N * N * 4 * LAYERS), texels = new Uint32Array(data.buffer);
   const canvas = (): CanvasRenderingContext2D => {
     const el = document.createElement('canvas');
     el.width = el.height = N;
@@ -364,12 +364,12 @@ export function cityAtlas(): DataArrayTexture {
       fill(e, `rgb(${v},${v},${v})`, x, y, w, h);
     };
     PAINTERS[layer]({ c, e, rng, lit, pick: (a) => a[Math.floor(rng() * a.length)] });
-    const colour = c.getImageData(0, 0, N, N).data, light = e.getImageData(0, 0, N, N).data;
-    // Rows go bottom up, as v does.
+    const read = (from: CanvasRenderingContext2D): Uint32Array => new Uint32Array(from.getImageData(0, 0, N, N).data.buffer);
+    const colour = read(c), light = read(e);
+    // Rows go bottom up, as v does; the light goes to the byte of the opacity.
     for (let y = 0; y < N; y++) {
-      const from = (N - 1 - y) * N * 4, to = (layer * N + y) * N * 4;
-      data.set(colour.subarray(from, from + N * 4), to);
-      for (let x = 0; x < N * 4; x += 4) data[to + x + 3] = light[from + x];
+      const from = (N - 1 - y) * N, to = (layer * N + y) * N;
+      for (let x = 0; x < N; x++) texels[to + x] = (colour[from + x] & 0xffffff) | ((light[from + x] & 255) << 24);
     }
   };
   for (let l = 0; l < LAYERS; l++) paint(l);

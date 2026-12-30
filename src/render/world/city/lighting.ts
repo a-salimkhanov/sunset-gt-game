@@ -45,7 +45,7 @@ const ROWS: readonly Row[] = [
   { zone: { from: 214, to: 462 }, kind: 'string', sides: [1], step: 15.5, height: 6.3, arm: 0, back: 0.9, colour: PAPER, power: 15 },
   { zone: { from: 484, to: 1396 }, kind: 'arm', sides: [1], step: 34, height: 9.6, arm: 3.4, back: 0.9, colour: CREAM, power: 118 },
   { zone: { from: 610, to: 1380 }, kind: 'globe', sides: [-1], step: 17, height: 3.9, arm: 0, back: 1.2, colour: PEARL, power: 19 },
-  { zone: { from: 1410, to: 1756 }, kind: 'mast', sides: [-1, 1], step: 58, height: 19, arm: 1.5, back: 4.5, colour: FLOOD, power: 560, weave: true },
+  { zone: { from: 1410, to: 1756 }, kind: 'mast', sides: [-1, 1], step: 58, height: 19, arm: 1.5, back: 4.5, colour: FLOOD, power: 400, weave: true },
   { zone: { from: 1778, to: 2536 }, kind: 'arm', sides: [1, -1], step: 36, height: 9, arm: 2.2, back: 0.8, colour: ICE, power: 96, weave: true },
   { zone: { from: 2712, to: 2800 }, kind: 'arm', sides: [1, -1], step: 24, height: 8.5, arm: 2.6, back: 0.9, colour: SODIUM, power: 92 },
   { zone: { from: 2812, to: 3500 }, kind: 'lantern', sides: [1, -1], step: 17, height: 4.7, arm: 1.1, back: 1.0, colour: AMBER, power: 34, weave: true },
