@@ -15,6 +15,9 @@ const THINK = 12;
 /** Cornering force he trusts the tyres with when he is off his path, share of their friction. */
 const ARC = 1.05;
 
+/** Share of what the car can do that he dares to use beside the racing line. */
+const EDGE = 0.95;
+
 /** Share of the grip he spends on moving over, on a straight and at the limit. */
 const FREE = 0.6;
 const TIGHT = 0.15;
@@ -82,10 +85,12 @@ export class Autopilot implements Driver {
   readonly skill: number;
 
   constructor(private readonly line: RacingLine, spec: CarSpec, skill = 0.88, readonly who: Character = NEUTRAL, private readonly seed = 1) {
-    this.skill = skill = Math.min(skill, gripShare(spec));
+    const most = gripShare(spec);
+    this.skill = skill = Math.min(skill, most);
     this.press = airPress(spec);
     this.lanes = lanesOf(line);
-    this.plans = this.lanes.paths.map((p) => new SpeedPlan(p, spec, skill));
+    // The lanes run along the edges and leave no road to drift out on, so the last few per cent stay in hand there.
+    this.plans = this.lanes.paths.map((p) => new SpeedPlan(p, spec, p === line ? skill : Math.min(skill, most * EDGE)));
     this.plan = this.plans[LINE];
     this.tactics = new Tactics(this.lanes, this.plans, spec, who);
     this.rng = makeRng(seed);
