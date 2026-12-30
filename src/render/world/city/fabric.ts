@@ -471,8 +471,11 @@ export class Glows {
   }
 }
 
-/** A dark triangle smaller than this, m², is less than a dot in the picture of the wet road from `FAR` metres on. */
-const SPECK = 0.35, FAR = 150;
+/**
+ * A dark triangle smaller than `SPECK`, m², is less than a dot in the picture of the wet road from `FAR` metres on,
+ * times the lens: 150 m for the eye of the driver, a kilometre and more for a long lens by the road. `DARK`: light on it.
+ */
+const SPECK = 0.35, FAR = 87, DARK = 0.5;
 
 /**
  * The corners of a fabric with only the triangles that its mirror image can show. Left out: what lies below the
@@ -480,7 +483,8 @@ const SPECK = 0.35, FAR = 150;
  * is the length of the index without them.
  */
 export function reflection(fabric: BufferGeometry): BufferGeometry {
-  const p = fabric.getAttribute('position').array, look = fabric.getAttribute('look').array, all = fabric.getIndex()!.array;
+  const p = fabric.getAttribute('position').array, look = fabric.getAttribute('look').array, light = fabric.getAttribute('light').array, all = fabric.getIndex()!.array;
+  const dark = (v: number): boolean => look[4 * v + 1] === 0 && Math.max(light[3 * v], light[3 * v + 1], light[3 * v + 2]) < DARK;
   const bold: number[] = [], specks: number[] = [];
   for (let i = 0; i < all.length; i += 3) {
     const a = all[i], b = all[i + 1], c = all[i + 2], ground = look[4 * a + 2];
@@ -489,7 +493,7 @@ export function reflection(fabric: BufferGeometry): BufferGeometry {
     const ux = p[3 * b] - x, uy = p[3 * b + 1] - y, uz = p[3 * b + 2] - z, vx = p[3 * c] - x, vy = p[3 * c + 1] - y, vz = p[3 * c + 2] - z;
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, twice = Math.hypot(nx, ny, nz);
     if (ny > 0.9999 * twice) continue;
-    (look[4 * a + 1] === 0 && twice < 2 * SPECK ? specks : bold).push(a, b, c);
+    (twice < 2 * SPECK && dark(a) && dark(b) && dark(c) ? specks : bold).push(a, b, c);
   }
   const g = new BufferGeometry(), index = new Uint32Array(bold.length + specks.length);
   index.set(bold);
@@ -511,7 +515,7 @@ export function mirrored(mesh: Mesh, material: ShaderMaterial, ground: number, g
   }
   const { bold } = geometry.userData as { bold?: number };
   if (ball && bold !== undefined)
-    m.onBeforeRender = (_renderer, _scene, camera) => geometry.setDrawRange(0, ball.distanceToPoint(camera.position) > FAR ? bold : Infinity);
+    m.onBeforeRender = (_renderer, _scene, camera) => geometry.setDrawRange(0, ball.distanceToPoint(camera.position) > FAR * camera.projectionMatrix.elements[5] ? bold : Infinity);
   m.frustumCulled = mesh.frustumCulled;
   m.matrixAutoUpdate = false;
   return m;

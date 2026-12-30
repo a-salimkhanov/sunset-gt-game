@@ -1,4 +1,4 @@
-import { Group, MeshBasicMaterial, Scene, Vector3, type Mesh, type ShaderMaterial } from 'three';
+import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, ShaderMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Autopilot } from '../src/ai/autopilot';
 import { createRivals } from '../src/ai/rivals';
@@ -11,7 +11,7 @@ import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
 import { TUNNEL, inside } from '../src/render/world/city/layout';
 import { placeLamps } from '../src/render/world/city/lighting';
 import type { Around } from '../src/render/world/city/lamps';
-import { Fabric, reflection, roomReach } from '../src/render/world/city/fabric';
+import { Fabric, mirrored, reflection, roomReach } from '../src/render/world/city/fabric';
 import { Movers } from '../src/render/world/city/movers';
 import { Site } from '../src/render/world/city/site';
 import { RacingLine } from '../src/track/line';
@@ -110,6 +110,24 @@ describe('Neon Bay', () => {
     expect(count()).toEqual([18, 8]);
     fabric.box(30, 5, 0, 0.3, 0.3, 0.3, { emit: 1 });
     expect(count()).toEqual([28, 18]);
+    // The shade of a street lamp has no light of its own in the skin: its corners are bright.
+    fabric.box(40, 5, 0, 0.3, 0.3, 0.3, { flat: 7 });
+    expect(count()).toEqual([38, 28]);
+  });
+
+  it('a long lens by the road sees the small things in the wet road from further away', () => {
+    const fabric = new Fabric(site.lamps).at(0, 0, 0);
+    fabric.box(0, 0, 0, 10, 12, 8).box(20, 5, 0, 0.3, 0.3, 0.3);
+    const wall = new Mesh(fabric.build()), g = reflection(wall.geometry), mirror = mirrored(wall, new ShaderMaterial(), 0, g);
+    const drawn = (fov: number, away: number): number => {
+      const camera = new PerspectiveCamera(fov, 16 / 9);
+      camera.position.set(0, 1, away);
+      mirror.onBeforeRender(null!, null!, camera, null!, null!, null!);
+      return Math.min(g.drawRange.count, g.getIndex()!.count) / 3;
+    };
+    expect(drawn(60, 100)).toBe(18);
+    expect(drawn(60, 400)).toBe(8);
+    expect(drawn(7, 400)).toBe(18);
   });
 
   it('headlights of the cars behind do not bleach the road, those that come towards the camera shine', () => {
