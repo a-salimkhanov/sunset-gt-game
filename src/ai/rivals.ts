@@ -80,9 +80,9 @@ export function createRivals({ line, player, pool, count, difficulty, seed }: Ri
     return {
       spec, name: draw(names, rng), paint: plain ? spec.paint : draw(paints, rng),
       driver: new Autopilot(line, spec, skill, who, Math.imul(seed + 7, 2654435761) + i),
-      form: new SpeedPlan(line, spec, skill).lapTime + (rng() - 0.5) * 2.5,
+      form: new SpeedPlan(line, spec, skill).lapTime + (rng() - 0.5) * 6,
     };
   });
-  // The quicker ones start further up, more or less.
+  // The quicker ones tend to start further up, but never in strict order: somebody always has to pass somebody.
   return field.sort((a, b) => a.form - b.form).map(({ form: _, ...entry }, grid) => ({ ...entry, grid }));
 }

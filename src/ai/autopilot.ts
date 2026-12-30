@@ -44,6 +44,8 @@ export class Autopilot implements Driver {
   private cooling = 0;
 
   private slip: Slip | null = null;
+  /** A mistake waiting for the right place. */
+  private due: Slip | null = null;
   private slipLeft = 0;
   private slipSize = 0;
   private nextSlip = Infinity;
@@ -71,7 +73,7 @@ export class Autopilot implements Driver {
     this.blend = 1;
     this.pedal = this.aside = this.tick = this.clock = this.cooling = 0;
     this.wait = this.who.reaction;
-    this.slip = null;
+    this.slip = this.due = null;
     this.planSlip();
     this.rescue = 'none';
     this.idle = this.helpless = this.rescueTime = 0;
@@ -185,7 +187,6 @@ export class Autopilot implements Driver {
     else {
       const edge = sampleAt(line, track.half, s + ahead) - car.spec.body.width / 2 + 0.1;
       const y = clamp(this.mixed(at) + this.aside, -edge, edge);
-      (this as any).dbgY = y;
       this.target.x = sampleAt(line, track.px, s + ahead) + sampleAt(line, track.tz, s + ahead) * y;
       this.target.z = sampleAt(line, track.pz, s + ahead) - sampleAt(line, track.tx, s + ahead) * y;
     }
@@ -224,8 +225,10 @@ export class Autopilot implements Driver {
     let loose = 0;
     for (const w of car.wheels) if (w.surface === Surface.Grass) loose++;
     if (loose > 2) want = Math.min(want, Math.max(12, want * (1 - 0.07 * loose)));
-    if (racing) { (this as any).dbgWant = want; (this as any).dbgLim = this.trafficLimit(car, v); }
-    return racing ? Math.min(want, this.trafficLimit(car, v)) : want;
+    if (!racing) return want;
+    // Side by side he leans on the tyres a little harder.
+    if (this.path !== LINE && this.tactics.others.some((o) => o.along > -o.long && o.along < o.long + 12)) want *= 1 + 0.025 * this.tactics.nerve;
+    return Math.min(want, this.trafficLimit(car, v));
   }
 
   /** Highest speed that still lets him stop closing in on the car he is behind. */
@@ -248,7 +251,7 @@ export class Autopilot implements Driver {
       }
       const keep = this.tactics.headway(v) * 0.6;
       const spare = gap - keep;
-      const soft = 5.5 + 1.5 * this.who.aggression;
+      const soft = 5.5 + 1.5 * this.tactics.nerve;
       limit = Math.min(limit, spare > 0 ? his + Math.sqrt(2 * soft * spare) * 0.8 : Math.max(0, his + spare * 0.8));
     }
     return limit;
@@ -282,7 +285,7 @@ export class Autopilot implements Driver {
     this.nextSlip = this.clock + 6 - Math.log(1 - this.rng()) * mean;
   }
 
-  /** Now and then he brakes too late, turns in too late or misses a gear. */
+  /** Now and then he brakes too late, turns in too late or misses a gear, always where it shows. */
   private stumble(car: Vehicle, dt: number): void {
     if (this.slip) {
       this.slipLeft -= dt;
@@ -292,11 +295,20 @@ export class Autopilot implements Driver {
     if (this.nextSlip === Infinity) return;
     // Somebody in the mirror makes mistakes likelier.
     if (this.tactics.others.some((o) => o.along < 0 && o.along > -12)) this.nextSlip -= dt * 0.8;
-    if (this.clock < this.nextSlip || car.speed < 15) return;
-    const r = this.rng(), size = this.rng();
-    if (r < 0.45) [this.slip, this.slipLeft, this.slipSize] = ['late', 4, 5 + 9 * size];
-    else if (r < 0.75) [this.slip, this.slipLeft, this.slipSize] = ['wide', 2.5, 4 + 5 * size];
-    else [this.slip, this.slipLeft, this.slipSize] = ['lift', 0.35 + 0.4 * size, 0];
+    if (this.clock < this.nextSlip) return;
+    if (!this.due) {
+      const r = this.rng();
+      this.due = r < 0.45 ? 'late' : r < 0.75 ? 'wide' : 'lift';
+      this.slipSize = this.rng();
+    }
+    const { s } = car.ground;
+    const v = car.speed, size = this.slipSize;
+    if (this.due === 'late' && v > 22 && this.planned(s + v * 0.6) < v - 1 && this.planned(s + v * 2) < v - 6) [this.slipLeft, this.slipSize] = [2.2, 10 + 16 * size];
+    else if (this.due === 'wide' && v > 15 && Math.abs(this.line.curvatureAt(s)) < 0.005 && Math.abs(this.line.curvatureAt(s + v * 0.8)) > 0.009) [this.slipLeft, this.slipSize] = [1.6, 7 + 8 * size];
+    else if (this.due === 'lift' && v > 15 && car.throttle > 0.9) [this.slipLeft, this.slipSize] = [0.5 + 0.7 * size, 0];
+    else return;
+    this.slip = this.due;
+    this.due = null;
     this.planSlip();
   }
 
@@ -318,6 +330,8 @@ export class Autopilot implements Driver {
 
     const off = wrapAngle(Math.atan2(car.fwd.x, car.fwd.z) - Math.atan2(-g.leftZ, g.leftX));
     const lost = Math.abs(off) > 1.1;
+    // The shorter way round, but facing backwards by the edge the way that leads across the road.
+    const way = Math.abs(off) > 2.4 && Math.abs(g.lateral) > 1 ? Math.sign(g.lateral) : off > 0 ? -1 : 1;
     this.rescueTime += dt;
     if (this.rescue === 'none') {
       this.idle = Math.abs(v) < 0.8 ? this.idle + dt : 0;
@@ -339,9 +353,9 @@ export class Autopilot implements Driver {
       // The nose is against something, or the wall is coming up.
       const wall = Math.sin(off) > 0 ? g.barrierLeft - g.lateral : g.lateral - g.barrierRight;
       this.idle = Math.abs(v) < 0.6 ? this.idle + dt : 0;
-      if (this.rescueTime > 0.8 && (this.idle > 0.7 || (wall < 3.1 && Math.abs(Math.sin(off)) > 0.5))) this.enter('back');
-      c.steer = off > 0 ? -1 : 1;
-      c.throttle = car.gear < 1 ? 0 : v < 5 ? 0.45 : 0.1;
+      if (this.idle > 1.6 || (this.rescueTime > 0.8 && wall < 2.9 && v < 3 && Math.abs(Math.sin(off)) > 0.5)) this.enter('back');
+      c.steer = way;
+      c.throttle = car.gear < 1 ? 0 : v < 4.5 ? 0.75 : 0.1;
       c.brake = car.gear < 1 || v > 7 ? 0.6 : 0;
     } else {
       if (car.gear > -1) {
@@ -353,11 +367,11 @@ export class Autopilot implements Driver {
         return true;
       }
       this.idle = Math.abs(v) < 0.5 ? this.idle + dt : 0;
-      c.steer = Math.abs(off) < 0.15 ? 0 : off > 0 ? 1 : -1;
-      c.throttle = v < -4 ? 0 : 0.5;
+      c.steer = Math.abs(off) < 0.15 ? 0 : -way;
+      c.throttle = v < -3.5 ? 0 : 0.75;
       c.brake = 0;
       const wall = Math.sin(off) > 0 ? g.lateral - g.barrierRight : g.barrierLeft - g.lateral;
-      if (this.rescueTime > 2.2 || (this.rescueTime > 1 && (this.idle > 0.6 || (wall < 3.1 && Math.abs(Math.sin(off)) > 0.5)))) this.enter('turn');
+      if (this.rescueTime > 3 || this.idle > 1.6 || (this.rescueTime > 1 && wall < 2.9 && v < -0.5 && Math.abs(Math.sin(off)) > 0.5)) this.enter('turn');
     }
     this.pedal = 0;
     return true;

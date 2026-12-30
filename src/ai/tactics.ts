@@ -94,6 +94,8 @@ export class Other {
  */
 export class Tactics {
   readonly others: Other[] = [];
+  /** Grows while he is stuck behind the same bumper and makes him bolder, 0..1. */
+  private urge = 0;
   private readonly power: number;
   private readonly drag: number;
   private readonly launch: number;
@@ -105,13 +107,19 @@ export class Tactics {
     this.launch = GRAVITY * (spec.layout === 'AWD' ? 0.55 : 0.4);
   }
 
+  /** How pushy he is right now. */
+  get nerve(): number {
+    return Math.min(1, this.who.aggression + 0.6 * this.urge);
+  }
+
   /** Bumper gap he keeps at a speed, m. */
   headway(v: number): number {
-    return 1.2 + v * (0.2 - 0.12 * this.who.aggression);
+    return 1.2 + v * (0.2 - 0.12 * this.nerve);
   }
 
   see(me: Vehicle, cars: readonly Vehicle[]): void {
     if (this.others.length !== cars.length - 1) {
+      this.urge = 0;
       this.others.length = 0;
       for (const c of cars) if (c !== me) this.others.push(new Other(c, this.spec));
     }
@@ -127,6 +135,8 @@ export class Tactics {
     const near = this.others.filter((o) => o.near);
     if (!near.length) return LINE;
     for (const o of near) o.predict(this.lanes, this.plans[LINE], dt);
+    const stuck = near.some((o) => o.along > 0 && o.along - o.long < 4 + me.speed * 0.4);
+    this.urge = clamp(this.urge + (stuck ? dt / 25 : -dt / 6), 0, 1);
     let best = now, top = -Infinity;
     for (let p = 0; p <= LINE; p++) {
       // Changing one's mind must be worth it, and the racing line is where the grip is.
@@ -145,7 +155,8 @@ export class Tactics {
     const { track } = this.lanes.line;
     const { offset, stretch } = this.lanes.paths[path];
     const { speed } = this.plans[path];
-    const { room, aggression } = this.who;
+    const { room } = this.who;
+    const { nerve } = this;
     const s0 = me.ground.s;
     let s = 0, v = Math.max(1, me.speed), y = me.ground.lateral, cost = 0;
     const gap = this.headway(v);
@@ -187,7 +198,7 @@ export class Tactics {
         } else {
           // Pulling out in front of somebody who arrives faster.
           const closing = o.v[k] - v;
-          if (ahead > -o.long - 1 || closing > 0) cost += (4 + 8 * clamp(closing / 6, 0, 1)) * bite * soon * (1.3 - 0.8 * aggression);
+          if (ahead > -o.long - 1 || closing > 0) cost += (4 + 8 * clamp(closing / 6, 0, 1)) * bite * soon * (1.3 - 0.8 * nerve);
         }
       }
     }
@@ -198,6 +209,6 @@ export class Tactics {
       const won = saturate(0.5 - end / (2 * o.long));
       places += o.along > 0 ? won : won - 1;
     }
-    return s + v * 0.8 + places * (4 + 9 * aggression) - cost - 0.35 * Math.abs(first - offset[Math.floor(track.wrap(s0 + v) / track.ds) % track.count]);
+    return s + v * 0.8 + places * (4 + 9 * nerve) - cost - 0.35 * Math.abs(first - offset[Math.floor(track.wrap(s0 + v) / track.ds) % track.count]);
   }
 }
