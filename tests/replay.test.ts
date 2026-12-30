@@ -48,6 +48,23 @@ describe('clock of a replay', () => {
     p.seek(1e6);
     expect(p.time).toBe(60);
   });
+  it('a held button that repeats does not add taps to the scrubbing', () => {
+    const p = new Playback(100, 50);
+    p.paused = true;
+    p.tap(1);
+    p.hold(1);
+    for (let i = 0; i < 20; i++) p.tap(1);
+    expect(p.time).toBe(50 + TAP);
+    p.release();
+    // A pad has no key to hold: its repeats are thinned out.
+    run(p, 1);
+    const from = p.time;
+    for (let i = 0; i < 10; i++) {
+      p.tap(1);
+      run(p, 0.095);
+    }
+    expect(p.time - from).toBeCloseTo(TAP * 5, 5);
+  });
   it('scrubs while paused', () => {
     const p = new Playback(60, 30);
     p.paused = true;

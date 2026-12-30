@@ -7,6 +7,8 @@ export const SCRUB = 9;
 export const TAP = 4;
 /** Holding longer than this turns a tap into scrubbing, s. */
 const HOLD = 0.28;
+/** Taps closer than this come from a held button, s. */
+const APART = 0.15;
 /** Pause on the last picture before the recording starts again, s. */
 const LINGER = 2.5;
 
@@ -19,6 +21,7 @@ export class Playback {
   private scrub = 0;
   private held = 0;
   private rest = 0;
+  private sinceTap = APART;
   /** The last step was not smooth: smoke, sound and cameras must not join its two ends. */
   jumped = true;
 
@@ -41,8 +44,10 @@ export class Playback {
     this.jumped = true;
   }
 
-  /** A tap on a rewind key or on the pad. */
+  /** A tap on a rewind key or on the pad. Over an open menu held buttons repeat: those are not taps. */
   tap(direction: -1 | 1): void {
+    if (this.scrub || this.sinceTap < APART) return;
+    this.sinceTap = 0;
     this.seek(this.time + direction * TAP);
   }
 
@@ -67,6 +72,7 @@ export class Playback {
 
   /** Moves on by `dt` real seconds and returns the recorded seconds that passed, 0 after a jump. */
   step(dt: number): number {
+    this.sinceTap += dt;
     if (this.scrub) this.held += dt;
     const from = this.time;
     this.time = clamp(from + this.rate * dt, 0, this.duration);
