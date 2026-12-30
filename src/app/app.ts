@@ -18,6 +18,7 @@ import { LOOKS, createPost, type Look, type PostPipeline } from '../render/post'
 import { SHARPNESS, type Quality, type Sharpness } from '../render/quality';
 import { Showroom } from '../render/showroom';
 import type { WorldView } from '../render/world';
+import { now } from '../replay/now';
 import type { CarSpec } from '../sim/spec';
 import type { RacingLine } from '../track/line';
 import type { Track } from '../track/track';
@@ -398,7 +399,7 @@ export class App {
     });
     this.rig.update(focus.state, focus.car.spec, dt);
     this.focus.set(focus.state[S.x], focus.state[S.y], focus.state[S.z]);
-    this.world.update(this.focus, this.camera, dt);
+    this.world.update(this.focus, this.camera, dt, ctx.playback ? now.dt : dt);
     for (const m of this.modules) m.onFrame?.(ctx, dt);
     this.hud.update(focus, dt);
     this.post.render(this.scene, this.camera);

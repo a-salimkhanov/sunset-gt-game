@@ -144,6 +144,8 @@ export interface WorldShaderOptions {
   flag?: boolean;
   /** People atlas: figures jump to the cheering row at times. Phase in `gloss.x`. */
   crowd?: boolean;
+  /** Sheet metal with a picture on the front only: its back is plain, not the picture in a mirror. */
+  plate?: boolean;
 }
 
 /**
@@ -152,13 +154,14 @@ export interface WorldShaderOptions {
  * only has to cover what is close to the car.
  */
 export function withBakedSun<T extends Material>(material: T, options: WorldShaderOptions = {}): T {
-  const { sway = 0, gloss, flag = false, crowd = false } = options;
+  const { sway = 0, gloss, flag = false, crowd = false, plate = false } = options;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = TIME;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float sunVis;\nvarying float vSunVis;\nuniform float uTime;${gloss || crowd ? '\nattribute vec2 gloss;' : ''}${gloss ? '\nvarying vec2 vGloss;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvSunVis = sunVis;${gloss ? '\n\tvGloss = gloss;' : ''}${sway ? swayChunk(sway) : ''}${flag ? FLAG : ''}${crowd ? CROWD : ''}`);
     shader.fragmentShader = sunMultiplier(shader.fragmentShader, `varying float vSunVis;${gloss ? '\nvarying vec2 vGloss;' : ''}`, 'vSunVis');
+    if (plate) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${PLATE}`);
     if (gloss) {
       shader.uniforms.glossMask = { value: gloss.mask };
       shader.uniforms.mirror = { value: gloss.mirror };
@@ -168,9 +171,12 @@ export function withBakedSun<T extends Material>(material: T, options: WorldShad
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${ROAD_SHINE}`);
     }
   };
-  material.customProgramCacheKey = () => `baked-sun ${sway} ${!!gloss} ${flag} ${crowd}`;
+  material.customProgramCacheKey = () => `baked-sun ${sway} ${!!gloss} ${flag} ${crowd} ${plate}`;
   return material;
 }
+
+const PLATE = /* glsl */ `
+	if ( ! gl_FrontFacing ) diffuseColor.rgb = vec3( 0.075, 0.07, 0.066 );`;
 
 /** The mask lives in the red channel; the wetter the spot, the more of the mask is under water. */
 const WET = /* glsl */ `

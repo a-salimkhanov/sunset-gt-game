@@ -1,6 +1,8 @@
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { S, makeCarState } from '../src/core/carstate';
 import { trackById } from '../src/data/tracks';
+import { sightLine } from '../src/replay/cameraman';
 import { Director, Operator, Scout, kindOf, spotsFor, type ShotKind } from '../src/replay/director';
 import { ImpactLog, type Impact } from '../src/replay/impacts';
 import { PACES, Playback, SCRUB, TAP } from '../src/replay/playback';
@@ -166,6 +168,26 @@ describe('director', () => {
     expect(easy.spot(seg, 'pan', 12)).toEqual(places[0]);
     expect(few).toBe(6);
   });
+});
+
+it('no tripod stands with a sign in front of the lens, even one the sight line just misses', () => {
+  const look = (name: string, aside: number, ahead: number): boolean => {
+    const world = new Group(), sign = new Mesh(new PlaneGeometry(1.24, 1.24), new MeshBasicMaterial({ side: DoubleSide }));
+    sign.name = name;
+    // Seen from behind.
+    sign.rotation.y = 0.2;
+    sign.position.set(aside, 1.6, ahead);
+    world.add(sign);
+    world.updateMatrixWorld(true);
+    return sightLine(world)({ x: 0, y: 1.7, z: 0, s: 0, lateral: 0 }, 0, 0.9, 60);
+  };
+  expect(look('plates', 0, 2)).toBe(false);
+  expect(look('plates', 0.9, 2)).toBe(false);
+  expect(look('plates', -0.9, 5)).toBe(false);
+  // Out of the way, or far enough to be small.
+  expect(look('plates', 2.4, 2)).toBe(true);
+  expect(look('plates', 0.9, 20)).toBe(true);
+  expect(look('rail', 0.9, 2)).toBe(true);
 });
 
 describe('operator', () => {

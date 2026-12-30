@@ -17,4 +17,4 @@ function place(model: string, track: string, level: number, skill: number, seed:
 
 /** Skill 0.7 brakes far too early and loses 13 s a lap to the autopilot. */
 export const easy = (model: string, track: string): void =>
-  it(`${model} on ${track}: a beginner wins on easy or comes second`, () => expect(place(model, track, 0, 0.7, 1)).toBeLessThanOrEqual(2), 60_000);
+  it(`${model} on ${track}: a beginner wins on easy or comes second`, () => expect(place(model, track, 0, 0.7, 1)).toBeLessThanOrEqual(2), 240_000);

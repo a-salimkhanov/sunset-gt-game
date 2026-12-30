@@ -80,8 +80,10 @@ export function buildSigns(track: Track, plan: Roadside, sunAt: SunAt, extra?: (
   extra?.({ solid, adverts });
 
   const frame = new Mesh(solid.build(), withBakedSun(new MeshLambertMaterial({ vertexColors: true })));
-  const signMesh = new Mesh(signs.build(), withBakedSun(new MeshLambertMaterial({ map: signTexture(), vertexColors: true, alphaTest: 0.5, side: DoubleSide })));
-  const adMesh = new Mesh(adverts.build(), withBakedSun(new MeshLambertMaterial({ map: advertTexture(), vertexColors: true, side: DoubleSide })));
+  const signMesh = new Mesh(signs.build(), withBakedSun(new MeshLambertMaterial({ map: signTexture(), vertexColors: true, alphaTest: 0.5, side: DoubleSide }), { plate: true }));
+  const adMesh = new Mesh(adverts.build(), withBakedSun(new MeshLambertMaterial({ map: advertTexture(), vertexColors: true, side: DoubleSide }), { plate: true }));
+  // Cameras of the replay keep away from these.
+  signMesh.name = 'plates';
   for (const mesh of [frame, signMesh, adMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = mesh !== signMesh;

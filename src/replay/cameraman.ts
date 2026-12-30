@@ -196,14 +196,28 @@ function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { b
   camera.fov = kind === 'nose' ? 52 : 58;
 }
 
-/** Looks through the world as it is drawn: land, trees, rails and whatever else stands there. */
-function sightLine(world: Object3D): Sees {
-  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3();
+/** Half of the picture right in front of the lens that has to be free of signs, m, and how far that matters. */
+const ELBOW = 0.7, NEAR_SIGN = 9;
+
+/**
+ * Looks through the world as it is drawn: land, trees, rails and whatever else stands there. Signs stand on the same
+ * line behind the rail as the tripods: one that is not in the way of the line itself can still fill the picture.
+ */
+export function sightLine(world: Object3D): Sees {
+  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(), aside = new Vector3(), signs = world.getObjectByName('plates');
   return (spot, x, y, z) => {
     from.set(spot.x, spot.y, spot.z);
     dir.set(x, y, z).sub(from);
     const d = dir.length();
-    ray.set(from, dir.divideScalar(d));
+    dir.divideScalar(d);
+    ray.near = 0;
+    ray.far = Math.min(NEAR_SIGN, d);
+    if (signs)
+      for (const k of [ELBOW, -ELBOW]) {
+        ray.set(aside.set(from.x + dir.z * k, from.y, from.z - dir.x * k), dir);
+        if (ray.intersectObject(signs, true).length) return false;
+      }
+    ray.set(from, dir);
     ray.near = 0.5;
     ray.far = d - 1.2;
     return ray.intersectObject(world, true).length === 0;

@@ -211,9 +211,9 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       delete scene.userData.before;
       eye.scene = null;
     },
-    update(focus, camera, dt) {
+    update(focus, camera, dt, passed) {
       // The one clock of the city: water, crowd, signs and lights read it in their shaders, wheel, trains, boats and the airliner here.
-      TIME.value += dt;
+      TIME.value += passed;
       const now = TIME.value - since;
       camera.getWorldDirection(ahead);
       eye.update(camera.position, ahead, dt);

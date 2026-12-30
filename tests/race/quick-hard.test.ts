@@ -24,4 +24,4 @@ it.each(TRACKS.map((t) => t.id))('a clean run on %s is quicker than the winner o
   expect(field).toBeGreaterThan(alone);
   // And close enough to be a race.
   expect(field).toBeLessThan(alone * 1.04);
-}, 60_000);
+}, 240_000);

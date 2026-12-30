@@ -17,8 +17,11 @@ export interface WorldView {
   readonly sky: Mesh;
   /** Prefiltered sky for reflections. */
   readonly environment: Texture;
-  /** Call every frame with the point the shadows should be sharp around. */
-  update(focus: Vector3, camera: PerspectiveCamera, dt: number): void;
+  /**
+   * Call every frame with the point the shadows should be sharp around. `passed`: seconds that went by in the
+   * world, fewer than `dt` in slow motion and none in a replay on hold. Eyes get used to the dark in `dt` all the same.
+   */
+  update(focus: Vector3, camera: PerspectiveCamera, dt: number, passed: number): void;
   /** Ambient level at a lap distance, 0..1: 1 outside, low inside tunnels. */
   lightAt(s: number): number;
   /** 0..1 visibility of the sun at a point: 0 behind a mountain or in a tunnel. */

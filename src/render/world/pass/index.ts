@@ -98,8 +98,8 @@ export function buildPass(track: Track, line: RacingLine, renderer: WebGLRendere
       stage.leave(scene);
       eye.scene = null;
     },
-    update(focus, camera, dt) {
-      TIME.value += dt;
+    update(focus, camera, dt, passed) {
+      TIME.value += passed;
       scatter.update(camera.position);
       camera.getWorldDirection(ahead);
       eye.update(camera.position, ahead, dt);
