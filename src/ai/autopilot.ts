@@ -1,4 +1,4 @@
-import { clamp, makeRng, saturate, smoothstep, wrapAngle } from '../core/math';
+import { clamp, lerp, makeRng, saturate, smoothstep, wrapAngle } from '../core/math';
 import type { Driver, Surroundings } from '../core/driver';
 import type { CarSpec } from '../sim/spec';
 import { GRAVITY, Surface } from '../sim/types';
@@ -14,6 +14,10 @@ const THINK = 12;
 
 /** Cornering force he trusts the tyres with when he is off his path, share of their friction. */
 const ARC = 1.05;
+
+/** Share of the grip he spends on moving over, on a straight and at the limit. */
+const FREE = 0.6;
+const TIGHT = 0.15;
 
 /** How far ahead he sees a slide coming, s. */
 const CATCH = 0.12;
@@ -138,9 +142,9 @@ export class Autopilot implements Driver {
     return (1 + form) * (1 - 0.3 * smoothstep(1, 20, this.cooling));
   }
 
-  /** Cornering force the front tyres hold at this speed, m/s². A racing car is pressed to the road by the air as well. */
-  private hold(car: Vehicle): number {
-    return (GRAVITY + this.press * car.speed * car.speed) * car.spec.tires.front.mu;
+  /** Cornering force the front tyres hold at this speed, m/s². A racing car is pressed to the road by the air as well, less so in the wake of another. */
+  private hold(car: Vehicle, draft = car.draft): number {
+    return (GRAVITY + this.press * (1 - 0.4 * draft) * car.speed * car.speed) * car.spec.tires.front.mu;
   }
 
   // ------------------------------------------------------------------ choosing a way
@@ -153,10 +157,12 @@ export class Autopilot implements Driver {
     this.from.set(this.mix);
     this.path = next;
     this.blend = 0;
-    // Close to the limit there is little grip left for going sideways as well.
-    const k = Math.abs(this.line.curvatureAt(car.ground.s));
-    const use = saturate((car.speed * car.speed * k) / (this.hold(car) * 0.9));
-    this.blendTime = Math.max(0.6, move / DRIFT) * (1 + 0.6 * use);
+    // Going sideways takes grip as well, and in a corner or under braking there is little of it left.
+    const hold = this.hold(car), v = car.speed;
+    const bend = (v * v * Math.abs(this.line.curvatureAt(car.ground.s))) / hold;
+    const brake = Math.max(0, v * v - this.planned(car.ground.s + v) ** 2) / (2 * Math.max(v, 4) * hold);
+    const use = saturate(Math.hypot(bend, brake) / 0.9);
+    this.blendTime = Math.max(0.6, (move / DRIFT) * (1 + 0.6 * use), Math.sqrt((6 * move) / (hold * lerp(FREE, TIGHT, use))));
   }
 
   private offsetOn(path: number, s: number): number {
@@ -278,6 +284,11 @@ export class Autopilot implements Driver {
     this.stumble(car, dt);
     const s = car.ground.s - (this.slip === 'late' ? this.slipSize : 0);
     let want = Math.min(this.planned(s + v * 0.12), this.planned(s + v * 0.3) + 1.5) * (racing || this.cooling > 0 ? this.pace : 1);
+    // Behind another car the wings have less air to work with, and it shows in every fast corner.
+    if (car.draft > 0) {
+      const bend = saturate((v * v * Math.abs(this.line.curvatureAt(s + v * 0.3))) / this.hold(car));
+      want *= 1 - (1 - Math.sqrt(this.hold(car) / this.hold(car, 0))) * bend;
+    }
     let loose = 0;
     for (const w of car.wheels) if (w.surface === Surface.Grass) loose++;
     if (loose > 2) want = Math.min(want, Math.max(12, want * (1 - 0.07 * loose)));
