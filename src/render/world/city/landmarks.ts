@@ -303,8 +303,15 @@ const bridge: Plan = (site) => {
       const lat = side * ((side > 0 ? f.barrierLeft : -f.barrierRight) + 3.6);
       glows.add(f.x + f.lx * lat * 0.45, f.y + 48, f.z + f.lz * lat * 0.45, 3.6, RED, 1.2, 0);
       lamps.add(f.x + f.lx * lat * 0.9, f.y + 7, f.z + f.lz * lat * 0.9, CYAN, 70, 34);
-      const yaw = Math.atan2(f.tx, f.tz), hull = { x: f.x + f.lx * lat * 0.86, z: f.z + f.lz * lat * 0.86, cos: Math.cos(yaw), sin: Math.sin(yaw) };
-      site.hulls.push({ ...hull, w: 6, d: 3, y0: 0, y1: f.y + 30, thin: true }, { ...hull, w: 6, d: 216, y0: f.y + 2, y1: f.y + 46, thin: true });
+      const yaw = Math.atan2(f.tx, f.tz), hull = { x: f.x + f.lx * lat * 0.9, z: f.z + f.lz * lat * 0.9, cos: Math.cos(yaw), sin: Math.sin(yaw) };
+      site.hulls.push({ ...hull, w: 4, d: 3, y0: 0, y1: f.y + 30, thin: true });
+    }
+    // The cables, in pieces: the deck bends under them.
+    for (let d = -99; d <= 99; d += 18) {
+      track.frameAt(s + d, f);
+      const yaw = Math.atan2(f.tx, f.tz);
+      for (const lat of [f.barrierLeft + 3.4, f.barrierRight - 3.4])
+        site.hulls.push({ x: f.x + f.lx * lat, z: f.z + f.lz * lat, cos: Math.cos(yaw), sin: Math.sin(yaw), w: 6, d: 18.5, y0: f.y + 1, y1: f.y + 46, thin: true });
     }
   }
   return () => {
