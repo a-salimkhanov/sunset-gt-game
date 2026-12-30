@@ -32,13 +32,14 @@ export function haloGeometry(list: readonly Halo[], sides = 8): BufferGeometry {
   return g;
 }
 
-/** Additive light for haloGeometry: needs no light source and no texture. */
-export function halo(): MeshBasicMaterial {
+/** Additive light for haloGeometry: needs no light source and no texture. `reach`: gone at this distance, m. */
+export function halo(reach = 0): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false });
   m.onBeforeCompile = (shader) => {
     // Squaring the linear fade makes it round and soft.
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb *= vColor.rgb;');
+    if (reach) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n\tvColor.rgb *= smoothstep( ${reach.toFixed(1)}, ${(reach * 0.25).toFixed(1)}, length( mvPosition.xyz ) );`);
   };
-  m.customProgramCacheKey = () => 'halo';
+  m.customProgramCacheKey = () => `halo ${reach}`;
   return m;
 }

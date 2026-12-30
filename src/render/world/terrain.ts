@@ -229,7 +229,7 @@ export class Terrain {
 
     // Tiles, flat shaded, one colour per triangle for the faceted look of the period.
     const tiles = new Map<string, { pos: number[]; col: number[]; sun: number[] }>();
-    const TILE = 260;
+    const TILE = 420;
     for (let t = 0; t < tri.length; t += 3) {
       const a = tri[t], b = tri[t + 1], c = tri[t + 2];
       const cx = (pts[a * 2] + pts[b * 2] + pts[c * 2]) / 3, cz = (pts[a * 2 + 1] + pts[b * 2 + 1] + pts[c * 2 + 1]) / 3;

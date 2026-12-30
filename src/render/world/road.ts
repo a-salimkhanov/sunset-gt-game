@@ -21,7 +21,7 @@ export interface Baked {
 export type Bake = (x: number, y: number, z: number, s: number) => Baked;
 
 /** Track samples per chunk (about 2 m each); chunks are culled one by one. */
-export const CHUNK = 48;
+export const CHUNK = 96;
 /** How far the verge continues behind the barrier, where the terrain takes over. */
 export const VERGE_OVERLAP = 2.2;
 
@@ -42,6 +42,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
   for (let start = 0; start < track.count; start += CHUNK) {
     const end = Math.min(start + CHUNK, track.count);
     const asphalt = new StripBuilder(), kerb = new StripBuilder(), verge = new StripBuilder();
+    let inTunnel = false;
     const rowsA: number[][] = [], rowsV: number[][][] = [[], []], rowsK: (number[] | null)[][] = [[], []], rowsP: (number[] | null)[][] = [[], []];
 
     for (let i = start; i <= end; i++) {
@@ -54,6 +55,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
       const mid = bake(f.x, f.y + 0.5, f.z, s);
       const damp = dampAt(track, s);
       const inside = track.tunnelAt(s);
+      inTunnel ||= inside > 0;
       const sky = skyAhead(f.x, f.y, f.z, f.tx, f.tz) * (1 - 0.93 * inside);
 
       // Asphalt, darker where tyres run.
@@ -153,7 +155,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       // The tunnel lamps are mirrored onto the road before anything can hide them, see tunnel.ts.
-      if (mat === mats.asphalt && track.tunnelAt(((start + end) / 2) * track.ds) > 0) mesh.renderOrder = -2;
+      if (mat === mats.asphalt && inTunnel) mesh.renderOrder = -2;
       group.add(mesh);
     }
   }

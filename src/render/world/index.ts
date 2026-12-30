@@ -51,8 +51,10 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
   patchShaders(sunDir);
   const environment = makeEnvironment(renderer, sunDir);
 
-  // Near things first, whatever their material: hidden land and road are never shaded.
-  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
+  // Near things first, so that land hidden behind them is not shaded. In steps of distance
+  // and by material within a step: a change of material costs the CPU more than overdraw the GPU.
+  const step = (z: number): number => (z < 45 ? 0 : z < 220 ? 1 : 2);
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || step(a.z) - step(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
   scene.background = null;
   scene.fog = new FogExp2('#000', 0.00072);
   const sky = makeSky(renderer, sunDir);

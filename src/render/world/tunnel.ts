@@ -86,7 +86,8 @@ export function buildTunnels(track: Track, bake: Bake, concrete: Material): Grou
     inner.name = 'tunnel';
     // Drawn right after the road and before everything else, without a depth test: whatever
     // stands in front of the road is painted over it later.
-    const wet = halo();
+    // Far ones would pile up into one bright knot at the end of the road.
+    const wet = halo(85);
     wet.depthTest = false;
     // Not in the transparent pass: that one comes after the cars.
     wet.transparent = false;
