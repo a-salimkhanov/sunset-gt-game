@@ -24,6 +24,8 @@ function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 
 /** Same, for textures with lettering: painted again once the web font has arrived. */
 function lettered(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
   const t = texture(w, h, seed, paint, anisotropy);
+  // The "1999" look halves most textures again and again; letters have to stay readable.
+  t.userData.retroTexels = 512;
   void document.fonts.load(`italic 800 40px ${FONT}`).then(() => {
     const c = (t.image as HTMLCanvasElement).getContext('2d')!;
     c.clearRect(0, 0, w, h);
@@ -132,10 +134,11 @@ export const bannerTexture = (text: string): Texture =>
     c.fillStyle = g;
     c.fillRect(0, h - 14, w, 14);
     c.fillStyle = 'rgb(255,243,223)';
-    c.font = `italic 800 92px ${FONT}`;
+    c.font = `italic 800 112px ${FONT}`;
+    c.letterSpacing = '22px';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(text, w / 2, h / 2 - 4);
+    c.fillText(text, w / 2 + 11, h / 2 - 2);
   });
 
 export const chequerTexture = (): Texture =>

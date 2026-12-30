@@ -72,6 +72,16 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
         // Tyres dry their own lane first.
         asphalt.shine(damp * (0.8 + 0.2 * saturate(d / 2.5 - 0.3)), sky);
       }
+      // A skirt under the kerbs and the verge: where the "1999" look snaps both edges of
+      // a seam to different pixels, dark tarmac shows through and not the sky.
+      for (const side of [1, -1]) {
+        const beside = Math.max(kw, side > 0 ? f.pavedLeft : f.pavedRight) + 0.5;
+        const [x, y, z] = at(side * (f.half + beside));
+        const v = asphalt.vertex(x, y - 0.2, z, side > 0 ? 0 : 1, s / 9, 0.6 * mid.r, 0.6 * mid.g, 0.6 * mid.b, 0);
+        asphalt.shine(0, 0);
+        if (side > 0) row.unshift(v);
+        else row.push(v);
+      }
       rowsA.push(row);
 
       for (const side of [0, 1]) {
@@ -120,7 +130,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
 
     for (let r = 0; r + 1 < rowsA.length; r++) {
       const a = rowsA[r], b = rowsA[r + 1];
-      for (let k = 0; k < ACROSS; k++) asphalt.quad(a[k], a[k + 1], b[k + 1], b[k]);
+      for (let k = 0; k + 1 < a.length; k++) asphalt.quad(a[k], a[k + 1], b[k + 1], b[k]);
       for (const side of [0, 1]) {
         const strips: [StripBuilder, number[] | null, number[] | null][] = [
           [verge, rowsV[side][r], rowsV[side][r + 1]],

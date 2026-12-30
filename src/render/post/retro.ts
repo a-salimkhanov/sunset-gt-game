@@ -1,5 +1,5 @@
 import {
-  FogExp2, LinearFilter, LinearMipmapLinearFilter, Mesh, NearestFilter, NearestMipmapNearestFilter, Texture, Vector2, Vector3, Vector4,
+  FogExp2, LinearFilter, LinearMipmapLinearFilter, Mesh, NearestFilter, LinearMipmapNearestFilter, NearestMipmapNearestFilter, Texture, Vector2, Vector3, Vector4,
   type Camera, type MagnificationTextureFilter, type Material, type MinificationTextureFilter, type Scene, type WebGLRenderer,
 } from 'three';
 import { SUN_DIR } from '../world/materials';
@@ -11,7 +11,7 @@ const LINES = 256;
 /** Longest texture side the console would have had room for. */
 const TEXELS = 128;
 /** Share of affine texture mapping. Full strength bends long quads too much to drive by. */
-const AFFINE = 0.8;
+const AFFINE = 0.55;
 /** The haze closes in, as it had to. */
 const FOG = 2.7;
 
@@ -45,6 +45,7 @@ export class RetroPipeline implements PostPipeline {
   private programs = new WeakSet<object>();
   private readonly sun = new Vector3();
   private frame = 0;
+  private uploaded = 0;
 
   private readonly tube = new Pass(
     { map: { value: null }, size: { value: new Vector2(4, 4) }, scale: { value: 4 }, sun: { value: new Vector3() } },
@@ -128,7 +129,10 @@ export class RetroPipeline implements PostPipeline {
     renderer.info.reset();
     renderer.toneMappingExposure = (scene.userData.exposure as number | undefined) ?? 1;
     this.snapVertices(this.grid);
-    if (this.frame++ % 20 === 0) this.sharpenTextures(scene);
+    // A texture can only be changed once three has uploaded it, so look again when there are more.
+    const uploaded = renderer.info.memory.textures;
+    if (this.frame++ % 20 === 0 || uploaded !== this.uploaded) this.sharpenTextures(scene);
+    this.uploaded = uploaded;
 
     const fog = scene.fog instanceof FogExp2 ? scene.fog : null;
     const density = fog?.density ?? 0;
@@ -173,8 +177,10 @@ export class RetroPipeline implements PostPipeline {
       t.addEventListener('dispose', this.forget);
       const { width = 1, height = 1 } = (t.image ?? {}) as { width?: number; height?: number };
       const mips = t.generateMipmaps && t.minFilter === LinearMipmapLinearFilter;
-      const texels = (t.userData.retroTexels as number | undefined) ?? TEXELS;
-      this.apply(t, { min: mips ? NearestMipmapNearestFilter : NearestFilter, mag: NearestFilter, anisotropy: 1 }, mips ? Math.max(0, Math.round(Math.log2(Math.max(width, height) / texels))) : 0);
+      const own = t.userData.retroTexels as number | undefined;
+      const texels = own ?? TEXELS;
+      // Letters that shrink are blended, or they lose their strokes.
+      this.apply(t, { min: mips ? (own ? LinearMipmapNearestFilter : NearestMipmapNearestFilter) : NearestFilter, mag: NearestFilter, anisotropy: 1 }, mips ? Math.max(0, Math.round(Math.log2(Math.max(width, height) / texels))) : 0);
     }
   }
 
@@ -190,7 +196,7 @@ export class RetroPipeline implements PostPipeline {
     const { renderer } = this;
     const gl = renderer.getContext() as WebGL2RenderingContext;
     const glFilter = (v: number): number =>
-      v === LinearFilter ? gl.LINEAR : v === NearestFilter ? gl.NEAREST : v === NearestMipmapNearestFilter ? gl.NEAREST_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
+      v === LinearFilter ? gl.LINEAR : v === NearestFilter ? gl.NEAREST : v === NearestMipmapNearestFilter ? gl.NEAREST_MIPMAP_NEAREST : v === LinearMipmapNearestFilter ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
     // Keep three's own copy in step, in case it uploads the texture again.
     t.minFilter = f.min;
     t.magFilter = f.mag;

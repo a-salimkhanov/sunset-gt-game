@@ -81,9 +81,20 @@ vec3 filmGrade( vec3 c ) {
   patchChunk('uv_pars_vertex', /$/, '\n#ifdef USE_MAP\n#define RETRO_UV\nvarying float vRetroW;\n#endif\n');
   patchChunk('uv_pars_fragment', /$/, '\n#ifdef USE_MAP\nvarying float vRetroW;\n#endif\n');
   patchChunk('uv_vertex', /$/, '\n#ifdef USE_MAP\nvRetroW = 1.0;\n#endif\n');
+  patchChunk('defaultnormal_vertex', /$/, '\n#define RETRO_PLANE\n');
   patchChunk('project_vertex', /$/, /* glsl */ `
 if ( uRetro.x > 0.0 && gl_Position.w > 0.0 ) {
-	gl_Position.xy = floor( gl_Position.xy / gl_Position.w * uRetro.xy + 0.5 ) / uRetro.xy * gl_Position.w;
+	vec2 pixel = floor( gl_Position.xy / gl_Position.w * uRetro.xy + 0.5 ) / uRetro.xy;
+	#ifdef RETRO_PLANE
+	{
+		// The vertex slides along its own surface: a window a centimetre above the body stays above it.
+		vec3 ray = vec3( ( pixel + vec2( projectionMatrix[2][0], projectionMatrix[2][1] ) ) / vec2( projectionMatrix[0][0], projectionMatrix[1][1] ), - 1.0 );
+		float facing = dot( transformedNormal, ray );
+		float depth = abs( facing ) > 1e-4 ? clamp( dot( transformedNormal, mvPosition.xyz ) / facing, 0.98 * gl_Position.w, 1.02 * gl_Position.w ) : gl_Position.w;
+		gl_Position.z = ( projectionMatrix[3][2] / depth - projectionMatrix[2][2] ) * gl_Position.w;
+	}
+	#endif
+	gl_Position.xy = pixel * gl_Position.w;
 }
 #if defined( RETRO_UV ) && defined( USE_FOG )
 	// Not for materials without fog: those are overlays such as the shadow blob under a car.

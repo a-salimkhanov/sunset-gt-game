@@ -61,7 +61,7 @@ export function buildDecals(track: Track, line: RacingLine, bake: Bake): Group {
     if (quiet > 45) {
       const peak = Math.max(...Array.from({ length: 40 }, (_, j) => Math.abs(line.curvatureAt(s + j * 3))));
       const zone = 34 + 1500 * peak;
-      const marks = Math.round(4 + 260 * peak);
+      const marks = Math.round(4 + 130 * peak);
       const out = -Math.sign(line.curvatureAt(s + 14));
       for (let m = 0; m < marks; m++) {
         const length = 9 + rng() * rng() * 46;

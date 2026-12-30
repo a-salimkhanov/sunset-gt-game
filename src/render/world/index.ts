@@ -51,6 +51,8 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
   patchShaders(sunDir);
   const environment = makeEnvironment(renderer, sunDir);
 
+  // Near things first, whatever their material: hidden land and road are never shaded.
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
   scene.background = null;
   scene.fog = new FogExp2('#000', 0.00072);
   const sky = makeSky(renderer, sunDir);

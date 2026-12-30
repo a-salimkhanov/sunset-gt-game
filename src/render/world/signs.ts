@@ -112,7 +112,6 @@ export function buildSigns(track: Track, terrain: Terrain, sunAt: SunAt): Group 
   const frame = new Mesh(solid.build(), withBakedSun(new MeshLambertMaterial({ vertexColors: true })));
   const signMesh = new Mesh(signs.build(), withBakedSun(new MeshLambertMaterial({ map: signTexture(), vertexColors: true, alphaTest: 0.5, side: DoubleSide })));
   const adMesh = new Mesh(adverts.build(), withBakedSun(new MeshLambertMaterial({ map: advertTexture(), vertexColors: true, side: DoubleSide })));
-  signMesh.material.map!.userData.retroTexels = adMesh.material.map!.userData.retroTexels = 512;
   for (const mesh of [frame, signMesh, adMesh]) {
     mesh.castShadow = true;
     mesh.receiveShadow = mesh !== signMesh;
