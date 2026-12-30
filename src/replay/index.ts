@@ -5,7 +5,8 @@ import type { Participant } from '../game/session';
 import type { Action } from '../input/devices';
 import { SIM_DT } from '../sim/types';
 import { Cameraman, MODES } from './cameraman';
-import { ImpactLog, impacts, type Impact } from './impacts';
+import { ImpactLog, type Impact } from './impacts';
+import { now } from './now';
 import { Overlay } from './overlay';
 import { PACES, Playback } from './playback';
 import { StateRecorder } from './recorder';
@@ -65,6 +66,8 @@ class Show {
     const { ctx, playback, man, recorder } = this, { participants } = ctx.session;
     if (this.leaving > 0) {
       this.leaving -= dt;
+      now.pace = 0;
+      now.dt = 0;
       this.overlay.update({ time: playback.duration, duration: playback.duration, car: '', mode: '', note: R.resume }, 0);
       if (this.leaving <= 0) this.end();
       return;
@@ -72,8 +75,11 @@ class Show {
     const was = playback.time, jump = playback.jumped, passed = playback.step(dt);
     if (jump || playback.scrubbing) man.cut();
     // Contacts are heard and seen only at a natural pace, forwards.
-    if (passed > 0 && passed < 0.2) this.log.between(this.origin + was, this.origin + playback.time, impacts);
-    else impacts.length = 0;
+    now.cut = jump || playback.scrubbing;
+    now.pace = playback.scrubbing ? 0 : playback.rate;
+    now.dt = now.cut ? 0 : passed;
+    if (now.dt > 0) this.log.between(this.origin + was, this.origin + playback.time, now.impacts);
+    else now.impacts.length = 0;
     participants.forEach((p) => recorder.sample(p.index, playback.time, p.state));
     man.plan(this.marks.filter((t) => t <= playback.time).length, playback.scrubbing);
     for (const p of participants) {
@@ -116,7 +122,9 @@ class Show {
   private restore(): void {
     const { ctx } = this;
     shot.take = null;
-    impacts.length = 0;
+    now.cut = true;
+    now.dt = 0;
+    now.impacts.length = 0;
     ctx.focus = this.player;
     ctx.view = this.view;
     this.man.dispose();
@@ -148,7 +156,7 @@ export function createReplay(): GameModule {
   /** Contacts since the last frame. */
   const fresh: Impact[] = [];
   /** Simulation time of the newest frame and of every line crossing of the player, s. */
-  let now = 0;
+  let newest = 0;
   let laps: number[] = [];
 
   const forget = (): void => {
@@ -166,7 +174,7 @@ export function createReplay(): GameModule {
     onStep({ session, focus }, events) {
       const { tick } = session.world;
       if (recorder && tick % recorder.every === 0) {
-        now = tick * SIM_DT;
+        newest = tick * SIM_DT;
         recorder.record(tick, (i, out, offset) => session.participants[i].car.writeState(out, offset));
       }
       for (const e of events) {
@@ -175,11 +183,14 @@ export function createReplay(): GameModule {
       }
       if (focus.lapEvent) laps.push(tick * SIM_DT);
     },
-    onFrame(ctx) {
-      if (show?.over) show = null;
+    onFrame(ctx, dt) {
       if (ctx.playback) return;
-      impacts.length = 0;
-      impacts.push(...fresh);
+      now.cut = show !== null;
+      show = null;
+      now.dt = dt;
+      now.pace = 1;
+      now.impacts.length = 0;
+      now.impacts.push(...fresh);
       fresh.length = 0;
     },
     onAction(ctx, action) {
@@ -190,7 +201,7 @@ export function createReplay(): GameModule {
       // A new attempt from the grid is a new recording.
       if (action === 'restart') forget();
       if (action !== 'replay' || !recorder || recorder.duration < 1) return false;
-      const origin = now - recorder.duration;
+      const origin = newest - recorder.duration;
       show = new Show(ctx, recorder, log, laps, origin, startOf(ctx, laps, origin, recorder.duration));
       return true;
     },

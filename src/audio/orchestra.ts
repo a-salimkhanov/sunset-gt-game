@@ -1,6 +1,6 @@
 import type { SessionContext } from '../app/module';
 import { S } from '../core/carstate';
-import { impacts } from '../replay/impacts';
+import { now as shown } from '../replay/now';
 import { makeGroundSample } from '../sim/types';
 import type { Bank, Clips } from './bank';
 import { CarVoice, Stage } from './graph';
@@ -56,7 +56,8 @@ export class Orchestra {
     participants.forEach((p, i) => this.cars[i].sound.update(p.state, dt));
     if (!mix || !this.effects || this.gone) return;
     const stage = (this.stage ??= new Stage(mix, this.effects, this.bank.get({ kind: 'room', rate: mix.ctx.sampleRate })));
-    stage.alive(now);
+    // A paused or racing recording is silent; the stage fades by itself when nobody keeps it alive.
+    if (shown.pace > 0) stage.alive(now);
 
     const riding = RIDING.has(view), inside = INSIDE.has(view), me = focus.state;
     const e = camera.matrixWorld.elements, flat = Math.hypot(e[0], e[2]) || 1;
@@ -79,7 +80,7 @@ export class Orchestra {
       }
       if (!car.voice && car.clips) car.voice = new CarVoice(stage, car.sound, car.clips, full, now);
       let hit = null;
-      for (const k of impacts) if (k.car === i && k.speed > (hit?.speed ?? 0)) hit = k;
+      for (const k of shown.impacts) if (k.car === i && k.speed > (hit?.speed ?? 0)) hit = k;
       const loud = car.gate.update(hit?.speed ?? 0, Math.abs(p.state[S.speed]), dt);
       if (hit && loud > 0) {
         hear(ears, hit.x, hit.y, hit.z, 0, 0, 0, heard);
@@ -87,7 +88,7 @@ export class Orchestra {
         stage.hit('thud', level * 0.8, now, pitch, heard.pan);
         if (hit.with === 'barrier') stage.hit('rail', level * 0.5, now, pitch, heard.pan);
       }
-      car.voice?.update(p.state, riding && full ? null : ears, inside, car.gate.scrape, now);
+      car.voice?.update(p.state, riding && full ? null : ears, inside, car.gate.scrape, shown.pace, now);
     });
     if (!playback) this.lights(ctx.session.race, stage, now);
   }

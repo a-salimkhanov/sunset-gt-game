@@ -13,12 +13,6 @@ export interface Impact {
   with: 'barrier' | 'ground' | 'car';
 }
 
-/**
- * Contacts of the frame being drawn, live or from a recording. The replay module fills the list
- * before effects and sound run, so those two never ask whether the race is live.
- */
-export const impacts: Impact[] = [];
-
 /** Contacts are recorded at most this often per car, s: a scrape reports one every step. */
 const EVERY = 1 / 30;
 /** Oldest contacts go first once there are this many. */

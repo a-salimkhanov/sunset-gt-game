@@ -138,15 +138,16 @@ export class CarVoice {
     for (const name of full ? EFFECTS : (['squealR'] as const)) this.extra.set(name, stage.loop(SOURCE[name], this.out, at + 0.1 * this.extra.size));
   }
 
-  /** `ears` null: the camera rides with this car. `scrape` is 0..1. */
-  update(state: CarState, ears: Ears | null, inside: boolean, scrape: number, now: number): void {
+  /** `ears` null: the camera rides with this car. `scrape` is 0..1, `pace` below 1 is slow motion. */
+  update(state: CarState, ears: Ears | null, inside: boolean, scrape: number, pace: number, now: number): void {
     const { sound: m, heard: h, stage } = this;
     if (ears) hear(ears, state[S.x], state[S.y], state[S.z], state[S.vx], state[S.vy], state[S.vz], h);
     else Object.assign(h, { gain: 1, pan: 0, doppler: 1, cutoff: inside ? 6500 : 15000 });
     glide(this.out.gain, h.gain, now, 0.04);
     glide(this.pan.pan, h.pan, now, 0.04);
     glide(this.dull.frequency, h.cutoff, now, 0.05);
-    const pitch = h.doppler;
+    // Slow motion sinks in pitch, though less than a slowed tape would: it has to stay an engine.
+    const pitch = h.doppler * Math.pow(Math.max(0.2, pace), 0.6);
     // Rivals have no closed-throttle recordings: they only get quieter.
     for (const l of this.layers) l.loop.set(l.open ? m.open[l.index] + (this.full ? 0 : m.shut[l.index] * 0.8) : m.shut[l.index], (m.rpm / l.rpm) * pitch, now);
     const set = (name: string, level: number, rate = 1): void => this.extra.get(name)?.set(level, rate * pitch, now);
