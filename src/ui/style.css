@@ -2,7 +2,7 @@
   --ink: #17121f;
   --ink-soft: #17121fb8;
   --cream: #fff3df;
-  --haze: #d9c3ae;
+  --haze: #ecdac6;
   --amber: #ffb03a;
   --ember: #ff5a36;
   --font: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
@@ -58,6 +58,9 @@ body {
   position: absolute;
   inset: 0;
   padding: 5vh 4.5vw;
+  background:
+    radial-gradient(60vw 75vh at 100% 0, #17121fb0, transparent 70%),
+    linear-gradient(90deg, #17121fd0, #17121f70 26vw, transparent 48vw);
 }
 
 .select header {
@@ -212,15 +215,18 @@ body {
 .hud {
   position: absolute;
   inset: 0;
-  text-shadow: 0 1px 3px #0009;
+  text-shadow: 0 1px 4px #000b;
 }
 
 .times {
   position: absolute;
-  left: 2.6vw;
-  top: 3.4vh;
+  left: 2.4vw;
+  top: 3vh;
   display: grid;
   gap: 0.1em;
+  min-width: 15em;
+  padding: 0.7em 1.1em 0.8em;
+  background: #17121f9e;
 }
 
 .times .row {
@@ -231,8 +237,7 @@ body {
 }
 
 .times span {
-  color: var(--cream);
-  opacity: 0.82;
+  color: var(--haze);
 }
 
 .times b {
@@ -365,34 +370,34 @@ body {
 
 .readout {
   position: absolute;
-  right: 0.9em;
-  bottom: 0.35em;
+  right: 15.1em;
+  bottom: 0.9em;
   text-align: right;
   line-height: 0.8;
 }
 
 .speed {
-  font: italic 800 4.3em/0.8 var(--font);
+  font: italic 800 5.6em/0.8 var(--font);
   font-variant-numeric: tabular-nums;
 }
 
 .unit {
   display: block;
-  margin-top: 0.35em;
-  font-size: 1.15em;
+  margin-top: 0.4em;
+  font-size: 1.35em;
 }
 
 .gearbox {
   position: absolute;
   left: 50%;
-  top: 56%;
+  top: 60%;
   transform: translateX(-50%);
   text-align: center;
 }
 
 .gear {
   display: block;
-  font: 800 2.7em/0.9 var(--font);
+  font: 800 3.4em/0.9 var(--font);
 }
 
 .mode {

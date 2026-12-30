@@ -84,7 +84,7 @@ export class SelectScreen {
           'div.facts', {},
           fact(f.hp.toFixed(0), T.power, `${f.hpRpm} об/мин`),
           fact(f.nm.toFixed(0), T.torque, `${f.nmRpm} об/мин`),
-          fact(String(car.mass), T.mass, `${Math.round(car.frontWeight * 100)}:${Math.round(100 - car.frontWeight * 100)}`),
+          fact(String(car.mass), T.mass, `${T.balance} ${Math.round(car.frontWeight * 100)}:${Math.round(100 - car.frontWeight * 100)}`),
           fact(f.t100.toFixed(1), 'с', T.zeroTo100),
         ),
         el('p.record', {}, `${T.best}: ${formatTime(best)}`),
