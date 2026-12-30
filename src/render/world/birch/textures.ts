@@ -32,7 +32,7 @@ export function gravelTexture(renderer: WebGLRenderer, sun: { x: number; z: numb
   for (let i = 0; i < 9000; i++) stone(0.9 + rng() * 1.5);
   for (let i = 0; i < 1500; i++) stone(2 + rng() * 1.8);
   for (let i = 0; i < 170; i++) stone(3.4 + rng() * rng() * 4);
-  return b.paint(renderer, [182, 164, 134], 1, 34, 8);
+  return b.paint(renderer, [182, 164, 134], 1, 34, 4);
 }
 
 const FALLEN: RGB[] = [[214, 160, 52], [196, 128, 34], [226, 184, 84], [160, 92, 34], [128, 76, 36], [206, 146, 40], [178, 70, 30]];
@@ -242,7 +242,7 @@ export function leafAtlas(renderer: WebGLRenderer): Texture {
     const [x, y, w, h] = CELLS[name];
     SKETCH[name](b.clip(x, y, w, h), w, h, makeRng(200 + i));
   });
-  const t = b.paint(renderer, [180, 176, 168], 0, 0, 2);
+  const t = b.paint(renderer, [180, 176, 168], 0, 0, 1);
   // The "1999" look: leaves of a few pixels each, the way a console drew a wood.
   t.userData.retroTexels = 512;
   return t;

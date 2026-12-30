@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, MeshBasicMaterial, Vector3, type Texture, type Vector2 } from 'three';
 import { makeRng } from '../../../core/math';
-import { TIME } from '../materials';
+import { TIME, hazeAtCorners } from '../materials';
 import { OUTLINE, cellUv, type Cell } from './textures';
 
 /** Light of the morning for everything that is not lit by three: sun and sky as a plain surface sends them back, linear. */
@@ -222,6 +222,7 @@ varying vec3 vShine;`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vShine;')
       .replace('#include <map_fragment>', `#include <map_fragment>\n${LEAF_ALPHA('vec2( 2048.0, 1024.0 )')}\n\tdiffuseColor.rgb *= vShine;`);
+    hazeAtCorners(shader);
   };
   m.customProgramCacheKey = () => `boughs ${reach} ${sway}`;
   return m;
@@ -297,6 +298,7 @@ varying vec3 vAside;`)
 		vec3 to = vec3( vAside.y, 0.0, vAside.z ), n = normalize( vec3( vAside.x, 0.0, vAside.y ) * x - to * sqrt( max( 0.0, 1.0 - x * x ) ) * 0.8 + vec3( 0.0, ( vLit.w - 0.45 ) * leaf, 0.0 ) );
 		diffuseColor.rgb = daylight( n, to, leaf, 0.9, mix( vLit.y, vLit.x, smoothstep( 0.0, 0.55, vLit.w ) ) ) * ( vTint * seen.r + vec3( seen.g ) );
 	}`);
+    hazeAtCorners(shader);
   };
   m.customProgramCacheKey = () => `pictures ${reach}`;
   return m;

@@ -59,6 +59,32 @@ const patchChunk = (name: keyof typeof ShaderChunk, from: string | RegExp, to: s
   ShaderChunk[name] = after;
 };
 
+/** GLSL: how much haze lies between the eye and a point, and its colour. */
+const HAZE = /* glsl */ `	float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
+	if ( uAir[5].x > 0.0 ) {
+		// Mist thins out with height, so its share is an integral along the ray.
+		float rise = vFogRay.y / uAir[5].z, low = max( cameraPosition.y - uAir[5].y, 0.0 ) / uAir[5].z;
+		float through = abs( rise ) < 0.001 ? 1.0 : ( 1.0 - exp( - rise ) ) / rise;
+		fogFactor = 1.0 - ( 1.0 - fogFactor ) * exp( - uAir[5].x * vFogDepth * exp( - low ) * min( through, 12.0 ) );
+	}
+	float fogSun = max( dot( normalize( vFogRay ), uAir[2] ), 0.0 );
+	vec3 fogTint = mix( uAir[0], uAir[1], ${warmSide('fogSun')} );
+`;
+const HAZE_OVER = 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );';
+
+/**
+ * For small faces that cover each other many times, such as leaves: the haze is worked out at the
+ * corners instead of in every pixel. Call it in `onBeforeCompile`.
+ */
+export function hazeAtCorners(shader: { vertexShader: string; fragmentShader: string }): void {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n#ifdef USE_FOG\n${AIR_PARS}\nuniform float fogDensity;\nvarying vec4 vHaze;\n#endif`)
+    .replace('#include <fog_vertex>', `#include <fog_vertex>\n#ifdef USE_FOG\n\t{\n${HAZE}\tvHaze = vec4( fogTint, fogFactor );\n\t}\n#endif`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\n#ifdef USE_FOG\nvarying vec4 vHaze;\n#endif')
+    .replace('#include <tonemapping_fragment>', ShaderChunk.tonemapping_fragment.replace(HAZE, '').replace(HAZE_OVER, 'gl_FragColor.rgb = mix( gl_FragColor.rgb, vHaze.rgb, vHaze.a );'));
+}
+
 let patched = false;
 
 export function patchShaders(): void {
@@ -78,16 +104,7 @@ export function patchShaders(): void {
   ShaderChunk.fog_fragment = '';
   ShaderChunk.tonemapping_fragment = /* glsl */ `
 #ifdef USE_FOG
-	float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
-	if ( uAir[5].x > 0.0 ) {
-		// Mist thins out with height, so its share is an integral along the ray.
-		float rise = vFogRay.y / uAir[5].z, low = max( cameraPosition.y - uAir[5].y, 0.0 ) / uAir[5].z;
-		float through = abs( rise ) < 0.001 ? 1.0 : ( 1.0 - exp( - rise ) ) / rise;
-		fogFactor = 1.0 - ( 1.0 - fogFactor ) * exp( - uAir[5].x * vFogDepth * exp( - low ) * min( through, 12.0 ) );
-	}
-	float fogSun = max( dot( normalize( vFogRay ), uAir[2] ), 0.0 );
-	vec3 fogTint = mix( uAir[0], uAir[1], ${warmSide('fogSun')} );
-	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );
+${HAZE}	${HAZE_OVER}
 #endif
 ${ShaderChunk.tonemapping_fragment}
 #if defined( TONE_MAPPING )
