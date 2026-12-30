@@ -259,6 +259,7 @@ body {
   right: 2.4vw;
   top: 3vh;
   width: 13em;
+  container-type: inline-size;
 }
 
 .map svg {
@@ -288,10 +289,15 @@ body {
 }
 
 .map .me {
-  fill: var(--ember);
-  stroke: #fff;
-  stroke-width: 9;
-  r: 25px;
+  position: absolute;
+  left: -0.45em;
+  top: -0.45em;
+  width: 0.9em;
+  height: 0.9em;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--ember);
+  will-change: transform;
 }
 
 .message {
@@ -361,7 +367,10 @@ body {
 }
 
 .dial .needle {
+  position: absolute;
+  inset: 0;
   fill: var(--amber);
+  will-change: transform;
 }
 
 .dial.shift .face {

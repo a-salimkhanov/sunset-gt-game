@@ -19,6 +19,9 @@ const arc = (from: number, to: number, r: number): string => {
   return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 };
 
+/** Text changes at most this often, s: repainting it every frame costs whole milliseconds. */
+const TEXT_PERIOD = 0.045;
+
 /** In-race overlay: tachometer with speed and gear, lap times, track map. */
 export class Hud {
   readonly root = el('div.hud');
@@ -30,8 +33,12 @@ export class Hud {
   private readonly last = el('b');
   private readonly lapNo = el('b');
   private readonly message = el('div.message');
-  private readonly needle = svg('g', { class: 'needle' });
-  private readonly dot = svg('circle', { r: 11, class: 'me' });
+  /** The needle and the dot are layers of their own, so moving them repaints nothing. */
+  private readonly needle = svg('svg', { viewBox: '-100 -100 200 200', class: 'needle' });
+  private readonly dot = el('i.me');
+  /** World position to percent of the map width. */
+  private toMap: (x: number, z: number) => [number, number] = () => [0, 0];
+  private textIn = 0;
   private readonly dial: HTMLElement;
   private readonly map: HTMLElement;
   private messageLeft = 0;
@@ -73,8 +80,7 @@ export class Hud {
       }
     }
     this.needle.replaceChildren(svg('path', { d: 'M-2.6 -14L-1 79L1 79L2.6 -14Z' }), svg('circle', { r: 7 }));
-    face.append(this.needle);
-    this.dial.replaceChildren(face);
+    this.dial.replaceChildren(face, this.needle);
 
     const { track } = session;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, d = '';
@@ -87,15 +93,17 @@ export class Hud {
       d += `${i ? 'L' : 'M'}${x.toFixed(0)} ${z.toFixed(0)}`;
     }
     const pad = 40;
-    const view = svg('svg', { viewBox: `${minX - pad} ${minZ - pad} ${maxX - minX + pad * 2} ${maxZ - minZ + pad * 2}` });
+    const w = maxX - minX + pad * 2, h = maxZ - minZ + pad * 2;
+    this.toMap = (x, z) => [((x - minX + pad) / w) * 100, ((z - minZ + pad) / w) * 100];
+    const view = svg('svg', { viewBox: `${minX - pad} ${minZ - pad} ${w} ${h}` });
     const lx = track.tz[0], lz = -track.tx[0];
     view.append(
       svg('path', { d: `${d}Z`, class: 'halo' }),
       svg('path', { d: `${d}Z`, class: 'road' }),
       svg('line', { x1: track.px[0] - lx * 26, y1: track.pz[0] - lz * 26, x2: track.px[0] + lx * 26, y2: track.pz[0] + lz * 26, class: 'line' }),
-      this.dot,
     );
-    this.map.replaceChildren(view);
+    this.map.replaceChildren(view, this.dot);
+    this.textIn = 0;
     this.message.classList.remove('on');
     this.messageLeft = 0;
   }
@@ -108,19 +116,21 @@ export class Hud {
 
   update(me: Participant, dt: number): void {
     const { state, laps, car } = me;
+    const deg = DIAL_FROM + (Math.min(state[S.rpm], this.maxRpm) / this.maxRpm) * DIAL_SPAN;
+    this.needle.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    const [mx, my] = this.toMap(state[S.x], state[S.z]);
+    this.dot.style.transform = `translate(${mx.toFixed(2)}cqw, ${my.toFixed(2)}cqw)`;
+    if (this.messageLeft > 0 && (this.messageLeft -= dt) <= 0) this.message.classList.remove('on');
+    if ((this.textIn -= dt) > 0) return;
+    this.textIn = TEXT_PERIOD;
     setText(this.speed, String(Math.round(Math.abs(state[S.speed]) * 3.6)));
     const gear = state[S.gear];
     setText(this.gear, gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear));
     setText(this.mode, `${car.assists.automatic ? T.auto : T.manual}${car.assists.tractionControl > 0 ? ` ${T.tc}` : ''}`);
-    const deg = DIAL_FROM + (Math.min(state[S.rpm], this.maxRpm) / this.maxRpm) * DIAL_SPAN;
-    this.needle.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
     this.dial.classList.toggle('shift', state[S.rpm] > car.spec.engine.redlineRpm * 0.97);
     setText(this.now, laps.running ? formatTime(laps.current) : T.outLap);
     setText(this.best, formatTime(laps.best));
     setText(this.last, formatTime(laps.last));
     setText(this.lapNo, String(laps.laps + (laps.running ? 1 : 0)));
-    this.dot.setAttribute('cx', state[S.x].toFixed(1));
-    this.dot.setAttribute('cy', state[S.z].toFixed(1));
-    if (this.messageLeft > 0 && (this.messageLeft -= dt) <= 0) this.message.classList.remove('on');
   }
 }
