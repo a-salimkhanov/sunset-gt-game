@@ -156,13 +156,16 @@ export class Race {
 
   /** Seconds since `leader` was where `index` is now. */
   private behind(index: number, leader: number): number {
-    const at = this.covered[index];
-    const u = at / MARK;
-    const k = Math.floor(u);
+    const at = this.covered[index], front = this.covered[leader];
+    const k = Math.floor(at / MARK);
     const times = this.passed[leader];
-    if (at < 0 || k + 1 >= this.marks[leader])
-      return Math.max(0, (this.covered[leader] - at) / Math.max(10, this.participants[index].car.speed));
-    return Math.max(0, this.time - (times[k] + (times[k + 1] - times[k]) * (u - k)));
+    // On the way from the grid to the line there are no marks yet.
+    if (at < 0 || this.marks[leader] === 0) return Math.max(0, (front - at) / Math.max(10, this.participants[leader].car.speed));
+    // Beyond his last mark the leader is where he is right now.
+    const last = k + 1 >= this.marks[leader];
+    const from = times[Math.min(k, this.marks[leader] - 1)];
+    const u = last ? (at - k * MARK) / Math.max(1e-6, front - k * MARK) : at / MARK - k;
+    return Math.max(0, this.time - (from + ((last ? this.time : times[k + 1]) - from) * Math.min(1, u)));
   }
 
   private rank(): void {
@@ -173,8 +176,8 @@ export class Race {
     for (let i = 0; i < standings.length; i++) {
       const st = standings[i];
       st.position = i + 1;
-      st.gap = i ? gap(st, standings[0]) : 0;
-      st.interval = i ? gap(st, standings[i - 1]) : 0;
+      st.gap = i ? Math.max(standings[i - 1].gap, gap(st, standings[0])) : 0;
+      st.interval = i ? Math.min(st.gap, gap(st, standings[i - 1])) : 0;
     }
   }
 }

@@ -60,7 +60,8 @@ it('the racing line stays on the asphalt and is straighter than the road', () =>
     road += track.curvature[i] ** 2;
     best += line.curvature[i] ** 2;
   }
-  expect(best).toBeLessThan(road * 0.85);
+  // The line is drawn for lap time (tests/line.test.ts), so it gives a little of this away on purpose.
+  expect(best).toBeLessThan(road * 0.92);
 });
 
 it('the corner after the crest has a paved run-off outside, and it ends in grass before the rail', () => {

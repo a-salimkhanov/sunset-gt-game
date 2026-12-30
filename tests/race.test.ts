@@ -43,7 +43,7 @@ it('gaps add up and agree with the clock', () => {
   const race = s.race!;
   // When each car reached a point 3 km into the lap.
   const at = new Map<number, number>();
-  let checked = 0;
+  let checked = 0, worstJump = 0, lastOrder = '', lastGaps: number[] = [];
   for (let i = 0; i < 120 * 180 && at.size < 6; i++) {
     s.step();
     for (const p of s.participants) {
@@ -62,10 +62,19 @@ it('gaps add up and agree with the clock', () => {
       for (let k = 1; k < standings.length; k++) {
         expect(standings[k].interval).toBeGreaterThanOrEqual(0);
         expect(standings[k].gap).toBeGreaterThanOrEqual(standings[k].interval - 1e-6);
+        expect(standings[k].gap).toBeGreaterThanOrEqual(standings[k - 1].gap);
       }
+    }
+    // The clock on the HUD must not jump, unless places change or cars slide about.
+    if (race.time > 20) {
+      const order = standings.map((st) => st.index).join();
+      if (order === lastOrder) for (let k = 0; k < standings.length; k++) worstJump = Math.max(worstJump, Math.abs(standings[k].gap - lastGaps[k]));
+      lastOrder = order;
+      lastGaps = standings.map((st) => st.gap);
     }
   }
   expect(checked).toBeGreaterThanOrEqual(3);
+  expect(worstJump).toBeLessThan(0.08);
 });
 
 it('restart runs the same race again, step for step', () => {
