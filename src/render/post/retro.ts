@@ -5,6 +5,7 @@ import {
 import { SUN_DIR } from '../world/materials';
 import type { PostPipeline } from './index';
 import { Pass, screenTarget } from './pass';
+import { warm } from './warm';
 
 /** Lines of the picture we aim for; the real number divides the canvas height evenly. */
 const LINES = 256;
@@ -125,9 +126,7 @@ export class RetroPipeline implements PostPipeline {
   }
 
   prepare(scene: Scene, camera: Camera): void {
-    this.renderer.setRenderTarget(this.target);
-    this.renderer.compile(scene, camera);
-    this.renderer.setRenderTarget(null);
+    warm(this.renderer, this.target, scene, camera);
   }
 
   render(scene: Scene, camera: Camera): void {

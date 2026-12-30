@@ -2,6 +2,7 @@ import { HalfFloatType, LinearFilter, Vector2, Vector3, Vector4, WebGLRenderTarg
 import { SUN_DIR } from '../world/materials';
 import type { PostPipeline } from './index';
 import { Pass, screenTarget } from './pass';
+import { warm } from './warm';
 
 /** Levels of the glow pyramid. The first one is a quarter of the screen height. */
 const LEVELS = 5;
@@ -154,9 +155,7 @@ export class GlowPipeline implements PostPipeline {
   }
 
   prepare(scene: Scene, camera: Camera): void {
-    this.renderer.setRenderTarget(this.frame);
-    this.renderer.compile(scene, camera);
-    this.renderer.setRenderTarget(null);
+    warm(this.renderer, this.frame, scene, camera);
   }
 
   render(scene: Scene, camera: Camera): void {
