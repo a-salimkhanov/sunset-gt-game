@@ -1,6 +1,6 @@
 import { S } from '../core/carstate';
 import { formatTime } from '../game/laps';
-import type { TestRun } from '../career/licences';
+import { hundredths, type TestRun } from '../career/licences';
 import type { Participant, Session } from '../game/session';
 import { el, setText, svg } from './dom';
 import { chip, medal, seconds } from './kit';
@@ -218,7 +218,8 @@ export class Hud {
     if (text !== this.aimText) setText(this.aim, (this.aimText = text));
     this.aim.classList.toggle('hot', inZone && speed > 0.3);
     setText(this.clock, seconds(run.time));
-    this.testBox.querySelectorAll('.medals span').forEach((n, i) => n.classList.toggle('gone', run.time > medals[i]));
+    const shown = hundredths(run.time);
+    this.testBox.querySelectorAll('.medals span').forEach((n, i) => n.classList.toggle('gone', shown > medals[i]));
   }
 
   say(text: string, seconds = 2.2): void {
