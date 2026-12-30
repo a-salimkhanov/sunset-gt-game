@@ -2,7 +2,9 @@ import type { App } from '../app/app';
 import { music } from '../audio/music';
 import type { CareerModule } from '../career';
 import { eraseCareer, openCareer, startCareer, type Career } from '../career/career';
+import { HOME_TRACK } from '../data/tracks';
 import type { Action } from '../input/devices';
+import type { CarSpec } from '../sim/spec';
 import { el } from './dom';
 import { button, plate } from './kit';
 import { Nav } from './nav';
@@ -168,6 +170,12 @@ export class Front {
   /** Back to where the drive was started from. */
   unpark(): void {
     this.reset(...this.parked);
+  }
+
+  /** A free drive with a car of the career. The town lies on the home track, wherever the last race was. */
+  async practice(spec: CarSpec): Promise<void> {
+    await this.app.goTo(HOME_TRACK);
+    await this.app.start(spec);
   }
 
   /** Asks the modules for a replay; the menus come back when it ends. */

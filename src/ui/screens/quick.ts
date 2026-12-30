@@ -1,20 +1,27 @@
+import { LAPS, LEVELS, MAX_RIVALS, readSetup, type QuickSetup } from '../../career/arcade';
 import { paintsOf } from '../../career/catalog';
 import { peaks } from '../../career/measure';
+import { load, save } from '../../core/storage';
 import { CARS } from '../../data/cars';
+import { TRACKS } from '../../data/tracks';
 import { formatTime } from '../../game/laps';
 import type { CarSpec } from '../../sim/spec';
-import { el } from '../dom';
+import { el, svg } from '../dom';
+import { QuickDrive } from '../drive';
 import { figures, show } from '../figures';
 import { Screen } from '../front';
 import { MAKER_COLOR, button } from '../kit';
+import { trackShape } from '../map';
 import { item } from '../nav';
 import { T } from '../strings';
 
-/** Free drive: every car, no progress. Enter on a car starts right away. */
+/** The value `dir` steps further in a list that has no ends. */
+const turn = <V>(list: readonly V[], now: V, dir: number): V => list[(list.indexOf(now) + dir + list.length) % list.length];
+
+/** A race or a free drive with any car, no progress. The last choice stands ready: Enter on the car starts right away. */
 export class QuickScreen extends Screen {
   private index: number;
-  /** Chosen paint per car, for this visit. */
-  private readonly paint = new Map<string, string>();
+  private setup: QuickSetup = readSetup(load('quick', null));
 
   constructor(front: Screen['front']) {
     super(front, 'quick');
@@ -24,7 +31,7 @@ export class QuickScreen extends Screen {
 
   private get car(): CarSpec {
     const car = CARS[this.index];
-    return { ...car, paint: this.paint.get(car.id) ?? car.paint };
+    return { ...car, paint: this.setup.paints[car.id] ?? car.paint };
   }
 
   override enter(): void {
@@ -45,8 +52,44 @@ export class QuickScreen extends Screen {
     this.refresh();
   }
 
-  private start(): void {
-    void this.front.app.start(this.car);
+  private change(s: Partial<QuickSetup>): void {
+    this.setup = { ...this.setup, ...s };
+    save('quick', this.setup);
+    this.refresh();
+  }
+
+  private async start(): Promise<void> {
+    const { front, car, setup } = this;
+    if (setup.race) return new QuickDrive(front, car, setup).begin();
+    await front.app.goTo(setup.track);
+    await front.app.start(car);
+  }
+
+  /** Where and how: the track with its map, then one line per choice. */
+  private race(): HTMLElement {
+    const { setup, front } = this;
+    const q = T.quick;
+    const { track } = front.app.venueOf(setup.track);
+    const shape = trackShape(track, 60);
+    const place = (dir: number): void => this.change({ track: turn(TRACKS.map((t) => t.id), setup.track, dir) });
+    const choice = (key: string, label: string, value: string, change: ((dir: number) => void) | null): HTMLElement => {
+      const node = el(`button.choice${change ? '' : '.mute'}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, label), el('b', {}, value));
+      return change ? item(node, { key, pick: () => change(1), slide: change }) : node;
+    };
+    const only = (change: (dir: number) => void): ((dir: number) => void) | null => (setup.race ? change : null);
+    const counts = Array.from({ length: MAX_RIVALS }, (_, i) => i + 1);
+    return el('section.sheet.setup', {},
+      item(el('button.place', { type: 'button', tabindex: '-1' },
+        svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}` }, svg('path', { d: shape.d, class: 'casing' }), svg('path', { d: shape.d, class: 'road' })),
+        el('b', {}, track.data.name),
+        el('span', {}, `${T.tracks[setup.track]}, ${T.school.distance(track.length)}`)),
+      { key: 'track', pick: () => place(1), slide: place }),
+      el('div.choices', {},
+        choice('mode', q.mode, setup.race ? q.race : q.free, () => this.change({ race: !setup.race })),
+        choice('level', q.level, q.levels[setup.level], only((dir) => this.change({ level: turn(LEVELS.map((_, i) => i), setup.level, dir) }))),
+        choice('rivals', q.rivals, String(setup.rivals), only((dir) => this.change({ rivals: turn(counts, setup.rivals, dir) }))),
+        choice('laps', q.laps, String(setup.laps), only((dir) => this.change({ laps: turn(LAPS, setup.laps, dir) })))),
+      button('go', setup.race ? q.go : q.goFree, () => void this.start(), 'big'));
   }
 
   render(): (Node | string)[] {
@@ -63,9 +106,8 @@ export class QuickScreen extends Screen {
           if (next) this.front.nav.to(next);
         },
         pick: () => {
-          this.paint.set(car.id, p.color);
+          this.change({ paints: { ...this.setup.paints, [car.id]: p.color } });
           this.present();
-          this.refresh();
         },
       })));
     const cards = el('div.cards', {}, ...CARS.map((c, i) =>
@@ -73,10 +115,12 @@ export class QuickScreen extends Screen {
         el(`button.tab${i === this.index ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1', style: `--maker:${MAKER_COLOR[c.maker]}` },
           el('i', {}, c.maker), el('b', {}, c.name), el('span', {}, `${peaks(c).hp.toFixed(0)} ${T.power}`)),
         // The mouse picks with the first click and starts with the button; keys start from the card.
-        { key: c.id, calm: true, focus: () => this.pick(i), pick: () => (this.index === i ? this.start() : this.pick(i)) },
+        { key: c.id, calm: true, focus: () => this.pick(i), pick: () => (this.index === i ? void this.start() : this.pick(i)) },
       )));
+    const foot = this.hints(true);
+    foot.append(el('span.keys-note', {}, T.helpShort));
     return [
-      el('header.bar', {}, el('h1', {}, T.menu.quick), el('p', {}, T.pick)),
+      el('header.bar', {}, el('h1', {}, T.menu.quick), el('p', {}, T.quick.pick)),
       el(
         'section.card', {},
         el('p.maker', {}, `${car.maker}, ${car.year}`),
@@ -90,12 +134,11 @@ export class QuickScreen extends Screen {
           fact(show('t100', f.t100), 'с', T.zeroTo100),
         ),
         paints,
-        el('p.record', {}, `${T.best}: ${formatTime(this.front.app.bestLap(car))}`),
-        button('go', T.start, () => this.start(), 'big'),
+        el('p.record', {}, `${T.quick.best(car.name)}: ${formatTime(this.front.app.bestLap(car, this.setup.track))}`),
       ),
-      el('dl.help', {}, ...T.help.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
+      this.race(),
       cards,
-      this.hints(),
+      foot,
     ];
   }
 }

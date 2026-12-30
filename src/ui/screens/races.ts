@@ -2,6 +2,7 @@ import type { Career } from '../../career/career';
 import { SERIES, prizeFor, type LimitKey, type Limits, type Series } from '../../career/series';
 import { horsepower } from '../../career/tune';
 import { carById } from '../../data/cars';
+import { HOME_TRACK, trackById } from '../../data/tracks';
 import { el } from '../dom';
 import { RaceDrive } from '../drive';
 import { Screen } from '../front';
@@ -121,7 +122,7 @@ export class RacesScreen extends Screen {
         item(
           el(`button.stage.round${ready ? '' : '.dear'}` as 'button', { type: 'button', tabindex: '-1' },
             el('b', {}, T.races.round(i + 1), ...(done ? [el('em', {}, won ? T.races.won : T.races.place(done.best))] : [])),
-            el('span', {}, T.races.roundNote(round.laps, round.rivals), won ? el('small', {}, ` ${T.races.repeat}`) : ''),
+            el('span', {}, T.races.roundNote(trackById(round.track ?? HOME_TRACK).name, round.laps, round.rivals), won ? el('small', {}, ` ${T.races.repeat}`) : ''),
             el('strong', {}, money(prizeFor(round, 1, won)))),
           {
             key: `round ${round.id}`,

@@ -7,7 +7,7 @@ import type { CarSpec } from '../src/sim/spec';
 import type { Vehicle } from '../src/sim/vehicle';
 import { sampleAt } from '../src/ai/lanes';
 import { SpeedPlan } from '../src/ai/plan';
-import { TRACKS } from '../src/data/tracks';
+import { TRACKS, trackById } from '../src/data/tracks';
 import { RacingLine } from '../src/track/line';
 import { Track } from '../src/track/track';
 
@@ -15,6 +15,14 @@ export const DEG = 180 / Math.PI;
 
 export const track = new Track(TRACKS[0]);
 export const line = new RacingLine(track);
+
+const lines = new Map([[track.data.id, line]]);
+/** Racing line of any track, made once. */
+export function lineOf(id: string): RacingLine {
+  let l = lines.get(id);
+  if (!l) lines.set(id, (l = new RacingLine(new Track(trackById(id)))));
+  return l;
+}
 
 /**
  * A plain human on a keyboard: looks ahead, presses left, right, gas or brake as
@@ -28,9 +36,9 @@ export class KeyboardBot implements Driver {
   private tick = 0;
   private readonly p = { x: 0, y: 0, z: 0 };
 
-  /** `react`: steps between two decisions. `margin`: share of the racing line's way to the edges he dares to use. */
-  constructor(spec: CarSpec, skill = 0.8, private readonly react = 12, private readonly margin = 1) {
-    this.plan = new SpeedPlan(line, spec, skill);
+  /** `react`: steps between two decisions. `margin`: share of the racing line's way to the edges he dares to use. `on`: the line of another track. */
+  constructor(spec: CarSpec, skill = 0.8, private readonly react = 12, private readonly margin = 1, private readonly on = line) {
+    this.plan = new SpeedPlan(on, spec, skill);
   }
 
   drive(car: Vehicle, dt: number): void {
@@ -38,8 +46,9 @@ export class KeyboardBot implements Driver {
       const s = car.ground.s;
       const v = Math.max(car.speed, 0);
       const at = s + 6 + v * 0.55;
-      if (this.margin < 1) track.point(track.wrap(at), line.offsetAt(at) * this.margin, this.p);
-      else line.pointAt(at, this.p);
+      const { on } = this;
+      if (this.margin < 1) on.track.point(on.track.wrap(at), on.offsetAt(at) * this.margin, this.p);
+      else on.pointAt(at, this.p);
       const dx = this.p.x - car.pos.x, dz = this.p.z - car.pos.z;
       const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z;
       const need = (2 * l) / (f * f + l * l);

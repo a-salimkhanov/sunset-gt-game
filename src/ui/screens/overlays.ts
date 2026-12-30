@@ -4,14 +4,14 @@ import { carById } from '../../data/cars';
 import { formatTime } from '../../game/laps';
 import type { Race } from '../../game/race';
 import { el } from '../dom';
-import type { RaceDrive, TestDrive } from '../drive';
+import type { RaceJob, TestDrive } from '../drive';
 import { Screen } from '../front';
 import { button, chip, medal, seconds } from '../kit';
 import { T, money } from '../strings';
 
-/** Pause in a race or a test. The session stands still below it. */
+/** Pause in a race or a test. The session stands still below it. `way` names the way out. */
 export class PauseScreen extends Screen {
-  constructor(front: Screen['front'], private readonly drive: { again(): void; leave(): void }, private readonly race: boolean) {
+  constructor(front: Screen['front'], private readonly drive: { again(): void; leave(): void }, private readonly way: string, private readonly note = '') {
     super(front, 'pause');
   }
 
@@ -39,10 +39,18 @@ export class PauseScreen extends Screen {
         el('div.column', {},
           button('go', T.pause.go, () => this.close()),
           button('again', T.pause.again, () => this.close(() => this.drive.again()), 'plain'),
-          button('leave', this.race ? T.pause.leave : T.pause.leaveTest, () => this.close(() => this.drive.leave()), 'plain')),
-        ...(this.race ? [el('p', {}, T.pause.note)] : [])),
+          button('leave', this.way, () => this.close(() => this.drive.leave()), 'plain')),
+        ...(this.note ? [el('p', {}, this.note)] : [])),
     ];
   }
+}
+
+/** How a race ended for the player. Without `pay` it was driven for fun. */
+export interface Outcome {
+  place: number;
+  pay?: Payout;
+  /** The round had been won before. */
+  repeat?: boolean;
 }
 
 /** Table and money after the flag, over the cars that are still racing. */
@@ -51,9 +59,9 @@ export class ResultsScreen extends Screen {
   /** Everybody was in when the table was last drawn. */
   private settled = false;
 
-  constructor(front: Screen['front'], private readonly drive: RaceDrive, private readonly pay: Payout) {
+  constructor(front: Screen['front'], private readonly drive: RaceJob, private readonly outcome: Outcome) {
     super(front, 'results');
-    this.cursor = 'next';
+    this.cursor = outcome.pay ? 'next' : 'again';
   }
 
   /** Only the table changes while the others come in: a button redrawn under the mouse would lose its click. */
@@ -71,25 +79,31 @@ export class ResultsScreen extends Screen {
   }
 
   render(): (Node | string)[] {
-    const { drive, pay, front } = this;
+    const { drive, front, outcome: { place, pay } } = this;
     const race = front.app.ctx?.session.race;
     if (!race) return [];
     this.update(race);
-    const line = (label: string, value: string, cls = ''): HTMLElement => el(`div${cls && `.${cls}`}` as 'div', {}, el('span', {}, label), el('b', {}, value));
-    const sums = el('div.sums', {}, pay.prize ? line(drive.repeat ? T.results.repeat : T.results.prize, `+${money(pay.prize)}`) : line(T.results.nothing, ''));
-    if (pay.bonus) sums.append(line(T.results.bonus, `+${money(pay.bonus)}`, 'gold'));
-    if (pay.car) sums.append(line(T.results.carLabel, T.results.car(carById(pay.car.model).name), 'gold'));
-    sums.append(line(T.results.total, money(front.career!.state.credits), 'total'));
+    const leave = (label: string, cls: string): HTMLElement => button('next', label, () => drive.leave(), cls);
+    const again = (cls: string): HTMLElement => button('again', T.results.again, () => drive.again(), cls);
     return [
       el('section.sheet', {},
-        el(`h2${pay.place === 1 ? '.win' : ''}` as 'h2', {}, T.results.place(pay.place), el('small', {}, drive.title)),
+        el(`h2${place === 1 ? '.win' : ''}` as 'h2', {}, T.results.place(place), el('small', {}, drive.title)),
         el('table', {}, el('thead', {}, el('tr', {}, ...T.results.cols.map((c) => el('th', {}, c)))), this.table),
-        sums,
+        ...(pay ? [this.sums(pay)] : []),
         el('div.row', {},
-          button('next', T.results.next, () => drive.leave()),
-          button('again', T.results.again, () => drive.again(), 'plain'),
+          // Whoever races for fun wants another go; a career goes on.
+          ...(pay ? [leave(T.results.next, ''), again('plain')] : [again(''), leave(T.quick.change, 'plain')]),
           button('replay', T.results.replay, () => front.replay(), 'plain'))),
     ];
+  }
+
+  private sums(pay: Payout): HTMLElement {
+    const line = (label: string, value: string, cls = ''): HTMLElement => el(`div${cls && `.${cls}`}` as 'div', {}, el('span', {}, label), el('b', {}, value));
+    const sums = el('div.sums', {}, pay.prize ? line(this.outcome.repeat ? T.results.repeat : T.results.prize, `+${money(pay.prize)}`) : line(T.results.nothing, ''));
+    if (pay.bonus) sums.append(line(T.results.bonus, `+${money(pay.bonus)}`, 'gold'));
+    if (pay.car) sums.append(line(T.results.carLabel, T.results.car(carById(pay.car.model).name), 'gold'));
+    sums.append(line(T.results.total, money(this.front.career!.state.credits), 'total'));
+    return sums;
   }
 
   override back(): void {

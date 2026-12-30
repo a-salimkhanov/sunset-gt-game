@@ -1,6 +1,7 @@
 import { Autopilot } from '../ai/autopilot';
 import { SpeedPlan } from '../ai/plan';
 import { CARS } from '../data/cars';
+import { HOME_TRACK } from '../data/tracks';
 import type { Entry } from '../game/session';
 import type { CarSpec } from '../sim/spec';
 import type { RacingLine } from '../track/line';
@@ -46,27 +47,33 @@ export function planTime(line: RacingLine, speed: Float64Array): number {
 /** A saver keeps every credit for a new car from the dealer; a tuner improves what stands in the garage. */
 export type Style = 'saver' | 'tuner';
 
-export function simulate(line: RacingLine, seed: number, hours = 40, first: 'nori' | 'piko' = 'nori', style: Style = 'tuner'): Milestones {
+/** `lineOf` gives the racing line of a track by its id: every round counts on the track it is driven on. */
+export function simulate(lineOf: (track: string) => RacingLine, seed: number, hours = 40, first: 'nori' | 'piko' = 'nori', style: Style = 'tuner'): Milestones {
   const r = random(mix(seed, 99));
   const career = new Career(newCareer(seed));
   const out: Milestones = { log: [], firstPart: null, secondCar: null, newCar: null, licences: [null, null, null], rook: null, racesToSecondCar: null, racesToRook: null };
+  const home = lineOf(HOME_TRACK).track;
   let clock = 0, races = 0;
   const say = (what: string): void => void out.log.push({ hours: clock / 3600, races, credits: career.state.credits, what });
 
   const laps = new Map<string, number>();
-  const lap = (spec: CarSpec, skill: number): number => {
+  const lap = (spec: CarSpec, skill: number, track = HOME_TRACK): number => {
     // The plan only reads these numbers, so cars that share them share a time.
-    const key = [spec.mass, spec.tires.front.mu, spec.tires.rear.mu, spec.aero.cdA, spec.gearbox.efficiency, spec.layout, skill.toFixed(2), ...spec.engine.torque.flat()].join();
+    const key = [track, spec.mass, spec.tires.front.mu, spec.tires.rear.mu, spec.aero.cdA, spec.gearbox.efficiency, spec.layout, skill.toFixed(2), ...spec.engine.torque.flat()].join();
     let t = laps.get(key);
-    if (t === undefined) laps.set(key, (t = planTime(line, new SpeedPlan(line, spec, Number(skill.toFixed(2))).speed)));
+    if (t === undefined) {
+      const line = lineOf(track);
+      laps.set(key, (t = planTime(line, new SpeedPlan(line, spec, Number(skill.toFixed(2))).speed)));
+    }
     return t;
   };
   const rivalLaps = new Map<string, number[]>();
   const fieldLaps = (series: Series, round: Round): number[] => {
     let laps = rivalLaps.get(round.id);
     if (!laps) {
+      const line = lineOf(round.track ?? HOME_TRACK);
       const { rivals } = gridOf(series, round, CARS[0], line, 1);
-      laps = rivals.map((e: Entry) => (e.driver instanceof Autopilot ? planTime(line, e.driver.plan.speed) : lap(e.spec, 0.7 + 0.2 * round.difficulty)));
+      laps = rivals.map((e: Entry) => (e.driver instanceof Autopilot ? planTime(line, e.driver.plan.speed) : lap(e.spec, 0.7 + 0.2 * round.difficulty, round.track)));
       rivalLaps.set(round.id, laps);
     }
     return laps;
@@ -95,11 +102,11 @@ export function simulate(line: RacingLine, seed: number, hours = 40, first: 'nor
   /** Best credits per second this car can earn now, with the round that gives them. */
   const best = (car: OwnedCar, skillNow: number, licence = career.licence): { rate: number; series: Series; round: Round; mine: number } | null => {
     const spec = career.spec(car);
-    const mine = lap(spec, skillNow);
     let top: ReturnType<typeof best> = null;
     for (const series of SERIES) {
       if (licence < series.licence || career.broken(series, car).length) continue;
       for (const round of series.rounds) {
+        const mine = lap(spec, skillNow, round.track);
         const p = place(mine, series, round);
         const rate = prizeFor(round, p, career.state.rounds[round.id]?.best === 1) / (mine * round.laps + MENUS);
         if (!top || rate > top.rate) top = { rate, series, round, mine };
@@ -119,7 +126,7 @@ export function simulate(line: RacingLine, seed: number, hours = 40, first: 'nor
     const worth = career.state.cars.reduce((sum, c) => sum + sellPrice(c), career.state.credits);
     if (next < 3 && (next === 0 ? races >= 4 : worth > rich[next])) {
       for (const test of LICENCES[next]) {
-        clock += TEST_TRIES * (distanceOf(test, line.track) / 28 + 14);
+        clock += TEST_TRIES * (distanceOf(test, home) / 28 + 14);
         career.finishTest(test, medalTimes(test.id)[r() < 0.4 ? 1 : 2]);
       }
       out.licences[next] = clock / 3600;
@@ -221,7 +228,7 @@ export function simulate(line: RacingLine, seed: number, hours = 40, first: 'nor
     career.drive(car.uid);
     const { series, round, mine } = top!;
     const p = place(mine, series, round, (r() - 0.5) * 2 * 1.6 * round.laps);
-    const pay = career.finishRace(series, round, p, round.laps * 4);
+    const pay = career.finishRace(series, round, p, (round.laps * lineOf(round.track ?? HOME_TRACK).track.length) / 1000);
     clock += mine * round.laps + MENUS;
     races++;
     say(`${round.id} in ${car.model}, place ${p}, +${pay.prize}${pay.bonus ? ` +${pay.bonus} bonus` : ''}${pay.car ? ` + ${pay.car.model}` : ''}`);

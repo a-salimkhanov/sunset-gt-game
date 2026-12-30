@@ -107,7 +107,7 @@ export class GarageScreen extends Screen {
             career.drive(car.uid);
             front.go(new WorkshopScreen(front));
           }),
-          button('test', T.garage.test, () => void front.app.start(spec), 'plain'),
+          button('test', T.garage.test, () => void front.practice(spec), 'plain'),
           button('sell', T.garage.sell, () => this.sell(), 'plain'))),
       el('aside.data', {}, figureTable(['hp', 'nm', 'mass', 't100', 'topKmh', 'brake100', 'grip80'], figures(spec, this.refresh)), dyno(spec)),
       this.hints(),

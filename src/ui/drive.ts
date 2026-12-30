@@ -1,16 +1,22 @@
 import type { SessionContext } from '../app/module';
 import { music } from '../audio/music';
 import type { Job } from '../career';
-import type { Payout, TestOutcome } from '../career/career';
+import { quickGrid, type QuickSetup } from '../career/arcade';
+import type { TestOutcome } from '../career/career';
 import { LICENCES, TestRun, medalTimes, schoolCar, type LicenceTest } from '../career/licences';
 import { TestMarkers } from '../career/markers';
 import { mix } from '../career/random';
 import { gridOf, type Round, type Series } from '../career/series';
-import { HOME_TRACK } from '../data/tracks';
+import { HOME_TRACK, trackById } from '../data/tracks';
+import type { RaceRules } from '../game/race';
+import type { Entry } from '../game/session';
 import type { Action } from '../input/devices';
+import type { CarSpec } from '../sim/spec';
 import type { SimEvent } from '../sim/types';
+import type { RacingLine } from '../track/line';
 import type { Front } from './front';
-import { PauseScreen, ResultsScreen, TestResultScreen } from './screens/overlays';
+import { PauseScreen, ResultsScreen, TestResultScreen, type Outcome } from './screens/overlays';
+import { QuickScreen } from './screens/quick';
 import { RacesScreen } from './screens/races';
 import { SchoolScreen } from './screens/school';
 import { TitleScreen } from './screens/title';
@@ -21,51 +27,43 @@ import { T } from './strings';
 const FLAG_PAUSE = 2.2;
 const TABLE_EVERY = 0.5;
 
-/** One race of the career, from the grid to the money. */
-export class RaceDrive implements Job {
-  readonly title: string;
-  /** This round has been won before, so the prize is halved. */
-  readonly repeat: boolean;
-  private readonly seed: number;
-  private pay: Payout | null = null;
+/** What every race shares: the grid, the flag, the table over the cars still on the road, pause and another go. */
+export abstract class RaceJob implements Job {
+  abstract readonly title: string;
+  /** Decides who meets whom behind the wheels. */
+  protected abstract readonly company: number;
+  /** Set at the flag. */
+  private outcome: Outcome | null = null;
   private wait = 0;
   private results: ResultsScreen | null = null;
 
-  constructor(private readonly front: Front, private readonly series: Series, private readonly round: Round) {
-    const { state } = front.career!;
-    const done = state.rounds[round.id];
-    this.repeat = done?.best === 1;
-    this.seed = mix(state.seed, done?.runs ?? 0, series.rounds.indexOf(round), series.id.length) % 100_000;
-    this.title = `${T.races.series[series.id][0]}, ${T.races.round(series.rounds.indexOf(round) + 1).toLowerCase()}`;
-  }
+  constructor(protected readonly front: Front) {}
 
-  /** Surname of a rival. The same people meet in every round of a series. */
-  private driver(index: number): string {
-    return T.drivers[(this.series.id.charCodeAt(0) + this.series.id.length * 3 + index) % T.drivers.length];
-  }
-
-  async begin(): Promise<void> {
-    const { front } = this;
-    const { app } = front;
-    const career = front.career!;
-    const spec = career.spec(career.car!);
-    await app.goTo(this.round.track ?? HOME_TRACK);
-    const { rivals, rules } = gridOf(this.series, this.round, spec, app.line, this.seed);
-    const ctx = await app.start(spec, undefined, rivals.map((r, i) => ({ ...r, name: this.driver(i + 1) })), rules);
-    front.module.job = this;
+  protected async race(track: string, spec: CarSpec, gridOn: (line: RacingLine) => { rivals: Entry[]; rules: RaceRules }): Promise<void> {
+    const { app, module } = this.front;
+    await app.goTo(track);
+    const { rivals, rules } = gridOn(app.line);
+    const ctx = await app.start(spec, undefined, rivals.map((r, i) => ({ ...r, name: T.drivers[(this.company + i + 1) % T.drivers.length] })), rules);
+    module.job = this;
     app.hud.race(ctx.session, T.results.you);
   }
 
+  /** The player has crossed the line: what that brings. */
+  protected abstract flag(ctx: SessionContext, place: number): Outcome;
+  abstract begin(): Promise<void>;
+  /** The same race again after the flag. */
+  protected abstract anew(): RaceJob;
+  abstract leave(): void;
+
   onStep(ctx: SessionContext, _events: readonly SimEvent[]): void {
     const { race } = ctx.session;
-    if (this.pay || race?.phase !== 'finished') return;
-    const me = race.standings.find((st) => st.index === 0)!;
-    this.pay = this.front.career!.finishRace(this.series, this.round, me.position, (this.round.laps * ctx.track.length) / 1000);
+    if (this.outcome || race?.phase !== 'finished') return;
+    this.outcome = this.flag(ctx, race.standings.find((st) => st.index === 0)!.position);
     this.wait = FLAG_PAUSE;
   }
 
   onFrame(ctx: SessionContext, dt: number): void {
-    if (!this.pay || ctx.playback) return;
+    if (!this.outcome || ctx.playback) return;
     if (this.wait === FLAG_PAUSE) {
       // Not in onStep: the lap record of this very step still has to see the player at the wheel.
       this.front.app.autopilot();
@@ -74,34 +72,106 @@ export class RaceDrive implements Job {
     this.wait -= dt;
     if (this.wait > 0) return;
     if (!this.results) {
-      this.results = new ResultsScreen(this.front, this, this.pay);
+      this.results = new ResultsScreen(this.front, this, this.outcome);
       music.play('results');
       this.front.interrupt(this.results);
-      this.wait = TABLE_EVERY;
-    } else {
-      this.results.update(ctx.session.race!);
-      this.wait = TABLE_EVERY;
-    }
+    } else this.results.update(ctx.session.race!);
+    this.wait = TABLE_EVERY;
   }
 
   onAction(_ctx: SessionContext, a: Action): boolean {
-    if (this.pay) return a !== 'camera' && a !== 'replay';
+    if (this.outcome) return a !== 'camera' && a !== 'replay';
     if (a === 'restart') this.again();
-    else if (a === 'menu') this.front.reset(new PauseScreen(this.front, this, true));
+    else if (a === 'menu') this.front.reset(this.pause());
     else return false;
     return true;
   }
 
-  /** The same race from the grid. After the flag it is a new one: another prize, another field. */
+  protected abstract pause(): PauseScreen;
+
+  /** The same race from the grid. After the flag it is a new one, with another field. */
   again(): void {
-    if (this.pay) void new RaceDrive(this.front, this.series, this.round).begin();
+    if (this.outcome) void this.anew().begin();
     else this.front.app.restart();
+  }
+}
+
+/** One race of the career, from the grid to the money. */
+export class RaceDrive extends RaceJob {
+  readonly title: string;
+  protected readonly company: number;
+  /** This round has been won before, so the prize is halved. */
+  private readonly repeat: boolean;
+  private readonly seed: number;
+
+  constructor(front: Front, private readonly series: Series, private readonly round: Round) {
+    super(front);
+    const { state } = front.career!;
+    const done = state.rounds[round.id];
+    this.repeat = done?.best === 1;
+    this.seed = mix(state.seed, done?.runs ?? 0, series.rounds.indexOf(round), series.id.length) % 100_000;
+    this.title = `${T.races.series[series.id][0]}, ${T.races.round(series.rounds.indexOf(round) + 1).toLowerCase()}`;
+    // The same people meet in every round of a series.
+    this.company = series.id.charCodeAt(0) + series.id.length * 3;
+  }
+
+  begin(): Promise<void> {
+    const career = this.front.career!;
+    const spec = career.spec(career.car!);
+    return this.race(this.round.track ?? HOME_TRACK, spec, (line) => gridOf(this.series, this.round, spec, line, this.seed));
+  }
+
+  protected flag(ctx: SessionContext, place: number): Outcome {
+    return { place, repeat: this.repeat, pay: this.front.career!.finishRace(this.series, this.round, place, (this.round.laps * ctx.track.length) / 1000) };
+  }
+
+  protected anew(): RaceJob {
+    return new RaceDrive(this.front, this.series, this.round);
+  }
+
+  protected pause(): PauseScreen {
+    return new PauseScreen(this.front, this, T.pause.leave, T.pause.note);
   }
 
   leave(): void {
     const { front } = this;
     front.app.leave();
     front.reset(new TitleScreen(front), new TownScreen(front), new RacesScreen(front, this.series.id));
+  }
+}
+
+/** The quick race: any car, no money. Laps count for the records of the free drive. */
+export class QuickDrive extends RaceJob {
+  readonly title: string;
+  private readonly seed = Math.floor(Math.random() * 100_000);
+  protected readonly company = this.seed;
+
+  constructor(front: Front, private readonly car: CarSpec, private readonly setup: QuickSetup) {
+    super(front);
+    this.title = `${trackById(setup.track).name}, ${T.quick.levels[setup.level]}`;
+  }
+
+  begin(): Promise<void> {
+    return this.race(this.setup.track, this.car, (line) => quickGrid(this.car, this.setup, line, this.seed));
+  }
+
+  protected flag(_ctx: SessionContext, place: number): Outcome {
+    return { place };
+  }
+
+  protected anew(): RaceJob {
+    return new QuickDrive(this.front, this.car, this.setup);
+  }
+
+  protected pause(): PauseScreen {
+    return new PauseScreen(this.front, this, T.quick.change);
+  }
+
+  /** Back to the choice, with the cursor on the car. */
+  leave(): void {
+    const { front } = this;
+    front.app.leave();
+    front.reset(new TitleScreen(front), new QuickScreen(front));
   }
 }
 
@@ -165,7 +235,7 @@ export class TestDrive implements Job {
   onAction(_ctx: SessionContext, a: Action): boolean {
     if (a === 'restart' || a === 'reset') this.again();
     else if (a === 'menu') {
-      if (!this.run.done) this.front.reset(new PauseScreen(this.front, this, false));
+      if (!this.run.done) this.front.reset(new PauseScreen(this.front, this, T.pause.leaveTest));
     } else return a === 'replay';
     return true;
   }

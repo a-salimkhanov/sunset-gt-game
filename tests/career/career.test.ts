@@ -8,7 +8,7 @@ import { SERIES, broken, fieldOf, hasTurbo, prizeFor } from '../../src/career/se
 import { START_CREDITS, newCareer, restore, type OwnedCar } from '../../src/career/state';
 import { horsepower, tune } from '../../src/career/tune';
 import { CARS, carById } from '../../src/data/cars';
-import { line } from '../helpers';
+import { lineOf } from '../helpers';
 
 const owned = (model: string, extra: Partial<OwnedCar> = {}): OwnedCar => ({
   uid: 'c1', model, paint: '#ffffff', year: 1997, km: 0, wear: 0, bought: { day: 1, price: 0 }, races: 0, wins: 0, parts: {}, fitted: {}, setup: {}, ...extra,
@@ -296,13 +296,13 @@ describe('saved game', () => {
 
 describe('economy', () => {
   it.each([1, 2, 3])('leads to a new car in about an hour, seed %i', (seed) => {
-    const m = simulate(line, seed, 6, 'nori', 'saver');
+    const m = simulate(lineOf, seed, 6, 'nori', 'saver');
     expect(m.newCar).toBeGreaterThan(0.6);
     expect(m.newCar).toBeLessThan(2);
   });
 
   it.each([['nori'], ['piko']] as const)('buys the first part within the first hour and keeps the Rook a dream, starting with a %s', (first) => {
-    const m = simulate(line, 2, 60, first);
+    const m = simulate(lineOf, 2, 60, first);
     expect(m.firstPart).toBeLessThan(1);
     expect(m.rook).toBeGreaterThan(6);
     expect(m.rook).toBeLessThan(25);

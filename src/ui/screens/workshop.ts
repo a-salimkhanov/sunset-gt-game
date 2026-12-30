@@ -210,7 +210,7 @@ export class WorkshopScreen extends Screen {
     const active = this.slider ?? open[0].key;
     const note = T.workshop.sliderNotes[NOTE[active] ?? 'gear'];
     return [
-      [rows, el('p.slider-note', {}, note), el('div.row', {}, button('try', T.workshop.try, () => void this.front.app.start(now)), button('reset', T.workshop.reset, () => {
+      [rows, el('p.slider-note', {}, note), el('div.row', {}, button('try', T.workshop.try, () => void this.front.practice(now)), button('reset', T.workshop.reset, () => {
         for (const s of SLIDERS) career.adjust(car.uid, s.key, null);
         this.refresh();
       }, 'plain'))],

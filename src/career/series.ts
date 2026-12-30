@@ -49,6 +49,9 @@ export interface Series {
 const rounds = (id: string, ...list: [laps: number, rivals: number, difficulty: number, prize: number][]): Round[] =>
   list.map(([laps, rivals, difficulty, prize], i) => ({ id: `${id}.${i + 1}`, laps, rivals, difficulty, prize }));
 
+/** The same rounds somewhere else than on the home track. */
+const at = (track: string, list: Round[]): Round[] => list.map((r) => ({ ...r, track }));
+
 export const SERIES: readonly Series[] = [
   {
     id: 'sunday', licence: 0, limits: { maxHp: 125 },
@@ -77,6 +80,11 @@ export const SERIES: readonly Series[] = [
     rounds: rounds('rear', [2, 5, 0.35, 4600], [3, 5, 0.55, 6400], [4, 5, 0.7, 8200]), bonus: 8000,
   },
   {
+    id: 'lights', licence: 1, limits: { maxHp: 200 },
+    field: [{ model: 'piko', fitted: { engine: 2, exhaust: 2, tires: 2 } }, { model: 'tarn', fitted: { engine: 2, tires: 1 } }, { model: 'nori', fitted: { engine: 3, turbo: 1, tires: 2, weight: 1 } }, { model: 'piko', fitted: { engine: 3, tires: 1, weight: 1 } }, { model: 'tarn', fitted: { engine: 3, tires: 2 } }],
+    rounds: at('neon-bay', rounds('lights', [2, 4, 0.35, 3800], [3, 5, 0.5, 5200], [4, 5, 0.7, 7000])), bonus: 7000,
+  },
+  {
     id: 'turbo', licence: 2, limits: { turbo: true, maxHp: 380 },
     field: [{ model: 'fjell' }, { model: 'piko', fitted: { engine: 2, turbo: 2, tires: 3, weight: 2 } }, { model: 'vela', fitted: { turbo: 1 } }, { model: 'tarn', fitted: { engine: 2, turbo: 2, tires: 2 } }, { model: 'fjell', fitted: { exhaust: 2, tires: 1 } }],
     rounds: rounds('turbo', [2, 5, 0.4, 5600], [3, 5, 0.6, 7800], [4, 5, 0.75, 10000]), bonus: 10000,
@@ -96,6 +104,12 @@ export const SERIES: readonly Series[] = [
     id: 'big', licence: 2, limits: { minMass: 1350, minHp: 270 },
     field: [{ model: 'ostra' }, { model: 'fjell', fitted: { engine: 1, tires: 1 } }, { model: 'ostra', fitted: { exhaust: 1, tires: 1 } }, { model: 'ostra', fitted: { engine: 1, suspension: 1, tires: 1 } }, { model: 'fjell', fitted: { turbo: 1, tires: 2 } }],
     rounds: rounds('big', [3, 5, 0.5, 10500], [4, 5, 0.7, 14500], [5, 5, 0.85, 19000]), bonus: 16000,
+  },
+  {
+    id: 'midnight', licence: 2, limits: { minHp: 240, maxHp: 400 },
+    field: [{ model: 'vela', fitted: { engine: 2, turbo: 1, tires: 1 } }, { model: 'fjell', fitted: { engine: 1, tires: 2 } }, { model: 'corvo', fitted: { engine: 1, tires: 1 } }, { model: 'ostra', fitted: { tires: 1, weight: 1 } }, { model: 'corvo', fitted: { exhaust: 2, tires: 2 } }],
+    rounds: at('neon-bay', rounds('midnight', [2, 5, 0.5, 7600], [3, 5, 0.7, 11500], [5, 5, 0.85, 18000])), bonus: 6000,
+    prizeCar: { model: 'vela', paint: '#d8327c' },
   },
   {
     id: 'open', licence: 3, limits: {},
