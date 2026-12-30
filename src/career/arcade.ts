@@ -22,11 +22,14 @@ export interface QuickSetup {
   paints: Record<string, string>;
 }
 
-/** Easy, normal, hard. `difficulty` is the drivers', `slower` how much slower than the player's their cars may be, share of a lap. */
+/**
+ * Easy, normal, hard. `difficulty` is the drivers', `slower` how much slower than the player's their cars may be, share of a lap.
+ * Hard is set so that a clean run at the autopilot's pace in the same car beats all of them on both tracks.
+ */
 export const LEVELS: readonly { difficulty: number; slower: number }[] = [
   { difficulty: 0, slower: 0.03 },
-  { difficulty: 0.25, slower: 0.01 },
-  { difficulty: 0.75, slower: 0 },
+  { difficulty: 0.2, slower: 0.02 },
+  { difficulty: 0.4, slower: 0.01 },
 ];
 export const MAX_RIVALS = 5;
 export const LAPS: readonly number[] = [1, 2, 3, 5, 10];
