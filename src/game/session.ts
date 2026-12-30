@@ -1,3 +1,4 @@
+import { clamp } from '../core/math';
 import { makeCarState, lerpState, type CarState } from '../core/carstate';
 import type { Driver, Surroundings } from '../core/driver';
 import type { CarSpec } from '../sim/spec';
@@ -114,22 +115,22 @@ export class Session {
   /** Reset key: back onto the road at the nearest point, lap clock keeps running. */
   recover(index: number): void {
     const { car, entry } = this.participants[index];
-    const { s, lateral: stood } = car.ground;
+    const { s, lateral, barrierLeft, barrierRight } = car.ground;
     const p = { x: 0, y: 0, z: 0 };
     const others = this.world.cars.filter((c) => c !== car);
-    // Who is too close to brake for a car that appears in the middle passes one at the edge without a scratch.
     const coming = others.some((c) => {
       const d = this.track.delta(c.ground.s, s), v = Math.max(0, c.speed);
       return d > 0 && d < v * 0.5 + (v * v) / 16;
     });
-    const edge = this.track.half[Math.round(s / this.track.ds) % this.track.half.length] - 1;
-    const sides = coming ? [stood < 0 ? -edge : edge] : [0, 2.6, -2.6];
+    // Who is too close to brake has already chosen his way past: the car only turns round where it stands.
+    // With a clear road it goes to the middle, or to either side of it.
+    const sides = coming ? [clamp(lateral, barrierRight + 1.3, barrierLeft - 1.3)] : [0, 2.6, -2.6];
     // Not on top of somebody: the best side first, then the others, then a little further back.
     for (let i = 0; i < sides.length * 4; i++) {
-      const at = s - Math.floor(i / sides.length) * 7, lateral = sides[i % sides.length];
-      this.track.point(at, lateral, p);
+      const at = s - Math.floor(i / sides.length) * 7, side = sides[i % sides.length];
+      this.track.point(at, side, p);
       if (others.every((c) => Math.hypot(c.pos.x - p.x, c.pos.z - p.z) > 5.2)) {
-        this.placeAt(index, this.track.wrap(at), lateral);
+        this.placeAt(index, this.track.wrap(at), side);
         break;
       }
       if (i === sides.length * 4 - 1) this.placeAt(index, s, sides[0]);

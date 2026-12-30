@@ -42,8 +42,8 @@ export interface RaceResult {
 
 /** Passing times are noted at marks this far apart, m. */
 const MARK = 20;
-/** About where the first car starts, m before the line. */
-const FROM_POLE = 14;
+/** About how fast a car crosses the line after the start, m/s. */
+const OFF_THE_GRID = 15;
 
 /**
  * Race state for the HUD, the career and the results screen. `phase` is 'finished' once the player
@@ -168,8 +168,8 @@ export class Race {
     const times = this.passed[leader];
     // On the way from the grid to the line there are no marks yet.
     if (this.marks[leader] === 0) return Math.max(0, (front - at) / Math.max(10, this.participants[leader].car.speed));
-    // Still before the line: the leader was there at the green light, however long ago that is.
-    if (at < 0) return Math.max(0, this.time - times[0] * Math.max(0, 1 + at / FROM_POLE));
+    // Still before the line: since the leader crossed it, and the way that is left at the speed of a start.
+    if (at < 0) return Math.min(this.time, Math.max(0, this.time - times[0] - at / OFF_THE_GRID));
     // Beyond his last mark the leader is where he is right now.
     const last = k + 1 >= this.marks[leader];
     const from = times[Math.min(k, this.marks[leader] - 1)];
