@@ -8,7 +8,7 @@ import { S } from '../core/carstate';
 import type { Driver } from '../core/driver';
 import { load, save } from '../core/storage';
 import { CARS, carById } from '../data/cars';
-import { trackById } from '../data/tracks';
+import { TRACKS } from '../data/tracks';
 import type { RaceRules } from '../game/race';
 import { Session, type Entry } from '../game/session';
 import { Devices, type Action } from '../input/devices';
@@ -17,16 +17,18 @@ import { CarView, loadCarModel } from '../render/cars';
 import { LOOKS, createPost, type Look, type PostPipeline } from '../render/post';
 import { Quality, SHARPNESS, type Sharpness } from '../render/quality';
 import { Showroom } from '../render/showroom';
-import { buildWorld, type WorldView } from '../render/world';
+import type { WorldView } from '../render/world';
 import type { CarSpec } from '../sim/spec';
-import { RacingLine } from '../track/line';
-import { Track } from '../track/track';
+import type { RacingLine } from '../track/line';
+import type { Track } from '../track/track';
+import { el } from '../ui/dom';
 import { Front } from '../ui/front';
 import { Hud } from '../ui/hud';
 import { TitleScreen } from '../ui/screens/title';
 import { T } from '../ui/strings';
 import type { GameModule, SessionContext } from './module';
 import { createModules } from './modules';
+import { Venue } from './venue';
 
 export interface Settings {
   /** Car of the last free drive. */
@@ -45,9 +47,6 @@ export class App {
   readonly camera = new PerspectiveCamera(55, 16 / 9, 0.12, 4000);
   readonly rig = new CameraRig(this.camera);
   readonly devices = new Devices(window);
-  readonly track: Track;
-  readonly line: RacingLine;
-  readonly world: WorldView;
   readonly showroom: Showroom;
   readonly hud = new Hud();
   readonly modules: GameModule[] = createModules();
@@ -56,6 +55,11 @@ export class App {
   settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], sharpness: SHARPNESS[0], ...load<Partial<Settings>>('settings', {}) };
 
   private readonly quality: Quality;
+  /** One per track, in the order of TRACKS. The world of a track is built on the first visit and kept. */
+  private readonly venues = TRACKS.map((t) => new Venue(t));
+  private venue = this.venues[0];
+  /** Where the last `goTo` wants to be. */
+  private heading = this.venue;
 
   ctx: SessionContext | null = null;
   private views: CarView[] = [];
@@ -81,9 +85,7 @@ export class App {
     this.quality = new Quality(this.settings.sharpness);
     this.post = createPost(this.renderer, this.settings.look);
 
-    this.track = new Track(trackById('amber-pass'));
-    this.line = new RacingLine(this.track);
-    this.world = buildWorld(this.scene, this.track, this.line, this.renderer);
+    this.world.enter(this.scene);
     this.showroom = new Showroom(this.world);
     this.front = new Front(this, this.modules.find((m) => m.name === 'career') as CareerModule);
 
@@ -123,12 +125,60 @@ export class App {
     });
   }
 
-  private bestKey(spec: CarSpec): string {
-    return `best.${this.track.data.id}.${spec.id}`;
+  private bestKey(spec: CarSpec, track: string): string {
+    return `best.${track}.${spec.id}`;
   }
 
-  bestLap(spec: CarSpec): number | null {
-    return load<number | null>(this.bestKey(spec), null);
+  /** Best lap of a car, on the current track unless told otherwise. */
+  bestLap(spec: CarSpec, track = this.track.data.id): number | null {
+    return load<number | null>(this.bestKey(spec, track), null);
+  }
+
+  // ------------------------------------------------------------------ track
+
+  get track(): Track {
+    return this.venue.track;
+  }
+
+  get line(): RacingLine {
+    return this.venue.line;
+  }
+
+  get world(): WorldView {
+    return this.venue.world(this.renderer);
+  }
+
+  /** Track and racing line of any place, without going there: rivals and maps need no world. */
+  venueOf(id: string): Venue {
+    const venue = this.venues.find((v) => v.id === id);
+    if (!venue) throw new Error(`Unknown track "${id}"`);
+    return venue;
+  }
+
+  /**
+   * Moves the game to another track; the next `start` drives there. The first visit builds its world and shows a
+   * loading card for that second. A session that still runs somewhere else ends.
+   */
+  async goTo(id: string): Promise<void> {
+    const venue = (this.heading = this.venueOf(id));
+    if (venue === this.venue) return;
+    if (!venue.built) {
+      const card = el('div.loading', {}, el('strong', {}, venue.track.data.name), el('span', {}, T.loading));
+      this.ui.append(card);
+      // Lets the card paint first. Not rAF: a background tab never gets one.
+      await new Promise((done) => setTimeout(done, 30));
+      try {
+        venue.world(this.renderer);
+      } finally {
+        card.remove();
+      }
+    }
+    // Somebody changed his mind in the meantime, or asked twice.
+    if (venue !== this.heading || venue === this.venue) return;
+    if (this.ctx) this.leave();
+    this.world.leave(this.scene);
+    this.venue = venue;
+    this.world.enter(this.scene);
   }
 
   // ------------------------------------------------------------------ screens
@@ -324,7 +374,7 @@ export class App {
     for (const m of this.modules) m.onStep?.(ctx, ctx.session.events);
     const lap = ctx.focus.lapEvent;
     if (lap?.best && ctx.focus.entry.driver === this.player && this.front.module.job?.records !== false) {
-      save(this.bestKey(ctx.focus.car.spec), lap.time);
+      save(this.bestKey(ctx.focus.car.spec, ctx.track.data.id), lap.time);
       this.hud.say(T.newBest, 3.5);
     }
   };

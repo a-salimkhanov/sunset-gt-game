@@ -28,6 +28,8 @@ export interface Round {
   difficulty: number;
   /** Credits for the first place; the rest get a share of it. */
   prize: number;
+  /** Where it is driven. Missing: the home track. */
+  track?: string;
 }
 
 export interface Series {

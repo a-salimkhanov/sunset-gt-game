@@ -59,10 +59,12 @@ export function autopilotLap(spec: CarSpec, track: Track, line = new RacingLine(
   return r;
 }
 
-export function lapReport(log?: (s: string) => void, only?: string): string {
-  const track = new Track(TRACKS[0]);
+/** One flying lap per car on every track. */
+export const lapReport = (log?: (s: string) => void, only?: string): string => TRACKS.map((data) => lapsOn(new Track(data), log, only)).join('\n\n');
+
+function lapsOn(track: Track, log?: (s: string) => void, only?: string): string {
   const line = new RacingLine(track);
-  const rows = [`lap ${track.length.toFixed(0)} m, autopilot`];
+  const rows = [`${track.data.name} (${track.data.id}), lap ${track.length.toFixed(0)} m, autopilot`];
   for (const c of CARS) {
     if (only && only !== c.id) continue;
     const r = autopilotLap(c, track, line, undefined, log);

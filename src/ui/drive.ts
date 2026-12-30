@@ -6,6 +6,7 @@ import { LICENCES, TestRun, medalTimes, schoolCar, type LicenceTest } from '../c
 import { TestMarkers } from '../career/markers';
 import { mix } from '../career/random';
 import { gridOf, type Round, type Series } from '../career/series';
+import { HOME_TRACK } from '../data/tracks';
 import type { Action } from '../input/devices';
 import type { SimEvent } from '../sim/types';
 import type { Front } from './front';
@@ -48,6 +49,7 @@ export class RaceDrive implements Job {
     const { app } = front;
     const career = front.career!;
     const spec = career.spec(career.car!);
+    await app.goTo(this.round.track ?? HOME_TRACK);
     const { rivals, rules } = gridOf(this.series, this.round, spec, app.line, this.seed);
     const ctx = await app.start(spec, undefined, rivals.map((r, i) => ({ ...r, name: this.driver(i + 1) })), rules);
     front.module.job = this;
@@ -117,7 +119,7 @@ export class TestDrive implements Job {
   }
 
   private fresh(): TestRun {
-    return new TestRun(this.test, this.front.app.track, medalTimes(this.test.id)[2] * 2.5);
+    return new TestRun(this.test, this.front.app.venueOf(HOME_TRACK).track, medalTimes(this.test.id)[2] * 2.5);
   }
 
   /** The next test of the same licence, or of the next one once it is open. */
@@ -130,6 +132,7 @@ export class TestDrive implements Job {
   async begin(): Promise<void> {
     const { front } = this;
     const { app } = front;
+    await app.goTo(HOME_TRACK);
     const ctx = await app.start(schoolCar(this.test));
     front.module.job = this;
     this.markers = new TestMarkers(ctx.scene, app.track, this.test);

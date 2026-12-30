@@ -8,7 +8,7 @@ import type { Driver } from '../core/driver';
  * tab gets no animation frames, so every call here steps and draws by itself. In a
  * visible tab the first call pauses the normal loop; __gt.play() resumes it.
  *
- *   await __gt.start('vela', true)   start a session, true = autopilot
+ *   await __gt.start('vela', true)   start a session, true = autopilot; a third argument names the track
  *   __gt.run(600)                    600 simulation steps (5 s), then draw
  *   __gt.goto(1500, 0, 20)           put the car at s, lateral, speed m/s
  *   __gt.view('hood')
@@ -23,8 +23,9 @@ export function installHook(app: App): void {
       app.setFixedSize();
       app.paused = false;
     },
-    async start(car = 'vela', auto = true): Promise<string> {
+    async start(car = 'vela', auto = true, track = app.track.data.id): Promise<string> {
       app.paused = true;
+      await app.goTo(track);
       await app.start(app.carSpec(car), auto ? 'autopilot' : undefined);
       app.rig.cut();
       app.present(0);

@@ -1,6 +1,7 @@
 import { MAKERS } from '../../career/catalog';
 import { saving } from '../../core/storage';
 import { carById } from '../../data/cars';
+import { HOME_TRACK } from '../../data/tracks';
 import { el, svg } from '../dom';
 import { Screen } from '../front';
 import { MAKER_COLOR } from '../kit';
@@ -65,7 +66,9 @@ export class TownScreen extends Screen {
 
   render(): (Node | string)[] {
     const { app, career } = this.front;
-    const shape = trackShape(app.track, 150);
+    // The town lies on the home track, wherever the last drive was.
+    const { track } = app.venueOf(HOME_TRACK);
+    const shape = trackShape(track, 150);
     const map = svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}` });
     // Contour lines: the road again and again, wider and lower.
     for (const [i, w] of [420, 330, 250, 180, 120].entries()) map.append(svg('path', { d: shape.d, class: `land l${i}`, 'stroke-width': w }));
@@ -73,7 +76,7 @@ export class TownScreen extends Screen {
     const signs = el('div.signs');
     const car = career?.car;
     for (const [key, { s, side, hang }] of Object.entries(PLACES)) {
-      const [x, z] = beside(app.track, s, side), [rx, rz] = beside(app.track, s, 0);
+      const [x, z] = beside(track, s, side), [rx, rz] = beside(track, s, 0);
       map.append(svg('line', { x1: x, y1: z, x2: rx, y2: rz, class: 'lane' }));
       const [name, note] = T.town.places[key];
       const dealer = (MAKERS as readonly string[]).includes(key);

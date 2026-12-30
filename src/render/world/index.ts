@@ -22,6 +22,9 @@ import { buildLake } from './water';
 /** Everything static around the cars, plus the light. */
 export interface WorldView {
   readonly group: Group;
+  /** Puts the world into the scene with its fog and light. One world is in at a time. */
+  enter(scene: Scene): void;
+  leave(scene: Scene): void;
   /** Unit vector towards the sun. */
   readonly sunDir: Vector3;
   /** The sky dome; other scenes may clone it. */
@@ -44,7 +47,8 @@ export const sunDirection = (azimuth: number, elevation: number): Vector3 => {
   return new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
 };
 
-export function buildWorld(scene: Scene, track: Track, line: RacingLine, renderer: WebGLRenderer): WorldView {
+/** Builds what stands around a track. It stays out of sight until `enter`. */
+export function buildWorld(track: Track, line: RacingLine, renderer: WebGLRenderer): WorldView {
   const group = new Group();
   group.name = 'world';
   const sunDir = sunDirection(track.data.sun.azimuth, track.data.sun.elevation);
@@ -54,9 +58,8 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
   // Near things first, so that land hidden behind them is not shaded. In steps of distance
   // and by material within a step: a change of material costs the CPU more than overdraw the GPU.
   const step = (z: number): number => (z < 45 ? 0 : z < 220 ? 1 : 2);
-  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || step(a.z) - step(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
-  scene.background = null;
-  scene.fog = new FogExp2('#000', 0.00072);
+  const nearFirst: Parameters<WebGLRenderer['setOpaqueSort']>[0] = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || step(a.z) - step(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+  const fog = new FogExp2('#000', 0.00072);
   const sky = makeSky(renderer, sunDir);
   group.add(sky);
 
@@ -118,16 +121,27 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
     buildLake(track, terrain, openSun, (sky.material as ShaderMaterial).uniforms.map.value as Texture, gloss),
     horizon(sunDir),
   );
-  scene.add(group);
 
   // The shadow frustum moves in whole texels, otherwise shadow edges crawl.
   const right = new Vector3(0, 1, 0).cross(sunDir).normalize();
   const up = sunDir.clone().cross(right).normalize();
   const texel = (2 * SHADOW_RANGE) / 2048;
   const ahead = new Vector3(), centre = new Vector3();
-  const eye = new EyeAdaptation(scene, track, sunDir, sunAt);
+  const eye = new EyeAdaptation(track, sunDir, sunAt);
   return {
     group, sunDir, sky, environment, lightAt, sunAt,
+    enter(scene) {
+      patchShaders(sunDir);
+      renderer.setOpaqueSort(nearFirst);
+      scene.background = null;
+      scene.fog = fog;
+      scene.add(group);
+      eye.scene = scene;
+    },
+    leave(scene) {
+      scene.remove(group);
+      eye.scene = null;
+    },
     update(focus, camera, dt) {
       TIME.value += dt;
       scatter.update(camera.position);
@@ -153,12 +167,13 @@ class EyeAdaptation {
   /** Lap distance of the camera and how much sun reaches it. */
   s = NaN;
   sun = 1;
+  /** Where the exposure goes; null while another world is in. */
+  scene: Scene | null = null;
   private value = 1;
   private readonly last = new Vector3(Infinity, 0, 0);
   private readonly f = makeFrame();
 
   constructor(
-    private readonly scene: Scene,
     private readonly track: Track,
     private readonly sunDir: Vector3,
     private readonly sunAt: (x: number, y: number, z: number, s: number) => number,
@@ -175,7 +190,7 @@ class EyeAdaptation {
     const want = lerp(lerp(1.16, 1, sun) - 0.14 * glare, 2.1, tunnel);
     // Eyes close faster than they open.
     this.value = jump ? want : this.value + (want - this.value) * (1 - Math.exp(-dt * (want < this.value ? 1.7 : 1.1)));
-    this.scene.userData.exposure = this.value;
+    if (this.scene) this.scene.userData.exposure = this.value;
   }
 }
 
