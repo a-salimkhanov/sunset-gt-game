@@ -98,7 +98,7 @@ export class QuickScreen extends Screen {
     const only = (change: (dir: number) => void): ((dir: number) => void) | null => (setup.race ? change : null);
     const counts = Array.from({ length: MAX_RIVALS }, (_, i) => i + 1);
     return el('section.sheet.setup', {},
-      item(el('button.place', { type: 'button', tabindex: '-1' },
+      item(el(`button.place${track.data.road === 'gravel' ? '.dirt' : ''}` as 'button', { type: 'button', tabindex: '-1' },
         svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}` }, svg('path', { d: shape.d, class: 'casing' }), svg('path', { d: shape.d, class: 'road' })),
         arrows(track.data.name, place),
         el('span', {}, `${T.tracks[setup.track]}, ${T.school.distance(track.length)}`),

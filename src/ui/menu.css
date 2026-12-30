@@ -723,6 +723,11 @@
     margin-bottom: 0.7em;
   }
 
+  /* One line more under the map, in the same height. */
+  .place.dirt svg {
+    height: 8.9em;
+  }
+
   .place path {
     fill: none;
     stroke-linejoin: round;
@@ -1041,7 +1046,7 @@
     align-items: center;
     gap: 0.6em;
     width: 100%;
-    padding: 0.3em 0.6em 0.36em;
+    padding: 0.25em 0.6em 0.31em;
     border-bottom: 1px solid var(--rule);
     font-size: 1.5em;
     line-height: 1.1;
@@ -1050,6 +1055,17 @@
   .group b {
     flex: 1;
     font-weight: 680;
+  }
+
+  /* Fifteen series have to fit a small screen. */
+  .races .group {
+    padding: 0.17em 0.6em 0.22em;
+    font-size: 1.42em;
+  }
+
+  .races .group .plate {
+    width: 1.2em;
+    height: 1.2em;
   }
 
   .group .plate {

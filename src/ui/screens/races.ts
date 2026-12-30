@@ -98,18 +98,17 @@ export class RacesScreen extends Screen {
     // Too much power from parts is the one thing the workshop can undo, so say by how much.
     const overtuned = !!car && misses.includes('maxHp') && career.passesStock(series, car);
     const fails = overtuned ? T.races.tooStrong(carName, Math.round(horsepower(career.spec(car!)))) : T.races.fails(carName);
+    const dirt = series.rounds.some((r) => trackById(r.track ?? HOME_TRACK).road === 'gravel');
+    // On dirt a car may start without the kit, so this is a warning and not a refusal.
+    const lacks = licensed && fits && series.rounds.some((r) => career.lacksKit(car!, r));
+    const verdict = lacks ? T.races.kitMissing(carName) : dirt ? T.races.kitReady(carName) : T.races.fits(carName);
     const box = el('div.stages.series', {},
       el('h3', {}, name), el('p', {}, about),
       el('p.limits', {}, ...limitTexts(series.limits).map(([key, t]) => el(`span${key && misses.includes(key) ? '.miss' : ''}` as 'span', {}, t)), el(`span${licensed ? '' : '.miss'}` as 'span', {}, series.licence ? T.races.licence(T.licences[series.licence - 1]) : T.races.free)),
       el('p.field', {}, T.races.field([...new Set(series.field.map((f) => carById(f.model).name))].join(', '))),
-      el(`p.${licensed && fits ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? T.races.fits(carName) : fails));
+      el(`p.${licensed && fits && !lacks ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? verdict : fails));
 
-    const dirt = series.rounds.find((r) => trackById(r.track ?? HOME_TRACK).road === 'gravel');
-    if (dirt && car && licensed && fits) {
-      const lacks = career.lacksKit(car, dirt);
-      box.append(el(`p.${lacks ? 'warn' : 'fine'}` as 'p', {}, lacks ? T.races.kitMissing(carName, partPrice(car.model, 'gravel', 1)) : T.races.kitReady(carName)));
-      if (lacks) box.append(button('kit', T.races.kitBuy, () => front.go(new WorkshopScreen(front, 'gravel')), 'plain'));
-    }
+    if (lacks) box.append(button('kit', T.races.kitBuy(partPrice(car!.model, 'gravel', 1)), () => front.go(new WorkshopScreen(front, 'gravel')), 'plain'));
     if (licensed && !fits) {
       const other = career.state.cars.find((c) => career.canEnter(series, c));
       if (other)
