@@ -11,6 +11,38 @@ export function wheelPower(spec: CarSpec): number {
   return power * spec.gearbox.efficiency * 0.92;
 }
 
+/** What the air adds to gravity on the tyres, m/s² per (m/s)²: positive for downforce, negative for lift. */
+export const airPress = ({ aero, mass }: CarSpec): number => (-0.5 * AIR_DENSITY * (aero.clAFront + aero.clARear)) / mass;
+
+/** Speed the share of grip is judged at, m/s. */
+const TYPICAL = 30;
+
+/**
+ * Share of the friction a car can turn into cornering force, 0..1. In a bend the outer wheels carry most of the
+ * weight, and an overloaded tyre grips less: a tall heavy car loses more than a low light one. The weaker axle decides.
+ */
+export function gripShare(spec: CarSpec): number {
+  const { mass, tires, aero } = spec;
+  const { front, rear } = spec.suspension;
+  const mu = Math.min(tires.front.mu, tires.rear.mu);
+  const wing = 0.5 * AIR_DENSITY * TYPICAL * TYPICAL;
+  const best = mu * (GRAVITY + airPress(spec) * TYPICAL * TYPICAL);
+  const stiff = [front, rear].map((a) => (a.springRate / 2 + a.antiRoll) * a.track ** 2);
+  const axle = (i: 0 | 1): number => {
+    const a = [front, rear][i], t = [tires.front, tires.rear][i];
+    const share = i ? 1 - spec.frontWeight : spec.frontWeight;
+    const wheel = (share * mass * GRAVITY - wing * (i ? aero.clARear : aero.clAFront)) / 2;
+    let lat = best;
+    for (let n = 0; n < 12; n++) {
+      const shift = Math.min(1, (mass * lat * spec.cgHeight * stiff[i]) / (stiff[0] + stiff[1]) / a.track / wheel);
+      const load = (wheel * (1 + shift * shift) * 4) / (mass * GRAVITY);
+      lat += ((2 * wheel * t.mu * (1 - t.loadSensitivity * (load - 1))) / (share * mass) - lat) * 0.6;
+    }
+    return lat / best;
+  };
+  return Math.min(1, axle(0), axle(1));
+}
+
 /** Target speed along a path for one car: corner limit, then braking and power limits. */
 export class SpeedPlan {
   readonly speed: Float64Array;
@@ -24,7 +56,7 @@ export class SpeedPlan {
     const power = wheelPower(spec);
     const traction = spec.layout === 'AWD' ? 0.62 : 0.42;
     // Downforce adds grip with the square of the speed; lift takes some away.
-    const press = (-0.5 * AIR_DENSITY * (spec.aero.clAFront + spec.aero.clARear)) / spec.mass;
+    const press = airPress(spec);
 
     for (let i = 0; i < N; i++) {
       const k = Math.abs(path.curvature[i]);

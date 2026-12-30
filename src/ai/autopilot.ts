@@ -6,7 +6,7 @@ import type { Vehicle } from '../sim/vehicle';
 import type { RacingLine } from '../track/line';
 import { NEUTRAL, type Character } from './character';
 import { LANES, LINE, lanesOf, sampleAt, type Lanes } from './lanes';
-import { SpeedPlan } from './plan';
+import { SpeedPlan, airPress, gripShare } from './plan';
 import { DRIFT, Tactics } from './tactics';
 
 /** Steps between two looks at the traffic. */
@@ -37,6 +37,7 @@ export class Autopilot implements Driver {
   stranded = false;
   private readonly lanes: Lanes;
   private readonly plans: SpeedPlan[];
+  private readonly press: number;
   private readonly target = { x: 0, z: 0 };
   private rng: () => number;
 
@@ -73,7 +74,12 @@ export class Autopilot implements Driver {
   private helpless = 0;
   private anchorS = NaN;
 
-  constructor(private readonly line: RacingLine, spec: CarSpec, readonly skill = 0.88, readonly who: Character = NEUTRAL, private readonly seed = 1) {
+  /** Share of the grip he uses. Nobody gets more out of a car than its tyres hold. */
+  readonly skill: number;
+
+  constructor(private readonly line: RacingLine, spec: CarSpec, skill = 0.88, readonly who: Character = NEUTRAL, private readonly seed = 1) {
+    this.skill = skill = Math.min(skill, gripShare(spec));
+    this.press = airPress(spec);
     this.lanes = lanesOf(line);
     this.plans = this.lanes.paths.map((p) => new SpeedPlan(p, spec, skill));
     this.plan = this.plans[LINE];
@@ -132,6 +138,11 @@ export class Autopilot implements Driver {
     return (1 + form) * (1 - 0.3 * smoothstep(1, 20, this.cooling));
   }
 
+  /** Cornering force the front tyres hold at this speed, m/s². A racing car is pressed to the road by the air as well. */
+  private hold(car: Vehicle): number {
+    return (GRAVITY + this.press * car.speed * car.speed) * car.spec.tires.front.mu;
+  }
+
   // ------------------------------------------------------------------ choosing a way
 
   private think(car: Vehicle): void {
@@ -144,7 +155,7 @@ export class Autopilot implements Driver {
     this.blend = 0;
     // Close to the limit there is little grip left for going sideways as well.
     const k = Math.abs(this.line.curvatureAt(car.ground.s));
-    const use = saturate((car.speed * car.speed * k) / (GRAVITY * car.spec.tires.front.mu * 0.9));
+    const use = saturate((car.speed * car.speed * k) / (this.hold(car) * 0.9));
     this.blendTime = Math.max(0.6, move / DRIFT) * (1 + 0.6 * use);
   }
 
@@ -239,7 +250,7 @@ export class Autopilot implements Driver {
     const k = ((2 * l) / Math.max(1, f * f + l * l)) * (1 - 0.35 * this.panic);
     this.arc += (k - this.arc) * Math.min(1, dt * 8);
     // Extra lock for the slip angle the front tyres need at this cornering force.
-    const use = clamp((v * v * k) / (GRAVITY * car.spec.tires.front.mu), -1, 1);
+    const use = clamp((v * v * k) / this.hold(car), -1, 1);
     const slip = car.spec.tires.front.peakSlipAngle * 0.35 * use;
     // In a slide the front wheels point where the car is going, not where it faces.
     const drift = v > 5 ? car.bodySlip : 0;
@@ -285,7 +296,7 @@ export class Autopilot implements Driver {
   private astray(car: Vehicle, v: number): number {
     const { track } = this.line;
     const { s, lateral, leftX, leftZ } = car.ground;
-    const hold = GRAVITY * car.spec.tires.front.mu;
+    const hold = this.hold(car);
     // No faster than the arc back to his path allows.
     const back = Math.sqrt((ARC * hold) / Math.max(1e-4, Math.abs(this.arc)));
     // Drifting towards the outer edge of a corner takes grip to stop as well.
@@ -330,7 +341,7 @@ export class Autopilot implements Driver {
     const err = want - v;
     let p = clamp(err > 0 ? 0.25 + err * 0.55 : err * 0.32, -1, 1);
     // Leaning hard into a corner the tyres have little left for the brakes, and a closed throttle upsets the car.
-    const use = saturate((v * Math.abs(car.angVel.y)) / (GRAVITY * car.spec.tires.front.mu * 0.92));
+    const use = saturate((v * Math.abs(car.angVel.y)) / (this.hold(car) * 0.92));
     if (p < 0 && use > 0.5) p = err > -0.5 ? 0.1 : Math.max(p, -Math.max(0.25, Math.sqrt(1 - use * use)));
     // The tail starts to come round: off the brakes before it does. Next to others he takes no chances.
     this.panic = clamp(this.panic + (err < -5 && use > 0.6 ? 4 : -3) * dt, 0, 1);
