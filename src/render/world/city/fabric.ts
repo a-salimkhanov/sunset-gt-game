@@ -229,6 +229,20 @@ export function tiles(skin: keyof typeof SPAN, width: number, height: number, sh
   return [shiftU, shiftV, shiftU + width / tw, shiftV + height / th];
 }
 
+/** Skins of house walls: how many windows their picture has across, and as many floors. */
+const WINDOWS = { [Skin.Office]: 8, [Skin.Flats]: 8, [Skin.Hotel]: 8, [Skin.Old]: 4, [Skin.Tower]: 16 } as const;
+export type WallSkin = keyof typeof WINDOWS;
+
+/**
+ * Part of a wall skin for a wall of this size, from about u, v on. It starts and ends between two windows and between
+ * two floors, stretched a little to fit: a pavement or a corner never cuts a window.
+ */
+export function wholeWindows(skin: WallSkin, width: number, height: number, u: number, v: number): UV {
+  const n = WINDOWS[skin], [tw, th] = SPAN[skin], count = (len: number, span: number): number => Math.max(1, Math.round((len / span) * n)) / n;
+  const u0 = Math.floor(u * n) / n, v0 = Math.floor(v * n) / n;
+  return [u0, v0, u0 + count(width, tw), v0 + count(height, th)];
+}
+
 const VERTEX = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>

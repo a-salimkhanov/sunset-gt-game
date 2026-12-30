@@ -5,13 +5,14 @@ import { createRivals } from '../src/ai/rivals';
 import { CARS, carById } from '../src/data/cars';
 import { TRACKS } from '../src/data/tracks';
 import { Session } from '../src/game/session';
+import { Skin } from '../src/render/world/city/atlas';
 import { Beams } from '../src/render/world/city/beams';
 import { APART, planHouses } from '../src/render/world/city/houses';
 import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
 import { TUNNEL, inside } from '../src/render/world/city/layout';
 import { placeLamps } from '../src/render/world/city/lighting';
 import type { Around } from '../src/render/world/city/lamps';
-import { Fabric, mirrored, reflection, roomReach } from '../src/render/world/city/fabric';
+import { Fabric, mirrored, reflection, roomReach, wholeWindows } from '../src/render/world/city/fabric';
 import { Movers } from '../src/render/world/city/movers';
 import { Site } from '../src/render/world/city/site';
 import { RacingLine } from '../src/track/line';
@@ -145,6 +146,14 @@ describe('Neon Bay', () => {
       expect(amount > 0, `s ${s}`).toBe(inside(track, s, TUNNEL) && s !== TUNNEL.from && s !== TUNNEL.to);
       if (inside(track, s, TUNNEL, -14)) expect(amount, `s ${s}`).toBe(1);
     }
+  });
+
+  it('neither the pavement nor a corner cuts a window of a house', () => {
+    // Windows across, and floors, in the picture of each skin.
+    const grid = (skin: Skin): number => (skin === Skin.Old ? 4 : skin === Skin.Tower ? 16 : 8);
+    expect(houses.some((h) => h.skin === Skin.Old && !h.fronts.length)).toBe(true);
+    for (const h of houses) for (const k of [0, 0.125, 0.25, 0.5])
+      for (const edge of wholeWindows(h.skin, h.w, h.h, h.glow + k, h.glow * 8)) expect(edge * grid(h.skin), `s ${h.s.toFixed(0)}`).toBeCloseTo(Math.round(edge * grid(h.skin)), 6);
   });
 
   it('no shop window stands next to its twin', () => {
