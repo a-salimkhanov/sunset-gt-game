@@ -1,8 +1,9 @@
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, FrontSide, Mesh, ShaderMaterial, Sphere, Uint32BufferAttribute, UniformsLib, UniformsUtils, Vector3, type DataArrayTexture, type IUniform } from 'three';
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, FrontSide, Mesh, ShaderMaterial, Sphere, Uint32BufferAttribute, UniformsLib, UniformsUtils, Vector3, type IUniform } from 'three';
 import { AIR, TIME, type RGB } from '../materials';
-import { FIRST_LETTERED, SPAN, Skin } from './atlas';
+import { FIRST_LETTERED, ROOM_SHEETS, SPAN, Skin, type CityAtlas } from './atlas';
 import { BEAM_LIGHT, type BeamUniforms } from './beams';
 import type { Lamps } from './lamps';
+import { Sheet, WINDOW } from './shopfronts';
 
 export type P3 = readonly [number, number, number];
 /** Rectangle of a texture: u0, v0, u1, v1 with v up. */
@@ -21,6 +22,8 @@ export interface Look {
   cuts?: readonly [number, number];
   /** Light at the corners instead of what the lamps give: 0 for things that only shine. */
   flat?: number;
+  /** A sign whose tubes are worn out: it stutters now and then, each seed in its own time. */
+  worn?: number;
 }
 
 /**
@@ -68,13 +71,15 @@ export class Fabric {
   }
 
   /** The same in world coordinates. */
-  sheet(a: P3, b: P3, c: P3, d: P3, { skin = Skin.Plain, emit = 0, tint = WHITE, uv = FULL, cuts = [1, 1], flat }: Look = {}): this {
+  sheet(a: P3, b: P3, c: P3, d: P3, { skin = Skin.Plain, emit = 0, tint = WHITE, uv = FULL, cuts = [1, 1], flat, worn = 0 }: Look = {}): this {
     const { pos, light } = this, [nu, nv] = cuts, first = pos.length / 3;
     let nx = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), nz = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l;
     ny /= l;
     nz /= l;
+    // The shader looks into a shop along its own depth, so it has to know which way the wall faces.
+    const extra = skin >= Skin.Shops && skin <= Skin.Lobbies ? Math.atan2(nx, nz) : worn;
     for (let j = 0; j <= nv; j++) {
       // Closer together near the street, where the lamps are.
       const t = nv > 1 ? (j / nv) ** 1.6 : j;
@@ -87,7 +92,7 @@ export class Fabric {
           const e = this.lamps.on(x + nx * 0.1, y, z + nz * 0.1, nx, ny, nz);
           light.push(e[0] * tint[0], e[1] * tint[1], e[2] * tint[2]);
         } else light.push(flat * tint[0], flat * tint[1], flat * tint[2]);
-        this.look.push(skin, emit, this.ground);
+        this.look.push(skin, emit, this.ground, extra);
       }
     }
     for (let j = 0; j < nv; j++)
@@ -104,7 +109,7 @@ export class Fabric {
     return this.sheet([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], { cuts: [Math.max(1, Math.round(w / 9)), Math.max(1, Math.min(4, Math.round((y1 - y0) / 5)))], ...look });
   }
 
-  /** Box in the local frame: centre x, z, bottom y and size. No bottom. `top: null` leaves the lid off. */
+  /** Box in the local frame: centre x, z, bottom y and size. It has a bottom when that is above eye level. `top: null` leaves the lid off. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, look: Look = {}, top: Look | null = look): this {
     const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, y1 = y + h;
     this.quad([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], look);
@@ -112,6 +117,7 @@ export class Fabric {
     this.quad([x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1], look);
     this.quad([x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0], look);
     if (top) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], top);
+    if (y > 1.4) this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], look);
     return this;
   }
 
@@ -148,7 +154,7 @@ export class Fabric {
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
     g.setAttribute('light', new BufferAttribute(new Float32Array(this.light), 3));
-    g.setAttribute('look', new BufferAttribute(new Float32Array(this.look), 3));
+    g.setAttribute('look', new BufferAttribute(new Float32Array(this.look), 4));
     g.setIndex(new Uint32BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     return g;
@@ -166,15 +172,17 @@ const VERTEX = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>
   attribute vec3 light;
-  attribute vec3 look;
+  attribute vec4 look;
   varying vec2 vTile;
   varying vec3 vLight;
   varying vec3 vPlace;
   varying float vEmit;
   varying float vHigh;
   flat varying float vSkin;
+  flat varying float vExtra;
   void main() {
     vTile = uv;
+    vExtra = look.w;
     vLight = light;
     vSkin = look.x;
     vEmit = look.y;
@@ -193,6 +201,8 @@ const FRAGMENT = /* glsl */ `
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2DArray skins;
+  uniform sampler2DArray rooms;
+  uniform float time;
   ${BEAM_LIGHT}
   varying vec2 vTile;
   varying vec3 vLight;
@@ -200,6 +210,61 @@ const FRAGMENT = /* glsl */ `
   varying float vEmit;
   varying float vHigh;
   flat varying float vSkin;
+  flat varying float vExtra;
+
+  /* One sheet of a room at p, 0..1 within the field of the shop: light, and how much it covers. */
+  vec4 sheetAt( const in vec2 p, const in vec2 field, const in float layer, const in vec2 gx, const in vec2 gy ) {
+    vec2 q = ( field + clamp( p, 0.002, 0.998 ) ) * 0.5;
+    if ( uRetro.x > 0.0 ) q = ( floor( q * 128.0 ) + 0.5 ) / 128.0;
+    return textureGrad( rooms, vec3( q, layer ), gx, gy );
+  }
+
+  /* What is behind the glass: a box whose walls all carry the picture of the far one, people in the middle of it, goods in front. */
+  vec3 roomAt( const in vec2 p, const in vec2 field ) {
+    float first = ( vSkin - ${Skin.Shops.toFixed(1)} ) * ${ROOM_SHEETS.toFixed(1)} - 1.0;
+    vec2 gx = dFdx( vTile ), gy = dFdy( vTile );
+    #ifdef MIRROR
+      vec2 slope = vec2( 0.0 );
+      vec3 c = sheetAt( p, field, first + ${Sheet.Wall.toFixed(1)}, gx, gy ).rgb;
+    #else
+      const vec4 box = vec4( ${WINDOW.left.toFixed(4)}, ${WINDOW.low.toFixed(4)}, ${WINDOW.right.toFixed(4)}, ${WINDOW.high.toFixed(4)} );
+      const float deep = 3.0;
+      vec3 way = vPlace - cameraPosition;
+      vec2 n = vec2( sin( vExtra ), cos( vExtra ) );
+      // Parts of the field per metre into the room.
+      vec2 slope = vec2( dot( way.xz, vec2( n.y, - n.x ) ), way.y ) / max( 0.08 * length( way ), - dot( way.xz, n ) ) / vec2( 6.0, 4.4 );
+      float side = ( ( slope.x > 0.0 ? box.z : box.x ) - p.x ) / ( abs( slope.x ) > 1e-4 ? slope.x : 1e-4 );
+      float level = ( ( slope.y > 0.0 ? box.w : box.y ) - p.y ) / ( abs( slope.y ) > 1e-4 ? slope.y : 1e-4 );
+      float d = max( 0.0, min( deep, min( side, level ) ) );
+      vec2 h = p + slope * d;
+      float shade = 1.0 - 0.10 * ( deep - d );
+      if ( d == deep ) shade = 0.95;
+      else if ( side < level ) {
+        // Shelves go on along the side wall.
+        h.x = slope.x > 0.0 ? box.z - ( deep - d ) / 6.0 : box.x + ( deep - d ) / 6.0;
+        shade *= 0.72;
+      } else if ( slope.y > 0.0 ) {
+        h.y = box.w - 0.02;
+        shade *= 0.80;
+      } else {
+        h.y = box.y + 0.02 + 0.10 * ( d / deep );
+        shade *= 0.45;
+      }
+      vec3 c = sheetAt( h, field, first + ${Sheet.Wall.toFixed(1)}, gx, gy ).rgb * shade;
+    #endif
+    for ( float k = ${Sheet.Far.toFixed(1)}; k > 0.5; k -= 1.0 ) {
+      float at = k > 1.5 ? 1.5 : 0.45;
+      vec2 q = p + slope * at;
+      if ( min( q.x, q.y ) < 0.0 || max( q.x, q.y ) > 1.0 ) continue;
+      vec4 s = sheetAt( q, field, first + k, gx, gy );
+      #ifndef MIRROR
+        s *= step( at, d );
+      #endif
+      c = s.rgb + c * ( 1.0 - s.a );
+    }
+    return c;
+  }
+
   void main() {
     #ifdef MIRROR
       // What is below the ground has no reflection.
@@ -216,6 +281,25 @@ const FRAGMENT = /* glsl */ `
       if ( vHigh < 5.0 ) light += beamOnWall( vPlace.xz ) * clamp( 1.15 - vHigh * 0.34, 0.0, 1.0 );
     #endif
     float own = t.a * vEmit;
+    if ( vSkin > ${(Skin.Shops - 0.5).toFixed(1)} && vSkin < ${(Skin.Lobbies + 0.5).toFixed(1)} ) {
+      vec2 field = floor( vTile * 2.0 ), p = vTile * 2.0 - field;
+      if ( p.y < ${WINDOW.sill.toFixed(4)} ) {
+        // Below the sign the light byte says where the wall is; the rest is glass.
+        vec3 c = t.rgb * light;
+        if ( t.a < 0.98 ) {
+          vec3 inside = roomAt( p, field ) * vEmit;
+          #ifndef MIRROR
+            float facing = abs( dot( normalize( vPlace - cameraPosition ).xz, vec2( sin( vExtra ), cos( vExtra ) ) ) );
+            inside = mix( inside, vec3( 0.05, 0.04, 0.09 ) + 0.22 * vLight, 0.05 + 0.55 * pow( 1.0 - facing, 4.0 ) );
+          #endif
+          c = mix( inside, c, t.a );
+        }
+        t.rgb = c;
+        light = vec3( 1.0 );
+        own = 0.0;
+      }
+    } else if ( vExtra > 0.0 && fract( time * 0.043 + vExtra * 7.31 ) > 0.93 )
+      own *= 0.25 + 0.75 * step( 0.45, fract( sin( floor( time * 15.0 ) * 12.9898 + vExtra * 78.2 ) * 43758.5 ) );
     #ifdef MIRROR
       // Neon is far brighter than a screen can show; the film of water only gives a part of it back.
       if ( vSkin >= ${FIRST_LETTERED.toFixed(1)} ) own *= 2.2;
@@ -233,8 +317,8 @@ export interface CityMaterials {
   glowMirror: ShaderMaterial;
 }
 
-export function cityMaterials(atlas: DataArrayTexture, beams: BeamUniforms): CityMaterials {
-  const shared: Record<string, IUniform> = { skins: { value: atlas }, uAir: AIR, ...beams };
+export function cityMaterials({ skins, rooms }: CityAtlas, beams: BeamUniforms): CityMaterials {
+  const shared: Record<string, IUniform> = { skins: { value: skins }, rooms: { value: rooms }, time: TIME, uAir: AIR, ...beams };
   const wall = (mirror: boolean): ShaderMaterial => {
     const m = new ShaderMaterial({ name: 'city', fog: true, side: mirror ? BackSide : FrontSide, uniforms: UniformsUtils.clone(UniformsLib.fog), vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: mirror ? { MIRROR: '' } : {} });
     Object.assign(m.uniforms, shared);

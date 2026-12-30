@@ -1,11 +1,10 @@
 import type { RGB } from '../materials';
 import { VERGE_OVERLAP } from '../road';
 import { StripBuilder } from '../ribbon';
-import { board } from '../signs';
-import { PEOPLE } from '../textures';
 import { SPAN, Skin } from './atlas';
 import type { Look, P3 } from './fabric';
 import { BRIDGE, LOW_GROUND, OLD_TOWN, QUAY, ROADSIDE, SEA_Y, TUNNEL } from './layout';
+import { STROLLERS } from './people';
 import type { Site } from './site';
 
 /** Things that are planned with their light before the houses go up, and built after them. */
@@ -20,14 +19,20 @@ const title = (row: number, emit = 1.9): Look => ({ skin: Skin.Titles, emit, fla
 /** Spectators: flat figures that face the road and cheer now and then. */
 export class Crowd {
   readonly strip = new StripBuilder();
+  private who = 0;
   constructor(private readonly site: Site) {}
 
   person(x: number, y: number, z: number, rx: number, rz: number, size = 1): void {
-    const { rng, lamps } = this.site, u = Math.floor(rng() * PEOPLE) / PEOPLE, w = 0.45 * size, h = 1.82 * size;
-    const [r, g, b] = lamps.on(x, y + 1.2, z, rz, 0.3, -rx), first = 4;
-    board(this.strip, x, y, z, rx * w, rz * w, h, [u, 0.5, u + 1 / PEOPLE, 1], Math.min(0.85, 0.08 + 0.26 * (r + g + b)), 0);
+    const { rng, lamps } = this.site, w = 0.45 * size, h = 1.82 * size, l = lamps.on(x, y + 1.2, z, rz, 0.3, -rx);
+    // Everybody is somebody else than the last few, and every other one is seen the other way round.
+    this.who = (this.who + 1 + Math.floor(rng() * 9)) % STROLLERS;
+    const u = this.who / STROLLERS, uv = [u + 0.0005, 0.5, u + 1 / STROLLERS - 0.0005, 1], turned = rng() < 0.5;
+    // Under a pink sign a coat is a little pink.
+    const sum = l[0] + l[1] + l[2], bright = Math.min(0.85, 0.08 + 0.26 * sum), [r, g, b] = [0, 1, 2].map((c) => bright * (0.6 + (1.2 * l[c]) / Math.max(0.05, sum)));
+    const { strip } = this, v = (side: 1 | -1, up: 0 | 1): number => strip.vertex(x + side * rx * w, y + up * h, z + side * rz * w, uv[(side === 1) === turned ? 0 : 2], uv[up ? 3 : 1], r, g, b, 0);
+    strip.quad(v(-1, 0), v(1, 0), v(1, 1), v(-1, 1));
     const phase = rng();
-    for (let k = 0; k < first; k++) this.strip.shine(phase, 0);
+    for (let k = 0; k < 4; k++) strip.shine(phase, 0);
   }
 
   /** People along a fence, `back` metres behind it. */

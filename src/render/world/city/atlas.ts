@@ -1,7 +1,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three';
 import { makeRng } from '../../../core/math';
 import { FONT, N, fill, grain, tube, word, type Brush, type Painter } from './brush';
-import { SHOP_KINDS } from './shopfronts';
+import { SHEETS, Sheet, paintShops, type Canvas2 } from './shopfronts';
 
 /**
  * Everything the city is made of, painted in code: one texture array, so a whole district is one
@@ -15,7 +15,7 @@ export enum Skin {
   Hotel,
   Old,
   Tower,
-  /** Shop fronts, two by two: boutiques, bars, small shops, hotel lobbies. */
+  /** Shop fronts, two by two: boutiques, bars, small shops, hotel lobbies. What is behind the glass is in `rooms`. */
   Shops,
   Bars,
   Corners,
@@ -26,17 +26,21 @@ export enum Skin {
   Steel,
   /** Skyline: windows too far away to be more than dots. */
   Far,
+  /** Glazed tiles on the walls of the tunnel. */
+  Tiles,
   /** Neon signs in eight rows, in eight columns, posters two by four. These keep their full detail in the "1999" look. */
   SignsWide,
   SignsTall,
   Posters,
   Titles,
+  /** Eight rows for low walls and for the tunnel, see `panels`. */
+  Panels,
 }
-const LAYERS = 18;
+const LAYERS = 20;
 export const FIRST_LETTERED = Skin.SignsWide;
 
 /** How many metres one repeat of a skin covers: width and height. */
-export const SPAN: Record<Skin.Office | Skin.Flats | Skin.Hotel | Skin.Old | Skin.Tower | Skin.Paving | Skin.Steel | Skin.Far, readonly [number, number]> = {
+export const SPAN: Record<Skin.Office | Skin.Flats | Skin.Hotel | Skin.Old | Skin.Tower | Skin.Paving | Skin.Steel | Skin.Far | Skin.Tiles, readonly [number, number]> = {
   [Skin.Office]: [27, 28],
   [Skin.Flats]: [29, 25.6],
   [Skin.Hotel]: [27, 27.2],
@@ -45,6 +49,7 @@ export const SPAN: Record<Skin.Office | Skin.Flats | Skin.Hotel | Skin.Old | Ski
   [Skin.Paving]: [6, 6],
   [Skin.Steel]: [8, 8],
   [Skin.Far]: [92, 104],
+  [Skin.Tiles]: [5, 3.5],
 };
 
 const WARM = ['#ffc36b', '#ffb04e', '#ffd595', '#ff9d45', '#ffe0b0'];
@@ -337,58 +342,241 @@ const posters: Painter = (b) => {
   });
 };
 
+/** Glazed tiles, a little different one by one, with a joint between the panels every 2.5 m. */
+const tiles: Painter = (b) => {
+  const { c, rng } = b, tw = N / 16, th = N / 20;
+  fill(c, 'rgb(150,156,164)');
+  for (let j = 0; j < 20; j++)
+    for (let i = -1; i < 16; i++) {
+      const v = 214 + rng() * 22, x = (i + (j % 2) / 2) * tw + 1, y = j * th + 1;
+      fill(c, `rgb(${v - 6},${v},${v + 4})`, x, y, tw - 2, th - 2);
+      // The glaze catches light along its upper edge.
+      fill(c, 'rgba(255,255,255,0.55)', x + 1, y + 1, tw - 5, 2);
+      fill(c, 'rgba(90,100,116,0.22)', x, y + th - 5, tw - 2, 3);
+    }
+  for (const x of [0, N / 2]) {
+    fill(c, 'rgb(92,98,110)', x, 0, 5, N);
+    fill(c, 'rgba(255,255,255,0.5)', x + 5, 0, 1.5, N);
+  }
+  for (let k = 0; k < 14; k++) fill(c, 'rgba(120,112,100,0.10)', rng() * N, rng() * N * 0.5, 5 + rng() * 9, 60 + rng() * 200);
+};
+
+/** Rows of `Panels` from the top: bare wall, wall with a stripe, six adverts in three rows, signs of the tunnel, warning stripes, waves. */
+export enum Panel { Bare, Stripe, AdsA, AdsB, AdsC, Signs, Hazard, Waves }
+const WALL_ADS: readonly [string, string, string, string][] = [
+  ['OKTAVIN 98', '#c02a22', '#fff0dc', '#ffb23a'], ['DORVANE TYRES', '#e8b428', '#1b191e', '#8a2a20'], ['РАДИО КОРДА 99.9', '#5a2a86', '#ffd9f2', '#ff5ab0'],
+  ['ZUNDAR', '#0f7f78', '#fff4d4', '#7af0d0'], ['TESSARO MOTORI', '#efe6d4', '#a11a20', '#a11a20'], ['BRINKA', '#1d4fa8', '#fff6e4', '#ffc83a'],
+];
+/** Signs in the tunnel, 128 by 64 each: way out ahead and behind, emergency phone, extinguisher. */
+export const TUNNEL_SIGNS = 4;
+
+const panels: Painter = (b) => {
+  const { c, e, rng } = b, R = N / 8;
+  const wall = (row: Panel): void => {
+    const y = row * R, g = c.createLinearGradient(0, y, 0, y + R);
+    g.addColorStop(0, 'rgb(206,200,194)');
+    g.addColorStop(0.12, 'rgb(186,181,177)');
+    g.addColorStop(0.7, 'rgb(170,166,164)');
+    g.addColorStop(1, 'rgb(118,114,116)');
+    c.fillStyle = g;
+    c.fillRect(0, y, N, R);
+    // Smooth cast concrete: large pale clouds, no grain. A joint every 4 m, two eyes for the crane in every part.
+    for (let k = 0; k < 9; k++) {
+      const x = rng() * N, r = 30 + rng() * 50, q = c.createRadialGradient(x, y + R * 0.4, 0, x, y + R * 0.4, r);
+      q.addColorStop(0, rng() < 0.5 ? 'rgba(120,116,116,0.13)' : 'rgba(226,220,212,0.14)');
+      q.addColorStop(1, 'rgba(160,156,154,0)');
+      c.fillStyle = q;
+      c.fillRect(x - r, y + 4, r * 2, R - 8);
+    }
+    for (const x of [0, N / 2]) {
+      fill(c, 'rgba(60,56,62,0.7)', x, y, 2.5, R);
+      fill(c, 'rgba(232,226,218,0.5)', x + 2.5, y, 1.5, R);
+      for (const d of [48, 208]) fill(c, 'rgba(80,76,82,0.45)', x + d, y + 12, 5, 5);
+    }
+  };
+  wall(Panel.Bare);
+  wall(Panel.Stripe);
+  fill(c, 'rgb(238,232,224)', 0, R + 17, N, 13);
+  fill(c, 'rgb(190,52,84)', 0, R + 30, N, 5);
+  for (const x of [0, N / 2]) fill(c, 'rgba(60,56,62,0.55)', x, R, 2.5, R);
+  WALL_ADS.forEach(([name, back, ink, third], i) => {
+    const x = (i % 2) * (N / 2), y = (Panel.AdsA + (i >> 1)) * R, w = N / 2;
+    fill(c, back, x, y, w, R);
+    fill(c, third, x, y + R - 9, w, 5);
+    c.fillStyle = ink;
+    c.font = `italic 800 46px ${FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.letterSpacing = '2px';
+    c.fillText(name, x + w / 2, y + R / 2 - 2, w - 26);
+    c.letterSpacing = '0px';
+    fill(c, 'rgba(20,16,24,0.55)', x, y, 2.5, R);
+    fill(e, 'rgb(70,70,70)', x, y, w, R);
+  });
+  // Tunnel: somebody who runs to a door, both ways; a telephone; an extinguisher.
+  const y0 = Panel.Signs * R;
+  for (let k = 0; k < TUNNEL_SIGNS; k++) {
+    const x = k * 128;
+    b.lit(x, y0, 128, R, k < 2 ? 'rgb(8,150,78)' : k === 2 ? 'rgb(240,130,20)' : 'rgb(196,28,24)', 0.85);
+    c.save();
+    e.save();
+    for (const ctx of [c, e]) {
+      ctx.translate(x + 64, y0 + 32);
+      ctx.strokeStyle = ctx.fillStyle = '#ffffff';
+      ctx.lineCap = ctx.lineJoin = 'round';
+      if (k < 2) {
+        ctx.scale(k ? -1 : 1, 1);
+        ctx.lineWidth = 6;
+        for (const pts of [[[-14, -10], [-20, 4], [-28, 2]], [[-14, -10], [-4, -2], [4, -8]], [[-14, -8], [-16, 8], [-4, 14], [-6, 26]], [[-16, 8], [-24, 18], [-36, 18]]]) {
+          ctx.beginPath();
+          for (const [px, py] of pts) ctx.lineTo(px, py);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(-9, -20, 5.5, 0, 7);
+        ctx.fill();
+        ctx.fillRect(16, -26, 30, 52);
+      } else if (k === 2) {
+        ctx.font = `800 50px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SOS', 0, 3);
+      } else {
+        ctx.fillRect(-9, -12, 18, 36);
+        ctx.fillRect(-4, -22, 8, 9);
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (const [px, py] of [[4, -18], [18, -16], [22, 0]]) ctx.lineTo(px, py);
+        ctx.stroke();
+      }
+    }
+    c.restore();
+    e.restore();
+  }
+  // Stripes for the end of a wall and the outside of a corner.
+  const h = Panel.Hazard * R;
+  fill(c, 'rgb(236,228,214)', 0, h, N, R);
+  c.fillStyle = 'rgb(190,34,30)';
+  for (let k = 0; k < 8; k++) {
+    c.beginPath();
+    for (const [px, py] of [[0, 0], [32, 0], [0, R], [-32, R]]) c.lineTo(k * 64 + 32 + px, h + py);
+    c.fill();
+  }
+  fill(e, 'rgb(40,40,40)', 0, h, N, R);
+  // The embankment has waves cast into its wall.
+  wall(Panel.Waves);
+  const w0 = Panel.Waves * R;
+  for (const [dy, colour, size] of [[24, 'rgba(96,92,98,0.5)', 5], [21, 'rgba(238,232,224,0.8)', 4], [38, 'rgba(96,92,98,0.4)', 4], [35.5, 'rgba(230,224,218,0.6)', 3]] as const) {
+    c.strokeStyle = colour;
+    c.lineWidth = size;
+    c.beginPath();
+    for (let x = -8; x <= N + 8; x += 4) c.lineTo(x, w0 + dy + 5 * Math.sin((x / N) * Math.PI * 16));
+    c.stroke();
+  }
+};
+
 const plain: Painter = (b) => {
   fill(b.c, 'rgb(244,244,244)');
   grain(b, 900, 10, 'rgba(214,214,214,0.35)', 'rgba(255,255,255,0.5)');
 };
 
-const PAINTERS: Record<Skin, Painter> = {
-  [Skin.Plain]: plain, [Skin.Office]: office, [Skin.Flats]: flats, [Skin.Hotel]: hotel, [Skin.Old]: old, [Skin.Tower]: tower, [Skin.Shops]: SHOP_KINDS[0], [Skin.Bars]: SHOP_KINDS[1], [Skin.Corners]: SHOP_KINDS[2], [Skin.Lobbies]: SHOP_KINDS[3], [Skin.Boxes]: boxes,
-  [Skin.Paving]: paving, [Skin.Steel]: steel, [Skin.Far]: far, [Skin.SignsWide]: signsWide, [Skin.SignsTall]: signsTall, [Skin.Posters]: posters, [Skin.Titles]: titles,
+const PAINTERS: Partial<Record<Skin, Painter>> = {
+  [Skin.Plain]: plain, [Skin.Office]: office, [Skin.Flats]: flats, [Skin.Hotel]: hotel, [Skin.Old]: old, [Skin.Tower]: tower, [Skin.Boxes]: boxes,
+  [Skin.Paving]: paving, [Skin.Steel]: steel, [Skin.Far]: far, [Skin.Tiles]: tiles, [Skin.Panels]: panels, [Skin.SignsWide]: signsWide, [Skin.SignsTall]: signsTall, [Skin.Posters]: posters, [Skin.Titles]: titles,
 };
 
-export function cityAtlas(): DataArrayTexture {
+/** Shop skins, one after the other in the enum. */
+const FIRST_SHOP = Skin.Shops, LAST_SHOP = Skin.Lobbies;
+/** Sheets of a kind of shop in `rooms`, all but the facade. */
+export const ROOM_SHEETS = SHEETS - 1;
+/** A little light reaches everything in a room. */
+const DIM = 0.05;
+
+export interface CityAtlas {
+  /** One layer per `Skin`. */
+  skins: DataArrayTexture;
+  /** What is behind the glass, `ROOM_SHEETS` layers per kind of shop: light that comes from there, times what of it is covered (alpha). */
+  rooms: DataArrayTexture;
+}
+
+const arrayTexture = (data: Uint8Array<ArrayBuffer>, layers: number): DataArrayTexture => {
+  const t = new DataArrayTexture(data, N, N, layers);
+  t.format = RGBAFormat;
+  t.type = UnsignedByteType;
+  t.colorSpace = SRGBColorSpace;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+};
+
+export function cityAtlas(): CityAtlas {
+  const kinds = LAST_SHOP - FIRST_SHOP + 1;
   const data = new Uint8Array(N * N * 4 * LAYERS), texels = new Uint32Array(data.buffer);
+  const inner = new Uint8Array(N * N * 4 * kinds * ROOM_SHEETS);
   const canvas = (): CanvasRenderingContext2D => {
     const el = document.createElement('canvas');
     el.width = el.height = N;
     return el.getContext('2d', { willReadFrequently: true })!;
   };
-  const c = canvas(), e = canvas();
+  const sheets: Canvas2[] = Array.from({ length: SHEETS }, () => ({ c: canvas(), e: canvas() })), [{ c, e }] = sheets;
+  const pixels = (from: CanvasRenderingContext2D): Uint8ClampedArray => from.getImageData(0, 0, N, N).data;
+  /** Rows go bottom up, as v does; the light goes to the byte of the opacity. */
+  const store = (layer: Skin): void => {
+    const colour = new Uint32Array(pixels(c).buffer), light = new Uint32Array(pixels(e).buffer);
+    for (let y = 0; y < N; y++) {
+      const from = (N - 1 - y) * N, to = (layer * N + y) * N;
+      for (let x = 0; x < N; x++) texels[to + x] = (colour[from + x] & 0xffffff) | ((light[from + x] & 255) << 24);
+    }
+  };
+  const linear = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+  const STEPS = 4095, back = Uint8Array.from({ length: STEPS + 1 }, (_, i) => Math.round(255 * (i / STEPS <= 0.0031308 ? (i / STEPS) * 12.92 : 1.055 * (i / STEPS) ** (1 / 2.4) - 0.055)));
+  /** Colour times light times cover, so that it blends right at any size. */
+  const storeRoom = (layer: number, { c, e }: Canvas2): void => {
+    const colour = pixels(c), light = pixels(e);
+    for (let y = 0; y < N; y++) {
+      let from = (N - 1 - y) * N * 4, to = (layer * N + y) * N * 4;
+      for (let x = 0; x < N; x++, from += 4, to += 4) {
+        const a = colour[from + 3];
+        if (!a) continue;
+        const k = ((DIM + ((1 - DIM) * light[from]) / 255) * a * STEPS) / 255;
+        inner[to] = back[(linear[colour[from]] * k) | 0];
+        inner[to + 1] = back[(linear[colour[from + 1]] * k) | 0];
+        inner[to + 2] = back[(linear[colour[from + 2]] * k) | 0];
+        inner[to + 3] = a;
+      }
+    }
+  };
   const paint = (layer: Skin): void => {
-    const rng = makeRng(700 + layer);
+    const rng = makeRng(700 + layer), kind = layer - FIRST_SHOP;
+    if (kind >= 0 && kind < kinds) {
+      for (const s of sheets) for (const ctx of [s.c, s.e]) ctx.clearRect(0, 0, N, N);
+      paintShops(kind, sheets, rng);
+      store(layer);
+      inner.fill(0, kind * ROOM_SHEETS * N * N * 4, (kind + 1) * ROOM_SHEETS * N * N * 4);
+      for (let k = Sheet.Near; k < SHEETS; k++) storeRoom(kind * ROOM_SHEETS + k - 1, sheets[k]);
+      return;
+    }
     fill(e, '#000');
     const lit: Brush['lit'] = (x, y, w, h, colour, strength = 1) => {
       fill(c, colour, x, y, w, h);
       const v = Math.round(255 * strength);
       fill(e, `rgb(${v},${v},${v})`, x, y, w, h);
     };
-    PAINTERS[layer]({ c, e, rng, lit, pick: (a) => a[Math.floor(rng() * a.length)] });
-    const read = (from: CanvasRenderingContext2D): Uint32Array => new Uint32Array(from.getImageData(0, 0, N, N).data.buffer);
-    const colour = read(c), light = read(e);
-    // Rows go bottom up, as v does; the light goes to the byte of the opacity.
-    for (let y = 0; y < N; y++) {
-      const from = (N - 1 - y) * N, to = (layer * N + y) * N;
-      for (let x = 0; x < N; x++) texels[to + x] = (colour[from + x] & 0xffffff) | ((light[from + x] & 255) << 24);
-    }
+    PAINTERS[layer]!({ c, e, rng, lit, pick: (a) => a[Math.floor(rng() * a.length)] });
+    store(layer);
   };
   for (let l = 0; l < LAYERS; l++) paint(l);
-  const t = new DataArrayTexture(data, N, N, LAYERS);
-  t.format = RGBAFormat;
-  t.type = UnsignedByteType;
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.magFilter = LinearFilter;
-  t.minFilter = LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
+  const skins = arrayTexture(data, LAYERS), rooms = arrayTexture(inner, kinds * ROOM_SHEETS);
+  skins.wrapS = skins.wrapT = RepeatWrapping;
   const font = `800 40px ${FONT}`;
   if (!document.fonts.check(font, 'Sю'))
     void Promise.all([document.fonts.load(font, 'Sю'), document.fonts.load(`italic ${font}`, 'Sю')]).then(() => {
       for (let l = FIRST_LETTERED; l < LAYERS; l++) paint(l);
       for (const l of [Skin.Shops, Skin.Bars, Skin.Corners, Skin.Lobbies, Skin.Boxes]) paint(l);
-      t.needsUpdate = true;
+      skins.needsUpdate = rooms.needsUpdate = true;
     });
-  return t;
+  return { skins, rooms };
 }
