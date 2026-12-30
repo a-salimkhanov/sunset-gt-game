@@ -93,6 +93,8 @@ export class Vehicle {
   readonly ground: GroundSample = makeGroundSample();
   /** Set while hill hold keeps a stopped car from rolling. */
   holding = false;
+  /** Share of the oncoming air taken away by a car in front, 0 in clean air. World sets it every step. */
+  draft = 0;
 
   private readonly wheelGround: GroundSample[] = [0, 1, 2, 3].map(makeGroundSample);
   private readonly driveShare: number[];
@@ -192,6 +194,10 @@ export class Vehicle {
     this.accelLat = this.accelLong = 0;
     this.speed = 0;
     this.holding = true;
+    this.limiting = false;
+    this.tcCut = 1;
+    this.throttle = this.brake = this.engineTorque = this.draft = 0;
+    Object.assign(this.controls, makeControls());
   }
 
   /** Sets a rolling start: forward speed, matching wheel speed and gear. */
@@ -358,13 +364,13 @@ export class Vehicle {
     const v2 = dot(vel, vel);
     const v = Math.sqrt(v2);
     const qdyn = 0.5 * AIR_DENSITY;
-    const drag = qdyn * spec.aero.cdA * v;
+    const drag = qdyn * spec.aero.cdA * v * (1 - this.draft);
     force.x -= drag * vel.x;
     force.y -= drag * vel.y;
     force.z -= drag * vel.z;
     const vf2 = this.speed * this.speed;
     for (const [cl, z] of [[spec.aero.clAFront, wheels[0].z], [spec.aero.clARear, wheels[2].z]] as const) {
-      const lift = qdyn * cl * vf2;
+      const lift = qdyn * cl * vf2 * (1 - 0.4 * this.draft);
       const p = this.localToWorld(this.tmp, 0, 0, z);
       this.addForceAt(p.x, p.y, p.z, up.x * lift, up.y * lift, up.z * lift);
     }

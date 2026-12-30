@@ -91,7 +91,7 @@ export interface Assists {
 export type SimEvent =
   | { type: 'shift'; car: number; from: number; to: number }
   | { type: 'limiter'; car: number }
-  | { type: 'impact'; car: number; x: number; y: number; z: number; /** N·s */ impulse: number; /** m/s into the wall */ speed: number; with: 'barrier' | 'ground' | 'car' }
+  | { type: 'impact'; car: number; x: number; y: number; z: number; /** N·s */ impulse: number; /** m/s into the wall */ speed: number; with: 'barrier' | 'ground' | 'car'; /** Index of the other car. */ other?: number }
   | { type: 'skidStart'; car: number; wheel: number; surface: Surface }
   | { type: 'skidEnd'; car: number; wheel: number }
   | { type: 'surface'; car: number; wheel: number; from: Surface; to: Surface };

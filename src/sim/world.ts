@@ -1,4 +1,5 @@
 import { collideBarriers, collideShell } from './collision';
+import { CarContacts, wakes } from './contact';
 import { validateSpec, type CarSpec } from './spec';
 import { SIM_DT, type Assists, type GroundQuery, type SimEvent } from './types';
 import { Vehicle } from './vehicle';
@@ -16,6 +17,7 @@ export class World {
   /** Events of the last step only. */
   readonly events: SimEvent[] = [];
   tick = 0;
+  private readonly contacts = new CarContacts();
 
   constructor(readonly ground: GroundQuery) {}
 
@@ -31,8 +33,9 @@ export class World {
 
   step(): void {
     this.events.length = 0;
+    wakes(this.cars);
     for (const car of this.cars) car.step(this.ground, this.afterSubstep);
-    // Car-to-car contacts belong here, after every car has moved.
+    this.contacts.step(this.cars, this.emit);
     for (const car of this.cars) {
       car.controls.shiftUp = false;
       car.controls.shiftDown = false;
