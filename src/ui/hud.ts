@@ -1,7 +1,10 @@
 import { S } from '../core/carstate';
 import { formatTime } from '../game/laps';
+import type { TestRun } from '../career/licences';
 import type { Participant, Session } from '../game/session';
 import { el, setText, svg } from './dom';
+import { chip, medal, seconds } from './kit';
+import { trackShape } from './map';
 import { T } from './strings';
 
 /** Dial geometry: degrees clockwise from straight down. */
@@ -22,7 +25,19 @@ const arc = (from: number, to: number, r: number): string => {
 /** Text changes at most this often, s: repainting it every frame costs whole milliseconds. */
 const TEXT_PERIOD = 0.045;
 
-/** In-race overlay: tachometer with speed and gear, lap times, track map. */
+/** Seconds the green lamps stay after the start. */
+const GREEN = 1.3;
+
+interface RaceBlock {
+  session: Session;
+  /** Rows of the order, first place on top; `cars` are the names by participant. */
+  rows: { root: HTMLElement; chip: HTMLElement; name: HTMLElement; gap: HTMLElement }[];
+  names: string[];
+  dots: HTMLElement[];
+  lastLap: boolean;
+}
+
+/** Overlay on the road: tachometer with speed and gear, lap times, map, and the race or the licence test. */
 export class Hud {
   readonly root = el('div.hud');
   private readonly speed = el('b.speed', {}, '0');
@@ -44,13 +59,33 @@ export class Hud {
   private messageLeft = 0;
   private maxRpm = 8000;
 
+  private readonly times: HTMLElement;
+  private readonly place = el('b');
+  private readonly field = el('span');
+  private readonly raceLap = el('b');
+  private readonly order = el('div.order');
+  private readonly raceBox: HTMLElement;
+  private readonly lamps = el('div.lamps', {}, el('i'), el('i'), el('i'));
+  private readonly testBox = el('div.test');
+  private readonly clock = el('b.clock');
+  private readonly aim = el('div.aim');
+  private aimText = '';
+  private clockAt = -1;
+  private raceBlock: RaceBlock | null = null;
+
   constructor() {
     const row = (label: string, value: HTMLElement, cls = ''): HTMLElement => el(`div.row${cls}` as 'div', {}, el('span', {}, label), value);
     this.dial = el('div.dial');
     this.map = el('div.map');
+    this.times = el('div.times', {}, row(T.lap, this.lapNo), row(T.time, this.now, '.now'), row(T.best, this.best, '.best'), row(T.last, this.last));
+    this.raceBox = el('div.race', {}, el('div.place', {}, this.place, this.field), el('div.lap', {}, el('span', {}, T.lap), this.raceLap), this.order);
     this.root.append(
-      el('div.times', {}, row(T.lap, this.lapNo), row(T.time, this.now, '.now'), row(T.best, this.best, '.best'), row(T.last, this.last)),
+      this.times,
+      this.raceBox,
+      this.testBox,
       this.map,
+      this.lamps,
+      this.aim,
       this.message,
       el('div.cluster', {}, this.dial, el('div.readout', {}, this.speed, el('span.unit', {}, T.kmh)), el('div.gearbox', {}, this.gear, this.mode)),
     );
@@ -83,29 +118,104 @@ export class Hud {
     this.dial.replaceChildren(face, this.needle);
 
     const { track } = session;
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, d = '';
-    for (let i = 0; i < track.count; i += 4) {
-      const x = track.px[i], z = track.pz[i];
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minZ = Math.min(minZ, z);
-      maxZ = Math.max(maxZ, z);
-      d += `${i ? 'L' : 'M'}${x.toFixed(0)} ${z.toFixed(0)}`;
-    }
-    const pad = 40;
-    const w = maxX - minX + pad * 2, h = maxZ - minZ + pad * 2;
-    this.toMap = (x, z) => [((x - minX + pad) / w) * 100, ((z - minZ + pad) / w) * 100];
-    const view = svg('svg', { viewBox: `${minX - pad} ${minZ - pad} ${w} ${h}` });
+    const shape = trackShape(track);
+    this.toMap = (x, z) => [((x - shape.x) / shape.w) * 100, ((z - shape.z) / shape.w) * 100];
+    const view = svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}` });
     const lx = track.tz[0], lz = -track.tx[0];
     view.append(
-      svg('path', { d: `${d}Z`, class: 'halo' }),
-      svg('path', { d: `${d}Z`, class: 'road' }),
+      svg('path', { d: shape.d, class: 'halo' }),
+      svg('path', { d: shape.d, class: 'road' }),
       svg('line', { x1: track.px[0] - lx * 26, y1: track.pz[0] - lz * 26, x2: track.px[0] + lx * 26, y2: track.pz[0] + lz * 26, class: 'line' }),
     );
     this.map.replaceChildren(view, this.dot);
     this.textIn = 0;
     this.message.classList.remove('on');
     this.messageLeft = 0;
+    this.raceBlock = null;
+    this.times.hidden = false;
+    this.times.classList.remove('short');
+    this.raceBox.hidden = this.testBox.hidden = this.lamps.hidden = this.aim.hidden = true;
+  }
+
+  /** Switches the overlay to a race. Call after `attach`; `name` gives the driver of a participant. */
+  race(session: Session, name: (index: number) => string): void {
+    if (!session.race) return;
+    const rows = session.participants.map(() => {
+      const row = { root: el('div'), chip: chip('#000'), name: el('span'), gap: el('b') };
+      row.root.append(row.chip, row.name, row.gap);
+      return row;
+    });
+    this.order.replaceChildren(...rows.map((r) => r.root));
+    const dots = session.participants.slice(1).map((p) => el('i.rival', { style: `--c:${p.entry.paint ?? p.entry.spec.paint}` }));
+    this.dot.before(...dots);
+    this.raceBlock = { session, rows, names: session.participants.map((p) => name(p.index)), dots, lastLap: false };
+    setText(this.field, T.hud.of(session.participants.length));
+    this.times.classList.add('short');
+    this.raceBox.hidden = this.lamps.hidden = false;
+    this.updateRace(this.raceBlock);
+  }
+
+  private updateRace(block: RaceBlock): void {
+    const { session, rows, names, dots } = block;
+    const race = session.race!;
+    const at = race.standings.findIndex((st) => st.index === 0);
+    const me = race.standings[at];
+    setText(this.place, String(me.position));
+    setText(this.raceLap, `${me.lap}/${race.rules.laps}`);
+    race.standings.forEach((st, i) => {
+      const row = rows[i];
+      const { entry } = session.participants[st.index];
+      row.chip.style.setProperty('--c', entry.paint ?? entry.spec.paint);
+      row.root.className = st.index === 0 ? 'me' : '';
+      setText(row.name, names[st.index]);
+      // Gaps are from the player: that is what matters while driving. Behind the wheel a tenth is exact enough.
+      const gap = st.finish !== null && me.finish !== null ? st.finish - me.finish : st.gap - me.gap;
+      setText(row.gap, st.index === 0 || race.phase === 'grid' ? '' : `${gap < 0 ? '−' : '+'}${Math.abs(gap).toFixed(1).replace('.', ',')}`);
+    });
+    dots.forEach((dot, i) => {
+      const { state } = session.participants[i + 1];
+      const [x, y] = this.toMap(state[S.x], state[S.z]);
+      dot.style.transform = `translate(${x.toFixed(2)}cqw, ${y.toFixed(2)}cqw)`;
+    });
+    const green = race.phase !== 'grid';
+    this.lamps.hidden = green && race.time > GREEN;
+    this.lamps.classList.toggle('green', green);
+    [...this.lamps.children].forEach((lamp, i) => lamp.classList.toggle('on', green || race.countdown <= race.rules.countdown - i * (race.rules.countdown / 3) - 0.01));
+    if (green && race.time < 0.1) this.say(T.hud.go, GREEN);
+    if (!block.lastLap && race.rules.laps > 1 && me.lap === race.rules.laps) {
+      block.lastLap = true;
+      this.say(T.hud.finalLap, 2.5);
+    }
+  }
+
+  /** Switches the overlay to a licence test: its name and the times of gold, silver and bronze. */
+  test(run: TestRun, title: string, medals: readonly number[]): void {
+    this.times.hidden = true;
+    this.testBox.hidden = false;
+    this.testBox.replaceChildren(
+      el('p', {}, title), this.clock,
+      el('div.medals', {}, ...medals.map((t, i) => el('span', {}, medal(3 - i), seconds(t)))),
+    );
+    this.aimText = '';
+    this.clockAt = -1;
+    this.message.classList.remove('on');
+    this.messageLeft = 0;
+    this.showTest(run, 0, medals);
+  }
+
+  /** Once a frame while a test runs. */
+  showTest(run: TestRun, speed: number, medals: readonly number[]): void {
+    if (run.phase === 'running' && run.time - this.clockAt < TEXT_PERIOD) return;
+    this.clockAt = run.done ? -1 : run.time;
+    const { zone } = run.test;
+    const left = run.distance - run.progress;
+    this.aim.hidden = run.done;
+    const inZone = zone !== undefined && left <= 0;
+    const text = run.phase === 'ready' ? T.hud.ready : inZone ? T.hud.inZone : `${zone === undefined ? T.hud.toFinish : T.hud.toZone} ${T.school.distance(left)}`;
+    if (text !== this.aimText) setText(this.aim, (this.aimText = text));
+    this.aim.classList.toggle('hot', inZone && speed > 0.3);
+    setText(this.clock, seconds(run.time));
+    this.testBox.querySelectorAll('.medals span').forEach((n, i) => n.classList.toggle('gone', run.time > medals[i]));
   }
 
   say(text: string, seconds = 2.2): void {
@@ -123,12 +233,13 @@ export class Hud {
     if (this.messageLeft > 0 && (this.messageLeft -= dt) <= 0) this.message.classList.remove('on');
     if ((this.textIn -= dt) > 0) return;
     this.textIn = TEXT_PERIOD;
+    if (this.raceBlock) this.updateRace(this.raceBlock);
     setText(this.speed, String(Math.round(Math.abs(state[S.speed]) * 3.6)));
     const gear = state[S.gear];
     setText(this.gear, gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear));
     setText(this.mode, `${car.assists.automatic ? T.auto : T.manual}${car.assists.tractionControl > 0 ? ` ${T.tc}` : ''}`);
     this.dial.classList.toggle('shift', state[S.rpm] > car.spec.engine.redlineRpm * 0.97);
-    setText(this.now, laps.running ? formatTime(laps.current) : T.outLap);
+    setText(this.now, laps.running ? formatTime(laps.current) : this.raceBlock ? formatTime(0) : T.outLap);
     setText(this.best, formatTime(laps.best));
     setText(this.last, formatTime(laps.last));
     setText(this.lapNo, String(laps.laps + (laps.running ? 1 : 0)));

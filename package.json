@@ -12,6 +12,8 @@
     "test:watch": "vitest",
     "report": "node tools/report.mjs",
     "sound": "node tools/sound.mjs",
+    "medals": "node tools/medals.mjs",
+    "economy": "node tools/economy.mjs",
     "models": "bash tools/blender/build.sh"
   },
   "dependencies": {

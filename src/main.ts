@@ -1,6 +1,7 @@
 import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
 import '@fontsource-variable/sofia-sans-extra-condensed/wght-italic.css';
 import './ui/style.css';
+import './ui/menu.css';
 import { App } from './app/app';
 import { installHook } from './debug/hook';
 import { el } from './ui/dom';
