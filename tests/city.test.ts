@@ -1,3 +1,4 @@
+import { Group, MeshBasicMaterial, Scene, type Mesh, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Autopilot } from '../src/ai/autopilot';
 import { createRivals } from '../src/ai/rivals';
@@ -9,6 +10,7 @@ import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
 import { TUNNEL, inside } from '../src/render/world/city/layout';
 import { placeLamps } from '../src/render/world/city/lighting';
 import type { Around } from '../src/render/world/city/lamps';
+import { roomReach } from '../src/render/world/city/fabric';
 import { Movers } from '../src/render/world/city/movers';
 import { Site } from '../src/render/world/city/site';
 import { RacingLine } from '../src/track/line';
@@ -20,7 +22,7 @@ const track = new Track(TRACKS.find((t) => t.id === 'neon-bay')!);
 describe('Neon Bay', () => {
   const site = new Site(track);
   // In the order of `buildCity`: the viaduct is there before the houses.
-  new Movers(site);
+  const movers = new Movers(site);
   const viaduct = site.hulls.length;
   planLandmarks(site, new Crowd(site));
   placeLamps(site);
@@ -52,6 +54,42 @@ describe('Neon Bay', () => {
         expect(Math.abs(dx * h.cos - dz * h.sin) < h.w / 2 && Math.abs(dx * h.sin + dz * h.cos) < h.d / 2, `house at s ${o.s.toFixed(0)}`).toBe(false);
       }
     }
+  });
+
+  it('the airliner comes and goes without a flash, and its belly lamp blinks', () => {
+    const plain = new MeshBasicMaterial() as unknown as ShaderMaterial;
+    movers.build(plain, plain, plain, new Group(), new Scene());
+    const { plane } = movers as unknown as { plane: Mesh }, light = plane.geometry.getAttribute('light');
+    const now = (): { x: number; z: number; on: number } => ({ x: plane.matrix.elements[12], z: plane.matrix.elements[14], on: plane.visible ? light.getX(8) : 0 });
+    movers.move(0);
+    let last = now(), dark = 0, blinks = false;
+    for (let t = 0.1; t < 260; t += 0.1) {
+      movers.move(t);
+      const at = now();
+      if (at.on && last.on) expect(Math.hypot(at.x - last.x, at.z - last.z), `${t.toFixed(1)} s`).toBeLessThan(10);
+      expect(Math.abs(at.on - last.on), `${t.toFixed(1)} s`).toBeLessThan(0.1);
+      if (!at.on) dark += 0.1;
+      // The shader lets pure red lamps blink: see `cityMaterials`.
+      for (let i = 0; i < light.count; i++) blinks ||= light.getX(i) > 0.8 && light.getY(i) + light.getZ(i) < 0.15;
+      last = at;
+    }
+    expect(dark).toBeGreaterThan(80);
+    expect(blinks).toBe(true);
+    // The clock may run backwards, and everything is back where it was.
+    movers.move(20);
+    const there = now();
+    movers.move(130);
+    movers.move(20);
+    expect(now()).toEqual(there);
+  });
+
+  it('a look straight into a shop window reaches the back wall, whatever the last digit of its slope', () => {
+    // The formula of the shader, as JavaScript.
+    const reach = new Function('slope', 'p', 'lo', 'hi', 'max', 'min', `return ${roomReach('slope', 'p', 'lo', 'hi')};`) as (slope: number, p: number, lo: number, hi: number, max: typeof Math.max, min: typeof Math.min) => number;
+    for (const slope of [0, 1e-7, 1e-5, 9e-5, 2e-4])
+      for (const s of [slope, -slope]) for (const p of [0.11, 0.34, 0.5, 0.79]) expect(reach(s, p, 0.1, 0.8, Math.max, Math.min), `slope ${s}, at ${p}`).toBeGreaterThan(3);
+    expect(reach(0.1, 0.5, 0.1, 0.8, Math.max, Math.min)).toBeCloseTo(3);
+    expect(reach(-0.1, 0.5, 0.1, 0.8, Math.max, Math.min)).toBeCloseTo(4);
   });
 
   it('the echo of the engine is on where the tunnel stands', () => {

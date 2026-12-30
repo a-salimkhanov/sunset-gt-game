@@ -73,7 +73,7 @@ class Show {
     if (jump || playback.scrubbing) this.cut();
     // Contacts are heard and seen only at a natural pace, forwards.
     now.cut = jump || playback.scrubbing;
-    now.pace = playback.scrubbing ? 0 : playback.rate;
+    now.pace = playback.scrubbing || playback.resting ? 0 : playback.rate;
     now.dt = now.cut ? 0 : passed;
     if (now.dt > 0) this.log.between(this.origin + was, this.origin + playback.time, now.impacts);
     else now.impacts.length = 0;

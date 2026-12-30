@@ -122,9 +122,11 @@ export class Session {
       const d = this.track.delta(c.ground.s, s), v = Math.max(0, c.speed);
       return d > 0 && d < v * 0.5 + (v * v) / 16;
     });
-    // Who is too close to brake has already chosen his way past: the car only turns round where it stands.
-    // With a clear road it goes to the middle, or to either side of it.
-    const sides = coming ? [clamp(lateral, barrierRight + 1.3, barrierLeft - 1.3)] : [0, 2.6, -2.6];
+    // With a clear road the car goes to the middle, or to either side of it. Who is too close to brake has already
+    // chosen his way past a car that stands: it only turns round where it is. He counts on one that still slides to
+    // go on, so that one makes room for him, at the wall away from the racing line.
+    const left = barrierLeft - 1.3, right = barrierRight + 1.3, sliding = Math.hypot(car.vel.x, car.vel.z) > 5;
+    const sides = !coming ? [0, 2.6, -2.6] : sliding ? [this.line.offsetAt(s) > 0 ? right : left] : [clamp(lateral, right, left)];
     // Not on top of somebody: the best side first, then the others, then a little further back.
     for (let i = 0; i < sides.length * 4; i++) {
       const at = s - Math.floor(i / sides.length) * 7, side = sides[i % sides.length];

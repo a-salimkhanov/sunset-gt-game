@@ -92,6 +92,23 @@ describe('clock of a replay', () => {
     }
     expect([jumps, back]).toEqual([2, 1]);
   });
+  it('says when it stands on the last picture, whatever keys are pressed: nothing should sound then', () => {
+    const p = new Playback(5, 4.5);
+    let still = 0;
+    for (let i = 0; i < 60 * 2; i++) {
+      if (i === 60) p.hold(1);
+      const passed = p.step(1 / 60);
+      if (i && !passed) {
+        still++;
+        expect(p.resting).toBe(true);
+      }
+    }
+    expect(still).toBeGreaterThan(60);
+    p.release();
+    p.tap(-1);
+    p.step(1 / 60);
+    expect(p.resting).toBe(false);
+  });
   it('reports a jump exactly once and starts over at the end', () => {
     const p = new Playback(5, 0);
     expect(p.step(1 / 60)).toBe(0);

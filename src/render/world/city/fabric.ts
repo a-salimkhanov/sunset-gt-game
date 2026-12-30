@@ -257,6 +257,13 @@ const VERTEX = /* glsl */ `
     #include <fog_vertex>
   }`;
 
+/**
+ * Metres into the room until a look leaves the window's outline `lo`..`hi`, along one axis. Straight ahead that is far
+ * away: the divisor keeps its sign, or the row of pixels at eye level stops right behind the glass and goes dark.
+ */
+export const roomReach = (slope: string, p: string, lo: string, hi: string): string =>
+  `( ${slope} > 0.0 ? ( ${hi} - ${p} ) / max( ${slope}, 1e-4 ) : ( ${lo} - ${p} ) / min( ${slope}, -1e-4 ) )`;
+
 const FRAGMENT = /* glsl */ `
   precision highp sampler2DArray;
   #include <common>
@@ -294,8 +301,8 @@ const FRAGMENT = /* glsl */ `
       vec2 n = vec2( sin( vExtra ), cos( vExtra ) );
       // Parts of the field per metre into the room.
       vec2 slope = vec2( dot( way.xz, vec2( n.y, - n.x ) ), way.y ) / max( 0.08 * length( way ), - dot( way.xz, n ) ) / vec2( 6.0, 4.4 );
-      float side = ( ( slope.x > 0.0 ? box.z : box.x ) - p.x ) / ( abs( slope.x ) > 1e-4 ? slope.x : 1e-4 );
-      float level = ( ( slope.y > 0.0 ? box.w : box.y ) - p.y ) / ( abs( slope.y ) > 1e-4 ? slope.y : 1e-4 );
+      float side = ${roomReach('slope.x', 'p.x', 'box.x', 'box.z')};
+      float level = ${roomReach('slope.y', 'p.y', 'box.y', 'box.w')};
       float d = max( 0.0, min( deep, min( side, level ) ) );
       vec2 h = p + slope * d;
       float shade = 1.0 - 0.10 * ( deep - d );
