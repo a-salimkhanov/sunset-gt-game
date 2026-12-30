@@ -17,6 +17,7 @@ const ARC = 1.05;
 
 /** How far ahead he sees a slide coming, s. */
 const CATCH = 0.12;
+const TAIL = 0.25;
 /** How fast he gives way to somebody alongside, m/s. */
 const GIVE = 6;
 
@@ -272,8 +273,8 @@ export class Autopilot implements Driver {
     const y = car.ground.lateral, aim = this.mixed(car.ground.s + v * 0.6);
     if (this.tactics.others.some((o) => Math.abs(o.along) < o.long + 4 && (o.lateral - y) * (aim - y) > 0 && Math.abs(aim - y) > Math.abs(o.lateral - y) - o.wide))
       want = Math.min(want, this.strip(y, s + v * 0.12) * this.pace);
-    // Side by side he leans on the tyres a little harder.
-    if (this.path !== LINE && this.tactics.others.some((o) => o.along > -o.long && o.along < o.long + 12)) want *= 1 + 0.025 * this.tactics.nerve;
+    // Side by side he leans on the tyres a little harder, as far as he has something in hand.
+    if (this.path !== LINE && this.tactics.others.some((o) => o.along > -o.long && o.along < o.long + 12)) want *= 1 + clamp((0.97 - this.skill) * 0.25, 0, 0.025) * this.tactics.nerve;
     return Math.min(want, this.trafficLimit(car, v));
   }
 
@@ -328,8 +329,8 @@ export class Autopilot implements Driver {
     const use = saturate((v * Math.abs(car.angVel.y)) / (GRAVITY * car.spec.tires.front.mu * 0.92));
     if (p < 0 && use > 0.5) p = err > -0.5 ? 0.1 : Math.max(p, -Math.max(0.25, Math.sqrt(1 - use * use)));
     // The tail starts to come round: off the brakes before it does. Next to others he takes no chances.
-    const tail = Math.abs(this.drift + this.sliding * CATCH) - (this.mix[LINE] < 1 ? 0.06 : 0.09);
-    if (p < 0 && v > 7 && tail > 0) p = Math.max(p, tail > 0.05 ? 0.06 : -0.25 * (1 - tail / 0.05));
+    const tail = Math.abs(this.drift + this.sliding * TAIL) - (this.mix[LINE] < 1 ? 0.08 : 0.1);
+    if (p < 0 && v > 7 && tail > 0) p = Math.max(p, tail > 0.06 ? 0.06 : -0.25 * (1 - tail / 0.06));
     // Two wheels on the grass and a full brake pedal end in a spin.
     if (p < -0.25 && car.wheels[0].surface !== car.wheels[1].surface) p = -0.25;
     // Ease off while the driven end is sliding.

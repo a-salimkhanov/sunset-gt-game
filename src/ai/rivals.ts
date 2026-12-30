@@ -76,7 +76,7 @@ export function createRivals({ line, player, pool, count, difficulty, seed }: Ri
     const temper = draw(tempers, rng);
     const level = lerp(0.74, 0.96, clamp(difficulty, 0, 1));
     const skill = clamp(level + (rng() - 0.6) * 0.05 + clamp((off / mine) * 0.6, -0.04, 0.04), 0.68, 0.98);
-    const who: Character = { ...temper, errors: temper.errors * (1.35 - 0.7 * difficulty), reaction: temper.reaction * (1.4 - 0.8 * difficulty) };
+    const who: Character = { ...temper, errors: temper.errors * (1.35 - difficulty), reaction: temper.reaction * (1.4 - 0.8 * difficulty) };
     return {
       spec, name: draw(names, rng), paint: plain ? spec.paint : draw(paints, rng),
       driver: new Autopilot(line, spec, skill, who, Math.imul(seed + 7, 2654435761) + i),
