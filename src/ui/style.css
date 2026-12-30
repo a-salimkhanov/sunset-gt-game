@@ -39,6 +39,16 @@ body {
   display: block;
 }
 
+/* Keys or a pad are in use: a resting mouse neither shows nor marks what lies under it. */
+.no-pointer,
+.no-pointer * {
+  cursor: none !important;
+}
+
+.no-pointer #ui * {
+  pointer-events: none;
+}
+
 #ui {
   position: fixed;
   inset: 0;

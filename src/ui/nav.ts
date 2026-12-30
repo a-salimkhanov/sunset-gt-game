@@ -124,6 +124,8 @@ export class Nav {
       if (ahead < -Math.min(from.height, r.height) * 0.3) continue;
       const [a0, a1, b0, b1] = sideways ? [from.top, from.bottom, r.top, r.bottom] : [from.left, from.right, r.left, r.right];
       const miss = Math.max(0, b0 - a1, a0 - b1);
+      // Down from the last row of a page must not end in the list beside it and change the page.
+      if (!sideways && miss > 0 && items.get(n)?.calm && !items.get(this.current!)?.calm) continue;
       const centre = Math.abs((a0 + a1) / 2 - (b0 + b1) / 2);
       const s = Math.max(0, ahead) + miss * 2.5 + centre * 0.12;
       if (s < score) [best, score] = [n, s];

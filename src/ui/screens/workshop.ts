@@ -106,11 +106,13 @@ export class WorkshopScreen extends Screen {
 
   private take(slot: Slot, stage: number): void {
     const { career, car, front } = this;
+    // A second press right after buying must not take the part off again: the factory row does that.
+    if ((car.fitted[slot] ?? 0) === stage) return;
     if (!career.owns(car, slot, stage)) {
       const lack = partPrice(car.model, slot, stage) - career.state.credits;
       if (lack > 0) return front.say(T.noMoney(lack));
       career.buyPart(car.uid, slot, stage);
-    } else career.fit(car.uid, slot, (car.fitted[slot] ?? 0) === stage ? 0 : stage);
+    } else career.fit(car.uid, slot, stage);
     this.present();
     this.refresh();
   }

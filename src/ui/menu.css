@@ -163,9 +163,11 @@
   .note {
     position: absolute;
     left: 50%;
-    top: 11vh;
+    /* In the title bar, where no screen has anything to read. */
+    top: 2.6vh;
     z-index: 3;
     padding: 0.35em 1.2em 0.42em;
+    white-space: nowrap;
     background: var(--amber);
     color: var(--ink);
     font: italic 780 1.9em/1.1 var(--font);

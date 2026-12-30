@@ -14,6 +14,7 @@ import { Devices, type Action } from '../input/devices';
 import { PlayerDriver } from '../input/player';
 import { CarView, loadCarModel } from '../render/cars';
 import { LOOKS, createPost, type Look, type PostPipeline } from '../render/post';
+import { Quality, SHARPNESS, type Sharpness } from '../render/quality';
 import { Showroom } from '../render/showroom';
 import { buildWorld, type WorldView } from '../render/world';
 import type { CarSpec } from '../sim/spec';
@@ -32,6 +33,8 @@ export interface Settings {
   automatic: boolean;
   tractionControl: number;
   look: Look;
+  /** Resolution of the modern look. */
+  sharpness: Sharpness;
 }
 
 /** Wires everything together: renderer, screens, session, modules and the frame loop. */
@@ -49,7 +52,9 @@ export class App {
   readonly modules: GameModule[] = createModules();
   readonly front: Front;
   post: PostPipeline;
-  settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], ...load<Partial<Settings>>('settings', {}) };
+  settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], sharpness: SHARPNESS[0], ...load<Partial<Settings>>('settings', {}) };
+
+  private readonly quality: Quality;
 
   ctx: SessionContext | null = null;
   private views: CarView[] = [];
@@ -69,6 +74,8 @@ export class App {
     this.renderer.shadowMap.type = PCFShadowMap;
     if (!LOOKS.includes(this.settings.look)) this.settings.look = LOOKS[0];
     if (!CARS.some((c) => c.id === this.settings.car)) this.settings.car = CARS[0].id;
+    if (!SHARPNESS.includes(this.settings.sharpness)) this.settings.sharpness = SHARPNESS[0];
+    this.quality = new Quality(this.settings.sharpness);
     this.post = createPost(this.renderer, this.settings.look);
 
     this.track = new Track(trackById('amber-pass'));
@@ -77,9 +84,18 @@ export class App {
     this.showroom = new Showroom(this.world);
     this.front = new Front(this, this.modules.find((m) => m.name === 'career') as CareerModule);
 
-    this.devices.onAction((a) => this.onAction(a));
+    // Whoever plays with keys or a pad does not need the mouse pointer over the road. It returns when the mouse moves.
+    const page = document.documentElement.classList;
+    this.devices.onAction((a) => {
+      page.add('no-pointer');
+      this.onAction(a);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (e.movementX || e.movementY) page.remove('no-pointer');
+    });
     const gesture = (): void => this.modules.forEach((m) => m.onUserGesture?.());
     window.addEventListener('pointerdown', gesture);
+    window.addEventListener('pointerdown', () => page.remove('no-pointer'));
     window.addEventListener('keydown', gesture);
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -95,6 +111,7 @@ export class App {
       this.last = now;
       if (this.paused) return;
       this.frame(Math.min(dt, 0.1));
+      if (this.ctx && !this.held && this.settings.look === 'modern' && this.quality.frame(dt)) this.resize();
     });
   }
 
@@ -141,6 +158,7 @@ export class App {
     this.hud.attach(session, focus);
     this.hud.root.hidden = false;
     this.rig.cut();
+    this.quality.rest();
     for (const m of this.modules) m.onSessionStart?.(this.ctx);
     music.play('race');
     return this.ctx;
@@ -150,6 +168,10 @@ export class App {
   change(s: Partial<Settings>): void {
     Object.assign(this.settings, s);
     save('settings', this.settings);
+    if (s.sharpness) {
+      this.quality.set(s.sharpness);
+      this.resize();
+    }
     if (this.ctx) Object.assign(this.ctx.focus.car.assists, { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl });
   }
 
@@ -324,7 +346,7 @@ export class App {
     this.fixedSize = !!width;
   }
 
-  private resize(w = window.innerWidth, h = window.innerHeight, ratio = Math.min(window.devicePixelRatio, 1.25)): void {
+  private resize(w = window.innerWidth, h = window.innerHeight, ratio = Math.min(window.devicePixelRatio, 1.25) * (this.settings.look === 'modern' ? this.quality.scale : 1)): void {
     if (this.fixedSize) return;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, true);

@@ -1,4 +1,5 @@
 import { LOOKS } from '../../render/post';
+import { SHARPNESS } from '../../render/quality';
 import { el } from '../dom';
 import { Screen } from '../front';
 import { item } from '../nav';
@@ -33,6 +34,7 @@ export class SettingsScreen extends Screen {
       choice('gearbox', s.gearbox, settings.automatic ? s.automatic : s.manual, () => app.change({ automatic: !settings.automatic })),
       choice('traction', s.traction, settings.tractionControl > 0 ? s.on : s.off, () => app.change({ tractionControl: settings.tractionControl > 0 ? 0 : 1 })),
       choice('look', s.look, s.looks[settings.look] ?? settings.look, (dir) => app.setLook(LOOKS[(LOOKS.indexOf(settings.look) + dir + LOOKS.length) % LOOKS.length])),
+      choice('sharpness', s.sharpness, s.sharp[settings.sharpness], (dir) => app.change({ sharpness: SHARPNESS[(SHARPNESS.indexOf(settings.sharpness) + dir + SHARPNESS.length) % SHARPNESS.length] })),
     ];
     const list = el('div.choices', {}, ...rows);
     if (career)

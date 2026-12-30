@@ -86,6 +86,8 @@ export const T = {
     off: 'выключена',
     look: 'Картинка',
     looks: { modern: 'современная', '1999': 'как в 1999' } as Record<string, string>,
+    sharpness: 'Чёткость',
+    sharp: { auto: 'авто', full: 'полная', light: 'ниже, зато плавнее' } as Record<string, string>,
     reset: 'Начать карьеру заново',
     resetNote: 'Машины, деньги и лицензии сотрутся',
     resetAsk: 'Стереть карьеру?',
