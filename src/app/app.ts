@@ -50,6 +50,8 @@ export class App {
   private player: PlayerDriver | null = null;
   private readonly focus = new Vector3();
   private last = 0;
+  /** Stops the frame loop while the debug hook steps the game by hand. */
+  paused = false;
   private fixedSize = false;
 
   constructor(canvas: HTMLCanvasElement, private readonly ui: HTMLElement) {
@@ -80,6 +82,7 @@ export class App {
     this.renderer.setAnimationLoop((now: number) => {
       const dt = this.last ? (now - this.last) / 1000 : 0;
       this.last = now;
+      if (this.paused) return;
       this.frame(Math.min(dt, 0.1));
     });
   }

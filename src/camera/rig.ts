@@ -50,8 +50,8 @@ export class CameraRig {
 
     const heading = Math.atan2(fwd.x, fwd.z);
     if (this.view === 'hood') {
-      camera.position.copy(pos).addScaledVector(up, spec.body.height * 0.76 - spec.cgHeight).addScaledVector(fwd, 0.42);
-      look.copy(camera.position).add(fwd).addScaledVector(up, -0.045);
+      camera.position.copy(pos).addScaledVector(up, spec.body.height * 0.8 - spec.cgHeight).addScaledVector(fwd, 0.62);
+      look.copy(camera.position).add(fwd).addScaledVector(up, -0.02);
       m.lookAt(camera.position, look, up);
       camera.quaternion.setFromRotationMatrix(m);
       camera.fov = 66 + clamp(speed * 0.12, 0, 7);
@@ -72,8 +72,8 @@ export class CameraRig {
       const dist = 5.1 + clamp(speed * 0.012, 0, 0.8) + this.pull * 0.045;
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const base = this.height - spec.cgHeight;
-      camera.position.set(pos.x - sy * dist, base + 1.72 - Math.sin(this.pitch) * dist, pos.z - cy * dist);
-      look.set(pos.x + sy * 4, base + 0.86 + Math.sin(this.pitch) * 4, pos.z + cy * 4);
+      camera.position.set(pos.x - sy * dist, base + 1.5 - Math.sin(this.pitch) * dist, pos.z - cy * dist);
+      look.set(pos.x + sy * 4, base + 0.88 + Math.sin(this.pitch) * 4, pos.z + cy * 4);
       m.lookAt(camera.position, look, WORLD_UP);
       camera.quaternion.setFromRotationMatrix(m);
       camera.fov = 52 + clamp(speed * 0.2, 0, 13);

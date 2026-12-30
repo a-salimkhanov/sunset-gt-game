@@ -3,7 +3,7 @@ import { withSunUniform } from '../world/materials';
 
 /** Look of each material name used by tools/blender/carkit.py. */
 const LOOK: Record<string, MeshStandardMaterialParameters & { env: number }> = {
-  paint: { roughness: 0.24, metalness: 0.15, env: 1.0 },
+  paint: { roughness: 0.2, metalness: 0.3, env: 1.35 },
   paint_dark: { color: '#0d0d10', roughness: 0.4, metalness: 0, env: 0.7 },
   glass: { color: '#07090c', roughness: 0.05, metalness: 0.35, env: 1.25 },
   trim: { color: '#111114', roughness: 0.75, metalness: 0, env: 0.3 },

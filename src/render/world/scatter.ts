@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, Color, Euler } from 'three';
+import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, Color, Euler } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng, saturate, smoothstep } from '../../core/math';
 import { makeFrame, type Track } from '../../track/track';
@@ -28,12 +28,12 @@ const tint = (g: BufferGeometry, bottom: string, top: string): BufferGeometry =>
 function pine(): BufferGeometry {
   const parts = [tint(new CylinderGeometry(0.018, 0.03, 0.2, 5, 1, true).translate(0, 0.08, 0), '#3a2a22', '#4b3528')];
   for (const [y, r, h] of [[0.32, 0.2, 0.36], [0.54, 0.155, 0.32], [0.78, 0.1, 0.42]] as const)
-    parts.push(tint(new ConeGeometry(r, h, 7, 1, true).rotateY(y * 9).translate(0, y, 0), '#17251c', '#3a4f2c'));
+    parts.push(tint(new ConeGeometry(r, h, 6, 1, true).rotateY(y * 9).translate(0, y, 0), '#17251c', '#3a4f2c'));
   return mergeGeometries(parts);
 }
 
 function broadleaf(): BufferGeometry {
-  const crown = new IcosahedronGeometry(0.3, 1);
+  const crown = new DodecahedronGeometry(0.31);
   const p = crown.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -47,7 +47,7 @@ function broadleaf(): BufferGeometry {
 }
 
 function rock(): BufferGeometry {
-  const g = new IcosahedronGeometry(1, 1);
+  const g = new DodecahedronGeometry(1);
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -67,8 +67,18 @@ interface Item {
   sun: number;
 }
 
-/** Trees and boulders, placed by a fixed seed and culled in 220 m cells. */
-export function buildScatter(track: Track, terrain: Terrain, sunAt: SunAt): Group {
+export interface Scatter {
+  readonly group: Group;
+  /** Thins out far cells, where single trees are lost in the haze anyway. */
+  update(eye: Vector3): void;
+}
+
+const CELL = 140;
+/** Distance to a cell where thinning starts and ends, and the share left at the end. */
+const THIN_FROM = 260, THIN_TO = 1100, THIN_LEFT = 0.35;
+
+/** Trees and boulders, placed by a fixed seed and culled in square cells. */
+export function buildScatter(track: Track, terrain: Terrain, sunAt: SunAt): Scatter {
   const group = new Group();
   group.name = 'scatter';
   const rng = makeRng(77);
@@ -117,7 +127,7 @@ export function buildScatter(track: Track, terrain: Terrain, sunAt: SunAt): Grou
   }
 
   const mat = withBakedSun(new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  const CELL = 220;
+  const cellMeshes: { mesh: InstancedMesh; total: number; centre: Vector3 }[] = [];
   const m = new Matrix4(), q = new Quaternion(), e = new Euler(), pos = new Vector3(), scale = new Vector3(), color = new Color();
   for (const kind of kinds) {
     const cells = new Map<string, Item[]>();
@@ -138,7 +148,14 @@ export function buildScatter(track: Track, terrain: Terrain, sunAt: SunAt): Grou
       mesh.castShadow = kind.shadows;
       mesh.computeBoundingSphere();
       group.add(mesh);
+      cellMeshes.push({ mesh, total: list.length, centre: mesh.boundingSphere!.center });
     }
   }
-  return group;
+  return {
+    group,
+    update(eye) {
+      for (const { mesh, total, centre } of cellMeshes)
+        mesh.count = Math.ceil(total * (1 - (1 - THIN_LEFT) * smoothstep(THIN_FROM, THIN_TO, centre.distanceTo(eye))));
+    },
+  };
 }

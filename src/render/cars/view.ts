@@ -2,6 +2,7 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Objec
 import { S, W, wheelAt, type CarState } from '../../core/carstate';
 import type { CarSpec } from '../../sim/spec';
 import { WHEEL_NAMES } from '../../sim/vehicle';
+import { ContactShadow } from './contact';
 import { CarMaterials } from './materials';
 
 /** A stand-in body with the right dimensions, used while a model loads or is missing. */
@@ -37,6 +38,7 @@ export class CarView {
   private readonly spots: [number, number][];
 
   readonly materials: CarMaterials;
+  private readonly contact: ContactShadow;
 
   constructor(readonly spec: CarSpec, source: Object3D, environment: Texture | null, paint = spec.paint) {
     this.materials = new CarMaterials(paint, environment);
@@ -50,7 +52,8 @@ export class CarView {
     const L = spec.wheelbase;
     // The simulation tracks the centre of mass; the model hangs from it.
     this.inner.position.set(0, -spec.cgHeight, L * (1 - spec.frontWeight) - L / 2);
-    this.inner.add(model);
+    this.contact = new ContactShadow(spec);
+    this.inner.add(model, this.contact.mesh);
     this.root.add(this.inner);
     this.radius = spec.wheel.radius;
     const { front, rear } = spec.suspension;
@@ -75,10 +78,12 @@ export class CarView {
 
   dispose(): void {
     this.materials.dispose();
+    this.contact.dispose();
   }
 
   apply(state: CarState): void {
     this.materials.setBrake(state[S.brake] > 0.02 ? 1 : 0);
+    this.contact.apply(state);
     this.root.position.set(state[S.x], state[S.y], state[S.z]);
     this.root.quaternion.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
     for (let i = 0; i < 4; i++) {

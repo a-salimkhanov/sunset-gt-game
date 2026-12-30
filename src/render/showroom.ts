@@ -3,7 +3,6 @@ import { S, makeCarState } from '../core/carstate';
 import type { CarSpec } from '../sim/spec';
 import { CarView, loadCarModel } from './cars';
 import type { WorldView } from './world';
-import { makeSky } from './world/sky';
 
 /** The scene behind the car selection: one car on a turntable in the evening light. */
 export class Showroom {
@@ -15,10 +14,9 @@ export class Showroom {
   private angle = 0.65;
 
   constructor(private readonly world: WorldView) {
-    // The same sunset, turned so that it lights the car from behind the camera's right shoulder.
-    this.scene.add(makeSky(world.sunDir));
+    this.scene.add(world.sky.clone());
     const key = new DirectionalLight('#ffb27a', 5);
-    key.position.copy(world.sunDir).multiplyScalar(30).add(new Vector3(0, 6, 0));
+    key.position.copy(world.sunDir).multiplyScalar(30).add(new Vector3(0, 5, 0));
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 5, far: 60 });
@@ -34,14 +32,13 @@ export class Showroom {
     ring.position.y = 0.004;
     this.scene.add(floor, ring, this.table);
 
-    // Camera looks across the car roughly towards the sun, slightly off axis.
-    const d = world.sunDir;
-    const side = new Vector3(d.z, 0, -d.x);
-    this.camera.position.copy(side).multiplyScalar(8.6).addScaledVector(new Vector3(d.x, 0, d.z), 5.6);
-    this.camera.position.y = 1.55;
-    const aim = new Vector3().addScaledVector(side.clone().cross(new Vector3(0, 1, 0)), 0);
-    const right = new Vector3().subVectors(aim, this.camera.position).cross(new Vector3(0, 1, 0)).normalize();
-    this.camera.lookAt(aim.addScaledVector(right, -1.15).setY(0.62));
+    // Look past the car towards the sunset, a little to the side of the sun.
+    const { x, z } = world.sunDir;
+    const l = Math.hypot(x, z), off = 0.62;
+    const vx = (x * Math.cos(off) + z * Math.sin(off)) / l, vz = (z * Math.cos(off) - x * Math.sin(off)) / l;
+    this.camera.position.set(-vx * 10, 1.35, -vz * 10);
+    // Car right of centre: the text sits on the left.
+    this.camera.lookAt(vz * 1.35, 0.75, -vx * 1.35);
   }
 
   async show(spec: CarSpec): Promise<void> {

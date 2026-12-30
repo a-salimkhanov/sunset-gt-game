@@ -17,6 +17,8 @@ export interface WorldView {
   readonly group: Group;
   /** Unit vector towards the sun. */
   readonly sunDir: Vector3;
+  /** The sky dome; other scenes may clone it. */
+  readonly sky: Mesh;
   /** Prefiltered sky for reflections. */
   readonly environment: Texture;
   /** Call every frame with the point the shadows should be sharp around. */
@@ -44,7 +46,8 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
 
   scene.background = null;
   scene.fog = new FogExp2('#000', 0.00072);
-  group.add(makeSky(sunDir));
+  const sky = makeSky(renderer, sunDir);
+  group.add(sky);
 
   const sun = new DirectionalLight('#ffa860', 5.2);
   sun.castShadow = true;
@@ -68,6 +71,7 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
   };
   const bake: Bake = (x, y, z, s) => ({ sun: sunAt(x, y, z, s), ambient: lightAt(s) });
 
+  const scatter = buildScatter(track, terrain, (x, y, z) => grid.sunVisibility(x, y, z, sunDir));
   group.add(
     buildRoad(track, line, {
       asphalt: withBakedSun(new MeshStandardMaterial({ map: asphaltTexture(), vertexColors: true, roughness: 0.72, envMap: environment, envMapIntensity: 0.35 })),
@@ -76,7 +80,7 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
     }, bake),
     terrain.build(withBakedSun(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })), (x, y, z) => grid.sunVisibility(x, y, z, sunDir)),
     buildBarriers(track, bake),
-    buildScatter(track, terrain, (x, y, z) => grid.sunVisibility(x, y, z, sunDir)),
+    scatter.group,
     lake(environment),
     horizon(sunDir),
   );
@@ -88,8 +92,9 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
   const texel = (2 * SHADOW_RANGE) / 2048;
   const ahead = new Vector3(), centre = new Vector3();
   return {
-    group, sunDir, environment, lightAt, sunAt,
+    group, sunDir, sky, environment, lightAt, sunAt,
     update(focus, camera) {
+      scatter.update(camera.position);
       camera.getWorldDirection(ahead);
       centre.copy(focus).addScaledVector(ahead, SHADOW_RANGE * 0.55);
       const a = Math.round(centre.dot(right) / texel) * texel, b = Math.round(centre.dot(up) / texel) * texel;

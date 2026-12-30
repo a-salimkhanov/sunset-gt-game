@@ -5,20 +5,26 @@ import type { Driver } from '../core/driver';
 
 /**
  * window.__gt: drives the game from the console or from an agent. A background
- * tab gets no animation frames, so every call here steps and draws by itself.
+ * tab gets no animation frames, so every call here steps and draws by itself. In a
+ * visible tab the first call pauses the normal loop; __gt.play() resumes it.
  *
  *   await __gt.start('vela', true)   start a session, true = autopilot
  *   __gt.run(600)                    600 simulation steps (5 s), then draw
  *   __gt.goto(1500, 0, 20)           put the car at s, lateral, speed m/s
  *   __gt.view('hood')
  *   await __gt.shot('hairpin')       write .shots/hairpin.png (dev server only)
- *   __gt.bench(240)                  frame times in ms, GPU included
+ *   await __gt.bench()               CPU and GPU time per frame, ms
  *   __gt.key('KeyW', true)           press or release a key
  */
 export function installHook(app: App): void {
   const g = {
     app,
+    play(): void {
+      app.setFixedSize();
+      app.paused = false;
+    },
     async start(car = 'vela', auto = true): Promise<string> {
+      app.paused = true;
       await app.start(app.carSpec(car), auto ? 'autopilot' : undefined);
       app.rig.cut();
       app.present(0);
@@ -67,6 +73,7 @@ export function installHook(app: App): void {
       app.post.render(app.scene, app.camera);
     },
     size(w?: number, h?: number): void {
+      app.paused = true;
       app.setFixedSize(w, h);
       app.frame(0);
     },
@@ -84,13 +91,21 @@ export function installHook(app: App): void {
       await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob });
       return `${name}.png ${(blob.size / 1024).toFixed(0)} kB, ${g.info()}`;
     },
-    /** Two steps and one frame at a time; readPixels waits for the GPU, so CPU and GPU time add up. */
-    bench(frames = 240): Record<string, number> {
-      const gl = app.renderer.getContext();
+    /**
+     * Cost of a 60 Hz frame (two steps plus drawing) in ms. `gpu` comes from timer
+     * queries, `cpu` is JavaScript including the simulation. A frame holds 60 fps while
+     * both stay under 16.7. `wall` waits for the GPU with readPixels, so it also contains
+     * the browser's own round trip and is an upper bound.
+     */
+    async bench(frames = 120): Promise<Record<string, number>> {
+      const gl = app.renderer.getContext() as WebGL2RenderingContext;
+      const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number } | null;
       const px = new Uint8Array(4);
-      const all: number[] = [], cpu: number[] = [];
+      const wall: number[] = [], cpu: number[] = [], gpu: number[] = [];
       for (let i = 0; i < frames; i++) {
+        const query = ext && gl.createQuery();
         const t0 = performance.now();
+        if (ext && query) gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
         if (app.ctx) {
           for (let k = 0; k < 2; k++) {
             app.ctx.session.step();
@@ -99,14 +114,25 @@ export function installHook(app: App): void {
           app.ctx.session.blend(1);
           app.present(1 / 60);
         } else app.frame(1 / 60);
+        if (ext && query) gl.endQuery(ext.TIME_ELAPSED_EXT);
         cpu.push(performance.now() - t0);
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        all.push(performance.now() - t0);
+        wall.push(performance.now() - t0);
+        if (query) {
+          // Results only arrive after control returns to the browser.
+          for (let n = 0; n < 50 && !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE); n++) await new Promise((r) => setTimeout(r, 1));
+          gpu.push((gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6);
+          gl.deleteQuery(query);
+        }
       }
-      const stat = (a: number[], q: number): number => +[...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))].toFixed(2);
+      const stat = (a: number[], q: number): number => (a.length ? +[...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))].toFixed(2) : NaN);
       const { render } = app.renderer.info;
       const size = app.renderer.domElement;
-      return { width: size.width, height: size.height, median: stat(all, 0.5), p95: stat(all, 0.95), max: stat(all, 1), cpuMedian: stat(cpu, 0.5), calls: render.calls, triangles: render.triangles };
+      return {
+        width: size.width, height: size.height,
+        gpu: stat(gpu, 0.5), gpu95: stat(gpu, 0.95), cpu: stat(cpu, 0.5), cpu95: stat(cpu, 0.95), wall: stat(wall, 0.5), wall95: stat(wall, 0.95),
+        calls: render.calls, triangles: render.triangles,
+      };
     },
     info(): string {
       const p = app.ctx?.focus;
