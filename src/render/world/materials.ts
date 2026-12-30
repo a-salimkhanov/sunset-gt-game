@@ -1,34 +1,52 @@
-import { ShaderChunk, type Material, type Vector3 } from 'three';
+import { ShaderChunk, Vector3, type Material, type Texture } from 'three';
 
 /**
- * Two small changes to three's built-in shaders, applied once at start-up:
+ * Changes to three's built-in shaders, applied once at start-up:
  *
  * 1. Fog takes the colour of the sky behind it: warm towards the sun, cool away
  *    from it, so distant hills glow when you drive into the sunset.
  * 2. Shadow maps fade out with distance instead of ending in a line.
+ * 3. A light colour grade after tone mapping: violet shadows, golden highlights.
+ * 4. `uRetro`: vertices snapped to whole pixels and affine texture mapping for the
+ *    "1999" look. One uniform in every program, so switching compiles nothing.
  */
 export const FOG = {
-  cool: [0.4, 0.36, 0.44] as const,
-  warm: [1.45, 0.66, 0.26] as const,
+  cool: [0.40, 0.275, 0.385] as const,
+  warm: [1.12, 0.42, 0.125] as const,
+  /** GLSL for the share of the warm colour in a direction; `s` is the cosine to the sun. */
+  side: (s: string): string => `( 0.10 + 0.90 * ${s} * ${s} * ${s} )`,
 };
+
+/** Unit vector towards the sun, and seconds since the world was built. Shared by all world shaders. */
+export const SUN_DIR = new Vector3(0, 1, 0);
+export const TIME = { value: 0 };
 
 /** Shadow range around the focus point, m. */
 export const SHADOW_RANGE = 72;
 
 const glslVec = (v: readonly number[]): string => `vec3(${v.map((n) => n.toFixed(4)).join(', ')})`;
 
+const patchChunk = (name: keyof typeof ShaderChunk, from: string | RegExp, to: string): void => {
+  const before = ShaderChunk[name];
+  const after = before.replace(from, to);
+  if (after === before) console.warn(`three.js changed its "${name}" chunk: part of the look is off`);
+  ShaderChunk[name] = after;
+};
+
 let patched = false;
 
 export function patchShaders(sunDir: Vector3): void {
+  SUN_DIR.copy(sunDir);
   if (patched) return;
   patched = true;
   const sun = glslVec([sunDir.x, sunDir.y, sunDir.z]);
-  ShaderChunk.fog_pars_vertex = ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogRay;');
-  ShaderChunk.fog_vertex = ShaderChunk.fog_vertex.replace(
+  patchChunk('fog_pars_vertex', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogRay;');
+  patchChunk(
+    'fog_vertex',
     'vFogDepth = - mvPosition.z;',
     'vFogDepth = length( mvPosition.xyz );\n\tvFogRay = transpose( mat3( viewMatrix ) ) * mvPosition.xyz;',
   );
-  ShaderChunk.fog_pars_fragment = ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogRay;');
+  patchChunk('fog_pars_fragment', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogRay;');
   // three fogs after tone mapping, in display space. Doing it before keeps the glow in
   // linear light and works the same when a post pipeline renders to a float target.
   ShaderChunk.fog_fragment = '';
@@ -36,16 +54,71 @@ export function patchShaders(sunDir: Vector3): void {
 #ifdef USE_FOG
 	float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
 	float fogSun = max( dot( normalize( vFogRay ), ${sun} ), 0.0 );
-	vec3 fogTint = mix( ${glslVec(FOG.cool)}, ${glslVec(FOG.warm)}, 0.12 + 0.88 * fogSun * fogSun * fogSun );
+	vec3 fogTint = mix( ${glslVec(FOG.cool)}, ${glslVec(FOG.warm)}, ${FOG.side('fogSun')} );
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );
 #endif
-${ShaderChunk.tonemapping_fragment}`;
+${ShaderChunk.tonemapping_fragment}
+#if defined( TONE_MAPPING )
+	gl_FragColor.rgb = filmGrade( gl_FragColor.rgb );
+#endif`;
+  patchChunk('tonemapping_pars_fragment', /$/, /* glsl */ `
+#ifndef FILM_GRADE
+#define FILM_GRADE
+vec3 filmGrade( vec3 c ) {
+	float l = dot( c, vec3( 0.3, 0.59, 0.11 ) );
+	return c * mix( vec3( 0.90, 0.93, 1.17 ), vec3( 1.05, 1.0, 0.92 ), smoothstep( 0.0, 0.32, l ) );
+}
+#endif`);
   const call = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap\[ i \][^;]*?\)) : 1\.0;/;
-  if (!call.test(ShaderChunk.lights_fragment_begin)) console.warn('three.js changed its shadow chunk: shadow fade is off');
-  ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace(
+  patchChunk(
+    'lights_fragment_begin',
     call,
     `directLight.color *= ( directLight.visible && receiveShadow ) ? mix( $1, 1.0, smoothstep( ${(SHADOW_RANGE * 0.95).toFixed(1)}, ${(SHADOW_RANGE * 1.35).toFixed(1)}, length( vViewPosition ) ) ) : 1.0;`,
   );
+
+  // uRetro: xy = half the pixel grid vertices snap to (0 = off), z = share of affine texture mapping.
+  patchChunk('common', /^/, 'uniform vec4 uRetro;\n');
+  patchChunk('uv_pars_vertex', /$/, '\n#ifdef USE_MAP\n#define RETRO_UV\nvarying float vRetroW;\n#endif\n');
+  patchChunk('uv_pars_fragment', /$/, '\n#ifdef USE_MAP\nvarying float vRetroW;\n#endif\n');
+  patchChunk('uv_vertex', /$/, '\n#ifdef USE_MAP\nvRetroW = 1.0;\n#endif\n');
+  patchChunk('defaultnormal_vertex', /$/, '\n#define RETRO_PLANE\n');
+  patchChunk('project_vertex', /$/, /* glsl */ `
+if ( uRetro.x > 0.0 && gl_Position.w > 0.0 ) {
+	vec2 pixel = floor( gl_Position.xy / gl_Position.w * uRetro.xy + 0.5 ) / uRetro.xy;
+	#ifdef RETRO_PLANE
+	{
+		// The vertex slides along its own surface: a window a centimetre above the body stays above it.
+		vec3 ray = vec3( ( pixel + vec2( projectionMatrix[2][0], projectionMatrix[2][1] ) ) / vec2( projectionMatrix[0][0], projectionMatrix[1][1] ), - 1.0 );
+		float facing = dot( transformedNormal, ray );
+		float depth = abs( facing ) > 1e-4 ? clamp( dot( transformedNormal, mvPosition.xyz ) / facing, 0.98 * gl_Position.w, 1.02 * gl_Position.w ) : gl_Position.w;
+		gl_Position.z = ( projectionMatrix[3][2] / depth - projectionMatrix[2][2] ) * gl_Position.w;
+	}
+	#endif
+	gl_Position.xy = pixel * gl_Position.w;
+}
+#if defined( RETRO_UV ) && defined( USE_FOG )
+	// Not for materials without fog: those are overlays such as the shadow blob under a car.
+	// Interpolating uv * w and w and dividing in the pixel cancels the perspective correction.
+	vRetroW = mix( 1.0, max( gl_Position.w, 0.01 ), uRetro.z );
+	vMapUv *= vRetroW;
+#endif
+`);
+  patchChunk('map_fragment', 'texture2D( map, vMapUv )', 'texture2D( map, vMapUv / vRetroW )');
+}
+
+export interface WorldShaderOptions {
+  /** Wind: how far the top of the object moves, as a share of its height. Object space, base at y = 0. */
+  sway?: number;
+  /**
+   * Road surface: the `wet` attribute (0..1) makes puddles of polished tarmac that mirror
+   * the sky at low angles, `sky` (0..1) is how much open sky the spot can see. For a
+   * Lambert material: the shine below costs a third of a MeshStandardMaterial.
+   */
+  gloss?: { mask: Texture; mirror: Texture };
+  /** Cloth on a pole: object space, the pole at x = 0. Instanced. */
+  flag?: boolean;
+  /** People atlas: figures jump to the cheering row at times. Phase in `gloss.x`. */
+  crowd?: boolean;
 }
 
 /**
@@ -53,16 +126,89 @@ ${ShaderChunk.tonemapping_fragment}`;
  * so mountains shade the whole landscape at no cost per frame. The shadow map
  * only has to cover what is close to the car.
  */
-export function withBakedSun<T extends Material>(material: T): T {
+export function withBakedSun<T extends Material>(material: T, options: WorldShaderOptions = {}): T {
+  const { sway = 0, gloss, flag = false, crowd = false } = options;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = TIME;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float sunVis;\nvarying float vSunVis;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvSunVis = sunVis;');
-    shader.fragmentShader = sunMultiplier(shader.fragmentShader, 'varying float vSunVis;', 'vSunVis');
+      .replace('#include <common>', `#include <common>\nattribute float sunVis;\nvarying float vSunVis;\nuniform float uTime;${gloss || crowd ? '\nattribute vec2 gloss;' : ''}${gloss ? '\nvarying vec2 vGloss;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvSunVis = sunVis;${gloss ? '\n\tvGloss = gloss;' : ''}${sway ? swayChunk(sway) : ''}${flag ? FLAG : ''}${crowd ? CROWD : ''}`);
+    shader.fragmentShader = sunMultiplier(shader.fragmentShader, `varying float vSunVis;${gloss ? '\nvarying vec2 vGloss;' : ''}`, 'vSunVis');
+    if (gloss) {
+      shader.uniforms.glossMask = { value: gloss.mask };
+      shader.uniforms.mirror = { value: gloss.mirror };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform sampler2D glossMask;\nuniform samplerCube mirror;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>${WET}`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${ROAD_SHINE}`);
+    }
   };
-  material.customProgramCacheKey = () => 'baked-sun';
+  material.customProgramCacheKey = () => `baked-sun ${sway} ${!!gloss} ${flag} ${crowd}`;
   return material;
 }
+
+/** The mask lives in the red channel; the wetter the spot, the more of the mask is under water. */
+const WET = /* glsl */ `
+	float mask = texture2D( glossMask, vMapUv / vRetroW * vec2( 1.3, 0.24 ) ).r;
+	float wet = smoothstep( 1.0 - vGloss.x, 1.25 - vGloss.x, mask + 0.25 * vGloss.x );
+	float rough = mix( 0.61 + 0.27 * mask, 0.13, wet );
+	diffuseColor.rgb *= 1.0 - 0.42 * wet;`;
+
+/** GGX highlight of the sun and one blurred look into the sky, on top of Lambert. */
+const ROAD_SHINE = /* glsl */ `
+	{
+		vec3 toEye = normalize( vViewPosition );
+		float nv = max( dot( normal, toEye ), 0.001 );
+		#if NUM_DIR_LIGHTS > 0
+			// After the loop directLight still holds the sun with its shadow.
+			vec3 h = normalize( directLight.direction + toEye );
+			float nl = max( dot( normal, directLight.direction ), 0.0 ), nh = max( dot( normal, h ), 0.0 );
+			float a2 = pow4( rough ), d = nh * nh * ( a2 - 1.0 ) + 1.0;
+			float v = 0.5 / max( nl * sqrt( a2 + ( 1.0 - a2 ) * nv * nv ) + nv * sqrt( a2 + ( 1.0 - a2 ) * nl * nl ), 1e-4 );
+			float g = 1.0 - max( dot( toEye, h ), 0.0 ), f = 0.04 + 0.96 * pow4( g ) * g;
+			reflectedLight.directDiffuse += directLight.color * ( nl * RECIPROCAL_PI * a2 / ( d * d ) * v * f );
+		#endif
+		// Share of the sky mirrored at this angle: Karis, "Physically based shading on mobile".
+		vec4 r = rough * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );
+		float a004 = min( r.x * r.x, exp2( - 9.28 * nv ) ) * r.x + r.y;
+		float share = 0.04 * ( - 1.04 * a004 + r.z ) + 1.04 * a004 + r.w;
+		vec3 ray = inverseTransformDirection( reflect( - toEye, normal ), viewMatrix );
+		vec3 seen = textureLod( mirror, ray, mix( 5.0, 1.2, wet ) ).rgb * share * mix( 0.85, 1.7, wet );
+		// The glow of the whole sky on flat ground, on top of the hemisphere light.
+		vec3 glow = vec3( 0.62, 0.50, 0.86 ) * BRDF_Lambert( diffuseColor.rgb );
+		reflectedLight.indirectDiffuse += ( seen / ( 1.0 + 0.85 * seen.r ) + glow ) * vGloss.y;
+	}`;
+
+/** Trees bend with height; the phase comes from the instance position, gusts travel across the land. */
+const swayChunk = (amount: number): string => /* glsl */ `
+	#ifdef USE_INSTANCING
+	{
+		vec2 root = instanceMatrix[3].xz;
+		float gust = 0.55 + 0.45 * sin( uTime * 0.53 - dot( root, vec2( 0.021, 0.013 ) ) );
+		float bend = position.y * position.y * ${amount.toFixed(4)} * gust;
+		transformed.x += bend * sin( uTime * 1.9 + root.x * 0.7 + root.y * 0.31 );
+		transformed.z += bend * 0.7 * cos( uTime * 1.55 + root.y * 0.6 );
+	}
+	#endif`;
+
+const FLAG = /* glsl */ `
+	#ifdef USE_INSTANCING
+	{
+		float phase = uTime * 7.5 - position.x * 4.2 + instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.4;
+		transformed.z += sin( phase ) * position.x * 0.17;
+		transformed.y -= position.x * ( 0.10 + 0.05 * sin( phase * 0.5 ) );
+	}
+	#endif`;
+
+const CROWD = /* glsl */ `
+	{
+		float mood = fract( uTime * 0.31 + gloss.x + 0.35 * sin( uTime * 0.17 + gloss.x * 21.0 ) );
+		float cheer = step( 0.62, mood ) * step( 0.5, fract( uTime * 2.6 + gloss.x * 7.0 ) );
+		#ifdef USE_MAP
+			vMapUv.y -= 0.5 * cheer;
+		#endif
+		transformed.y += 0.06 * cheer;
+	}`;
 
 /** Same, but with one value for the whole object: used by moving cars. Returns the uniform. */
 export function withSunUniform(material: Material, uniform: { value: number }): void {

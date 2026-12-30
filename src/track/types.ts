@@ -25,6 +25,8 @@ export interface TrackData {
   maxBank: number;
   /** Ranges in metres of lap distance. `to` below `from` wraps over the line. */
   tunnels: { from: number; to: number }[];
+  /** Paved run-off beyond the edge of the road: `width` metres of asphalt, tapered at both ends. */
+  runoffs?: { from: number; to: number; side: 'left' | 'right'; width: number }[];
   /** Distance of the start line from the spline origin, m. */
   startOffset: number;
   /** Direction towards the sun: compass from +Z towards +X, and height above the horizon, degrees. */

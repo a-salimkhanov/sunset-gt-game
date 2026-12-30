@@ -62,3 +62,21 @@ it('the racing line stays on the asphalt and is straighter than the road', () =>
   }
   expect(best).toBeLessThan(road * 0.85);
 });
+
+it('the corner after the crest has a paved run-off outside, and it ends in grass before the rail', () => {
+  const g = makeGroundSample();
+  const f = makeFrame();
+  const p = { x: 0, y: 0, z: 0 };
+  const surfaceAt = (s: number, lateral: number): Surface => {
+    track.point(s, lateral, p);
+    track.sample(p.x, p.z, s, g);
+    return g.surface;
+  };
+  for (let s = 1935; s <= 2055; s += 10) {
+    track.frameAt(s, f);
+    expect(surfaceAt(s, f.half + 3), `run-off at ${s}`).toBe(Surface.Asphalt);
+    expect(f.barrierLeft).toBeGreaterThan(f.half + f.pavedLeft + 0.3);
+  }
+  track.frameAt(1800, f);
+  expect(surfaceAt(1800, f.half + 1.5)).toBe(Surface.Grass);
+});
