@@ -8,7 +8,7 @@ import type { Shade } from './shade';
 
 /** Metres of road per piece. */
 const PITCH: Partial<Record<Barrier, number>> = { rails: 2.5, bales: 1.14, logs: 4.7, picket: 2, bridge: 2.5 };
-const POLE = tint('#b9a88f'), GREY = tint('#a89e92'), PAINTS = [tint('#8fb0c4'), tint('#b9b09c'), tint('#7f9f74'), tint('#c9c2b4'), tint('#a8825c')];
+const POLE = tint('#b9a88f'), GREY = tint('#a89e92'), OLD = [0.85, 0.8, 0.74] as const, PAINTS = [tint('#8fb0c4'), tint('#b9b09c'), tint('#7f9f74'), tint('#c9c2b4'), tint('#a8825c')];
 
 /** Everything that closes the road, with its face where the physics has the barrier. */
 export function buildFences(track: Track, land: Land, kit: Kit, shade: Shade): void {
@@ -116,8 +116,10 @@ function bridge(track: Track, land: Land, kit: Kit, shade: Shade): void {
     track.frameAt(s, f);
     const yaw = Math.atan2(f.tx, f.tz), W = f.barrierLeft + 2.7, top = f.y - 0.28;
     kit.at(f.x, 0, f.z, yaw);
-    if (dir > 0) kit.wall(-W, 0, W, 0, WATER_Y - 1.6, top, 'logs', 4, 3, [0.85, 0.8, 0.74]);
-    else kit.wall(W, 0, -W, 0, WATER_Y - 1.6, top, 'logs', 4, 3, [0.85, 0.8, 0.74]);
+    if (dir > 0) kit.wall(-W, 0, W, 0, WATER_Y - 1.6, top, 'logs', 4, 3, OLD);
+    else kit.wall(W, 0, -W, 0, WATER_Y - 1.6, top, 'logs', 4, 3, OLD);
+    // Wings that run back into the bank, or one could look under the road.
+    for (const e of [-W, W]) kit.wall(e, 0, e, -5 * dir, WATER_Y - 1.6, top, 'logs', 4, 3, OLD);
   }
   void land;
 }

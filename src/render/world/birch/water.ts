@@ -1,14 +1,14 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, type Texture } from 'three';
 import { TIME } from '../materials';
 import type { Morning } from './flora';
-import type { Land } from './land';
-import { BROOK, POND, WATER_Y } from './layout';
+import type { Land, Place } from './land';
+import { BRIDGE, BROOK, POND, WATER_Y } from './layout';
 
 const CELL = 7;
 
 /** Pond and brook: one still sheet that mirrors the sky and, low above the shore, the gold of the wood. */
 export function buildWater(land: Land, noise: Texture, mirror: Texture, morning: Morning): Mesh {
-  const pos: number[] = [], idx: number[] = [], index = new Map<number, number>();
+  const pos: number[] = [], idx: number[] = [], index = new Map<number, number>(), at: Place = { s: 0, lateral: 0, dist: 0, side: 1, d: 0 };
   const vertex = (i: number, j: number): number => {
     const k = i * 8192 + j;
     let v = index.get(k);
@@ -21,7 +21,12 @@ export function buildWater(land: Land, noise: Texture, mirror: Texture, morning:
   const xs = [...BROOK.map((b) => b.x), POND.x - POND.rx], zs = [...BROOK.map((b) => b.z), POND.z - POND.rz];
   for (let i = Math.floor(Math.min(...xs) / CELL) - 3; i <= Math.max(...xs) / CELL + 3; i++)
     for (let j = Math.floor(Math.min(...zs) / CELL) - 4; j <= Math.max(...zs) / CELL + 7; j++) {
-      if (land.shore((i + 0.5) * CELL, (j + 0.5) * CELL) > CELL * 0.9) continue;
+      const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL;
+      if (land.shore(x, z) > CELL * 0.9) {
+        // Under the bridge there is no land that would hide the end of the water: it goes on to the walls.
+        const { s, d } = land.nearest(x, z, at);
+        if (d > CELL || s < BRIDGE.from - CELL || s > BRIDGE.to + CELL) continue;
+      }
       const a = vertex(i, j), b = vertex(i, j + 1), c = vertex(i + 1, j + 1), d = vertex(i + 1, j);
       idx.push(a, b, c, a, c, d);
     }
