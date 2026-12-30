@@ -164,7 +164,7 @@ export const advertTexture = (): Texture =>
       ['TESSARO', 'MOTORI', '#f4ead6', '#a11a20', 'stripe'],
       ['BRINKA', 'COLA', '#d8342a', '#fff5e2', 'slash'],
       ['ZUNDAR', 'PLUGS', '#17305e', '#f5d25a', 'stripe'],
-      ['HALDEN', '', '#dfe3e8', '#1d3a6e', 'plain'],
+      ['ISVALD', '', '#dfe3e8', '#1d3a6e', 'plain'],
       ['NORDLUME', 'LAMPS', '#ffb03a', '#2a1736', 'disc'],
       ['VIRREL', 'OIL', '#1f5a3c', '#ffe9b0', 'slash'],
       ['NOMI', 'MOTOR', '#f4ead6', '#e0521d', 'disc'],

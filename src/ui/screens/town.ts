@@ -21,7 +21,7 @@ const PLACES: Record<string, { s: number; side: number; hang: 'west' | 'east' }>
   garage: { s: 3760, side: 70, hang: 'east' },
   workshop: { s: 3180, side: 80, hang: 'east' },
   market: { s: 2760, side: -70, hang: 'east' },
-  Halden: { s: 2210, side: 90, hang: 'west' },
+  Isvald: { s: 2210, side: 90, hang: 'west' },
   Tessaro: { s: 1560, side: -60, hang: 'west' },
   Nomi: { s: 890, side: 70, hang: 'west' },
   school: { s: 540, side: 90, hang: 'west' },

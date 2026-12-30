@@ -19,7 +19,7 @@ export const medal = (n: number): HTMLElement => el(`i.medal.m${n}` as 'i', { ti
 export const plate = (level: number, have: boolean): HTMLElement => el(`span.plate.${have ? 'have' : 'open'}` as 'span', {}, T.licences[level - 1]);
 
 /** Colours and marks of the three makers. Drawn here, like everything else in the game. */
-export const MAKER_COLOR: Record<string, string> = { Nomi: '#1d7f74', Tessaro: '#a4243b', Halden: '#2b4a7d' };
+export const MAKER_COLOR: Record<string, string> = { Nomi: '#1d7f74', Tessaro: '#a4243b', Isvald: '#2b4a7d' };
 
 export function makerMark(maker: string): SVGElement {
   const box = svg('svg', { viewBox: '0 0 48 48', class: 'mark' });

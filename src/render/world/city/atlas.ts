@@ -208,7 +208,7 @@ const far: Painter = (b) => {
 
 const boxes: Painter = ({ c, rng }) => {
   const list: [string, string, string][] = [
-    ['#a8352c', '#f6e6d4', 'NORDLUME'], ['#24568c', '#e8f0f6', 'HALDEN'], ['#d8862a', '#2a1c18', 'VIRREL'], ['#3b6f58', '#efe6c8', 'KORDA LINE'],
+    ['#a8352c', '#f6e6d4', 'NORDLUME'], ['#24568c', '#e8f0f6', 'ISVALD'], ['#d8862a', '#2a1c18', 'VIRREL'], ['#3b6f58', '#efe6c8', 'KORDA LINE'],
     ['#8d9298', '#22262e', 'ZUNDAR'], ['#7a3a5e', '#ffd9c0', 'FELDORA'], ['#d9cfba', '#8c2c24', 'BRINKA'], ['#2f7f8c', '#f2f2e6', 'OKTAVIN'],
   ];
   list.forEach(([back, ink, name], i) => {
@@ -265,7 +265,7 @@ export const WIDE: readonly [string, string, string][] = [
 export const TALL: readonly [string, string][] = [['ОТЕЛЬ', PINK], ['BRINKA', RED], ['ТЕАТР', AMBER], ['DORVANE', CYAN], ['РЫНОК', RED], ['TESSARO', LIME], ['АПТЕКА', '#38ff8e'], ['VIRREL', VIOLET]];
 /** Long names on landmarks, 512 by 64 each. */
 export const TITLES: readonly [string, string][] = [
-  ['НЕОНОВАЯ БУХТА', PINK], ['ГРАНД ОТЕЛЬ', AMBER], ['ПРИЧАЛ 4', WHITE], ['НОЧНОЙ РЫНОК', RED], ['SUNSET GT', AMBER], ['КОЛЕСО 60', CYAN], ['HALDEN TOWER', BLUE], ['ЛЮСИНДА', WHITE],
+  ['НЕОНОВАЯ БУХТА', PINK], ['ГРАНД ОТЕЛЬ', AMBER], ['ПРИЧАЛ 4', WHITE], ['НОЧНОЙ РЫНОК', RED], ['SUNSET GT', AMBER], ['КОЛЕСО 60', CYAN], ['ISVALD TOWER', BLUE], ['ЛЮСИНДА', WHITE],
 ];
 
 const signsWide: Painter = (b) => {

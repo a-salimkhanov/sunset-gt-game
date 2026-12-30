@@ -26,7 +26,7 @@ export const OFFERS: Record<string, CarOffer> = {
 
 export const offer = (id: string): CarOffer => OFFERS[id] ?? { price: 20000, partsFactor: 1, headroom: 1 };
 
-export const MAKERS = ['Nomi', 'Tessaro', 'Halden'] as const;
+export const MAKERS = ['Nomi', 'Tessaro', 'Isvald'] as const;
 export type Maker = (typeof MAKERS)[number];
 
 /** Colours a car is sold in, the factory paint first. */
