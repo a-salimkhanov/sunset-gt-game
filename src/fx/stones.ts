@@ -61,12 +61,12 @@ export class Stones {
           if ( move.w <= 0.0 || age < 0.0 || age >= move.w ) return;
           bool drop = look.x < 0.0;
           vec3 p = at( age );
-          vec4 b = viewMatrix * vec4( p, 1.0 ), a = viewMatrix * vec4( at( max( 0.0, age - ( drop ? 0.018 : 0.007 ) ) ), 1.0 );
+          vec4 b = viewMatrix * vec4( p, 1.0 ), a = viewMatrix * vec4( at( max( 0.0, age - 0.007 ) ), 1.0 );
           float far_ = - b.z;
           // The last moments it lies among the others.
           float size = abs( look.x ) * smoothstep( 0.0, 0.18, move.w - age ) * smoothstep( 0.45, 0.9, far_ );
           float turn = start.w * 91.0 + age * ( 9.0 + 20.0 * fract( start.w * 13.7 ) );
-          vec2 c = drop ? position.xy * 0.6 : mat2( cos( turn ), sin( turn ), - sin( turn ), cos( turn ) ) * position.xy * vec2( 1.0, 0.72 );
+          vec2 c = drop ? position.xy * 0.75 : mat2( cos( turn ), sin( turn ), - sin( turn ), cos( turn ) ) * position.xy * vec2( 1.0, 0.72 );
           // Smeared along its way, as an open shutter sees it.
           vec2 way = b.xy - a.xy;
           float l = length( way );

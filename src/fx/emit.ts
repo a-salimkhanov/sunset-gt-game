@@ -28,8 +28,9 @@ export const gravelDust = (slide: number, speed: number, damp: number, front: bo
 export const stoneRate = (slide: number, speed: number, slip: number, driven: boolean): number =>
   6 * saturate((Math.abs(speed) - 6) / 25) + (driven ? 70 : 28) * saturate((slide - 0.18) / 0.6) * saturate(slip / 5);
 
-/** Drops and spray per second from one wheel where the road is wet. */
-export const splashRate = (speed: number, damp: number): number => 34 * saturate((damp - 0.25) / 0.5) * saturate((Math.abs(speed) - 2) / 16);
+/** Drops per second from one wheel where the road is wet, and the clouds of spray around them. */
+export const splashRate = (speed: number, damp: number): number => 110 * saturate((damp - 0.25) / 0.5) * saturate((Math.abs(speed) - 2) / 16);
+export const sprayRate = (speed: number, damp: number): number => 30 * saturate((damp - 0.35) / 0.5) * saturate((Math.abs(speed) - 4) / 18);
 
 /** Depth of the rut a wheel leaves in gravel, 0..1: always a faint one. */
 export const rutOf = (slide: number, surface: number): number => (surface === Surface.Gravel ? 0.34 + 0.66 * saturate((slide - 0.12) / 0.6) : 0);
