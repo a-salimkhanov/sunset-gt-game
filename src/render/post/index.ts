@@ -7,7 +7,8 @@ import { RetroPipeline } from './retro';
  * low-resolution dithered "1999" look, bloom or a photo mode can replace the
  * direct path without touching the scene or the game.
  *
- * A pipeline sets the exposure from `scene.userData.exposure` (1 when missing).
+ * A pipeline sets the exposure from `scene.userData.exposure` (1 when missing) and the haze, the colour
+ * grade and the direction of the sun from `scene.userData.air`, which every scene must have.
  */
 export interface PostPipeline {
   readonly name: string;

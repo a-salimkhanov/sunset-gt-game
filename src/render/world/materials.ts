@@ -1,4 +1,35 @@
-import { ShaderChunk, Vector3, type Material, type Texture } from 'three';
+import { ShaderChunk, ShaderLib, type Material, type Texture, type Vector3 } from 'three';
+
+/** Linear colour. */
+export type RGB = readonly [number, number, number];
+
+/**
+ * The air of a world: what the haze looks like, where the light comes from and how the picture is
+ * graded. A scene carries it in `userData.air`, the post pipelines hand it to every shader.
+ */
+export interface Air {
+  /** Unit vector towards the sun, or towards the brightest part of the sky. */
+  sunDir: Vector3;
+  /** Haze away from the sun, towards it, and its density per metre. */
+  fog: { cool: RGB; warm: RGB; density: number };
+  /** Colour of the shadows and of the highlights after tone mapping. */
+  grade: { dark: RGB; light: RGB };
+  /** 0..1 how much the sun throws shafts and flares. */
+  glare: number;
+  /** Strength of the soft glow around everything bright. */
+  bloom: number;
+}
+
+/** `uAir` in every program: fog cool, fog warm, sun direction, grade of shadows, grade of highlights. Shared by reference. */
+export const AIR = { value: new Float32Array(15) };
+
+/** Two chunks need it, and either may be missing from a program. */
+const AIR_PARS = '#ifndef AIR\n#define AIR\nuniform vec3 uAir[5];\n#endif';
+
+/** Makes an air the current one. Four digits are plenty, and every machine rounds them the same way. */
+export function breathe({ fog, sunDir, grade }: Air): void {
+  [...fog.cool, ...fog.warm, sunDir.x, sunDir.y, sunDir.z, ...grade.dark, ...grade.light].forEach((v, i) => (AIR.value[i] = Math.round(v * 1e4) / 1e4));
+}
 
 /**
  * Changes to three's built-in shaders, applied once at start-up:
@@ -10,21 +41,14 @@ import { ShaderChunk, Vector3, type Material, type Texture } from 'three';
  * 4. `uRetro`: vertices snapped to whole pixels and affine texture mapping for the
  *    "1999" look. One uniform in every program, so switching compiles nothing.
  */
-export const FOG = {
-  cool: [0.40, 0.275, 0.385] as const,
-  warm: [1.12, 0.42, 0.125] as const,
-  /** GLSL for the share of the warm colour in a direction; `s` is the cosine to the sun. */
-  side: (s: string): string => `( 0.10 + 0.90 * ${s} * ${s} * ${s} )`,
-};
+/** GLSL for the share of the warm colour in a direction; `s` is the cosine to the sun. */
+export const warmSide = (s: string): string => `( 0.10 + 0.90 * ${s} * ${s} * ${s} )`;
 
-/** Unit vector towards the sun, and seconds since the world was built. Shared by all world shaders. */
-export const SUN_DIR = new Vector3(0, 1, 0);
+/** Seconds since the first world was built. Shared by all world shaders. */
 export const TIME = { value: 0 };
 
 /** Shadow range around the focus point, m. */
 export const SHADOW_RANGE = 72;
-
-const glslVec = (v: readonly number[]): string => `vec3(${v.map((n) => n.toFixed(4)).join(', ')})`;
 
 const patchChunk = (name: keyof typeof ShaderChunk, from: string | RegExp, to: string): void => {
   const before = ShaderChunk[name];
@@ -35,26 +59,26 @@ const patchChunk = (name: keyof typeof ShaderChunk, from: string | RegExp, to: s
 
 let patched = false;
 
-export function patchShaders(sunDir: Vector3): void {
-  SUN_DIR.copy(sunDir);
+export function patchShaders(): void {
   if (patched) return;
   patched = true;
-  const sun = glslVec([sunDir.x, sunDir.y, sunDir.z]);
+  // Materials copy these when they are made, and an array of floats goes along by reference.
+  for (const { uniforms } of Object.values(ShaderLib)) uniforms.uAir = AIR;
   patchChunk('fog_pars_vertex', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogRay;');
   patchChunk(
     'fog_vertex',
     'vFogDepth = - mvPosition.z;',
     'vFogDepth = length( mvPosition.xyz );\n\tvFogRay = transpose( mat3( viewMatrix ) ) * mvPosition.xyz;',
   );
-  patchChunk('fog_pars_fragment', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying vec3 vFogRay;');
+  patchChunk('fog_pars_fragment', 'varying float vFogDepth;', `varying float vFogDepth;\n\tvarying vec3 vFogRay;\n${AIR_PARS}`);
   // three fogs after tone mapping, in display space. Doing it before keeps the glow in
   // linear light and works the same when a post pipeline renders to a float target.
   ShaderChunk.fog_fragment = '';
   ShaderChunk.tonemapping_fragment = /* glsl */ `
 #ifdef USE_FOG
 	float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
-	float fogSun = max( dot( normalize( vFogRay ), ${sun} ), 0.0 );
-	vec3 fogTint = mix( ${glslVec(FOG.cool)}, ${glslVec(FOG.warm)}, ${FOG.side('fogSun')} );
+	float fogSun = max( dot( normalize( vFogRay ), uAir[2] ), 0.0 );
+	vec3 fogTint = mix( uAir[0], uAir[1], ${warmSide('fogSun')} );
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );
 #endif
 ${ShaderChunk.tonemapping_fragment}
@@ -64,9 +88,10 @@ ${ShaderChunk.tonemapping_fragment}
   patchChunk('tonemapping_pars_fragment', /$/, /* glsl */ `
 #ifndef FILM_GRADE
 #define FILM_GRADE
+${AIR_PARS}
 vec3 filmGrade( vec3 c ) {
 	float l = dot( c, vec3( 0.3, 0.59, 0.11 ) );
-	return c * mix( vec3( 0.90, 0.93, 1.17 ), vec3( 1.05, 1.0, 0.92 ), smoothstep( 0.0, 0.32, l ) );
+	return c * mix( uAir[3], uAir[4], smoothstep( 0.0, 0.32, l ) );
 }
 #endif`);
   const call = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap\[ i \][^;]*?\)) : 1\.0;/;

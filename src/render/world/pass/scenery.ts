@@ -1,14 +1,14 @@
 import { Color, type BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
-import { makeRng } from '../../core/math';
-import { makeFrame, type Track } from '../../track/track';
-import { halo, haloGeometry, type Halo } from './halo';
-import { MARSHALS, MAST, PADS, TURBINES } from './layout';
-import { TIME, withBakedSun } from './materials';
-import { Solid, type SunAt } from './props';
-import { StripBuilder } from './ribbon';
-import { board } from './signs';
+import { makeRng } from '../../../core/math';
+import { makeFrame, type Track } from '../../../track/track';
+import { halo, haloGeometry, type Halo } from '../halo';
+import { MAST, PADS, ROADSIDE, TURBINES } from './layout';
+import { TIME, withBakedSun } from '../materials';
+import { Solid, type SunAt } from '../props';
+import { StripBuilder } from '../ribbon';
+import { board } from '../signs';
 import type { Terrain } from './terrain';
-import { PEOPLE, peopleTexture } from './textures';
+import { PEOPLE, peopleTexture } from '../textures';
 
 export interface Scenery {
   readonly group: Group;
@@ -181,7 +181,7 @@ export function buildScenery(track: Track, terrain: Terrain, sunAt: SunAt): Scen
   // ----------------------------------------------------------------- marshals
   {
     const solid = new Solid(sunAt);
-    MARSHALS.forEach(({ s, side }, i) => {
+    ROADSIDE.marshals.forEach(({ s, side }, i) => {
       const a = spot(s, side, 0.6);
       solid.at(a.x, Math.max(a.y, f.y) - 0.1, a.z, a.yaw);
       const y = Math.max(a.y, f.y) - 0.1;

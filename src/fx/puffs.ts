@@ -1,4 +1,5 @@
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, Mesh, ShaderMaterial, type Vector3 } from 'three';
+import { AIR } from '../render/world/materials';
 
 /** Puffs alive at once, all cars together. The oldest is reused first. */
 export const PUFFS = 360;
@@ -60,7 +61,7 @@ export class Puffs {
     const m = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { time: { value: 0 }, sunDir: { value: sunDir } },
+      uniforms: { uAir: AIR, time: { value: 0 }, sunDir: { value: sunDir } },
       vertexShader: /* glsl */ `
         attribute vec4 start;
         attribute vec4 move;

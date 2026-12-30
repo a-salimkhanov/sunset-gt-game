@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { Autopilot } from '../src/ai/autopilot';
+import { createRivals } from '../src/ai/rivals';
+import { CARS, carById } from '../src/data/cars';
+import { TRACKS } from '../src/data/tracks';
+import { Session } from '../src/game/session';
+import { planHouses } from '../src/render/world/city/houses';
+import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
+import { placeLamps } from '../src/render/world/city/lighting';
+import type { Around } from '../src/render/world/city/lamps';
+import { Site } from '../src/render/world/city/site';
+import { RacingLine } from '../src/track/line';
+import { Track, makeFrame } from '../src/track/track';
+
+const track = new Track(TRACKS.find((t) => t.id === 'neon-bay')!);
+
+/** What a city planner can get wrong without anybody seeing it for a while. No browser needed: only the plan is made. */
+describe('Neon Bay', () => {
+  const site = new Site(track);
+  planLandmarks(site, new Crowd(site));
+  placeLamps(site);
+  const houses = planHouses(site);
+
+  it('nothing solid stands between the fences', () => {
+    expect(houses.length).toBeGreaterThan(80);
+    for (let s = 0; s < track.length; s += 3) {
+      const f = track.frameAt(s, makeFrame());
+      for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+        const l = f.barrierRight + (f.barrierLeft - f.barrierRight) * k;
+        for (const up of [0.5, 2.5, 4.5]) expect(site.blocked(f.x + f.lx * l, f.y + up, f.z + f.lz * l, 0), `s ${s}, lateral ${l.toFixed(1)}, ${up} m up`).toBe(false);
+      }
+    }
+  });
+
+  it('the road is lit all the way round', () => {
+    const at: Around = { r: 0, g: 0, b: 0, share: 0, lamp: null, row: null };
+    for (let s = 0; s < track.length; s += 5) {
+      const f = track.frameAt(s, makeFrame());
+      site.lamps.ground(f.x, f.y, f.z, at);
+      expect(Math.max(at.r, at.g, at.b), `s ${s}`).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('six cars race a lap without a pile-up', () => {
+    const line = new RacingLine(track), player = carById('vela');
+    const rivals = createRivals({ line, player, pool: CARS, count: 5, difficulty: 0.6, seed: 1 });
+    const s = new Session(track, line, [{ spec: player, driver: new Autopilot(line, player), grid: 5 }, ...rivals], { laps: 1, countdown: 3 });
+    let fence = 0, worst = 0, standing = 0;
+    for (let i = 0; i < 120 * 200 && !s.race!.complete; i++) {
+      s.step();
+      for (const e of s.events) if (e.type === 'impact') {
+        if (e.with === 'car') worst = Math.max(worst, e.speed);
+        else fence++;
+      }
+      if (s.race!.time > 6) standing += s.participants.filter((p) => p.car.speed < 5 && s.race!.progress(p) < track.length).length;
+    }
+    expect(s.race!.complete).toBe(true);
+    expect(fence).toBe(0);
+    expect(standing).toBe(0);
+    expect(worst).toBeLessThan(7);
+  });
+});

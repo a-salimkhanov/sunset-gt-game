@@ -1,9 +1,10 @@
 import Delaunator from 'delaunator';
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'three';
-import { clamp, lerp, makeRng, saturate, smoothstep } from '../../core/math';
-import { makeFrame, type Track } from '../../track/track';
-import { LAKE_VIEW, PADS, VILLAGE, openAt, within } from './layout';
-import { VERGE_OVERLAP } from './road';
+import { clamp, lerp, makeRng, saturate, smoothstep } from '../../../core/math';
+import { makeFrame, type Track } from '../../../track/track';
+import { VERGE_OVERLAP } from '../road';
+import { within } from '../roadside';
+import { LAKE_VIEW, PADS, VILLAGE, openAt } from './layout';
 
 /** Smooth value noise in 0..1 on an integer lattice, deterministic. */
 export function noise2(x: number, z: number, seed = 0): number {

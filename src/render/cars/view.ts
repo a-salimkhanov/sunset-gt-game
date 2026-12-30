@@ -7,6 +7,7 @@ import { LampGlow } from './glow';
 import { CarMaterials } from './materials';
 import { carGeometry, type CarGeometry } from './merge';
 import { isMetallic } from './paints';
+import { streetOf, type CarAtNight, type Street, type StreetLight } from '../street';
 
 /** A stand-in body with the right dimensions, used while a model loads or is missing. */
 export function boxModel(spec: CarSpec): Group {
@@ -51,9 +52,15 @@ export class CarView {
   private readonly glow: LampGlow;
   private travelled = 0;
   private dark = 0;
+  /** At night every lamp of the street is asked how it lights this car. */
+  private readonly street: Street | null;
+  private readonly night: CarAtNight;
+  private readonly lit: StreetLight = { around: [1, 1, 1], lamp: [1, 1, 1], row: [8, 6, 30, 0], phase: 0, rowColour: [1, 1, 1] };
 
   constructor(readonly spec: CarSpec, source: Object3D, environment: Texture | null, paint = spec.paint) {
     const id = spec.model.replace(/\.glb$/, '');
+    this.street = streetOf(environment);
+    this.night = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, brake: false, width: spec.body.width, length: spec.body.length, height: spec.body.height };
     this.materials = new CarMaterials(paint, isMetallic(id, paint), environment);
     const shape = (this.shape = carGeometry(source, id));
     const { solid, glass } = this.materials;
@@ -99,6 +106,12 @@ export class CarView {
 
   /** `ambient` 0..1 dims reflections in tunnels, `sun` 0..1 the direct light behind mountains. */
   setLight(ambient: number, sun: number): void {
+    if (this.street) {
+      this.street.meet(this.night, this.lit);
+      this.materials.setStreet(this.lit);
+      this.dark = 1;
+      return;
+    }
     this.materials.setLight(ambient, sun);
     this.dark = Math.min(1, (1 - ambient) * 1.2 + (1 - sun) * 0.2);
   }
@@ -120,6 +133,7 @@ export class CarView {
     q.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
     const fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), l = Math.hypot(fx, fz) || 1;
     this.materials.setPlace(p.x, p.y, p.z, fx / l, fz / l, this.travelled);
+    Object.assign(this.night, { x: p.x, y: p.y - this.spec.cgHeight, z: p.z, dirX: fx / l, dirZ: fz / l, brake });
     for (let i = 0; i < 4; i++) {
       const hub = this.hubs[i], w = this.wheels[i];
       const [x, z] = this.spots[i];

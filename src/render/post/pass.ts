@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, GLSL3, LinearFilter, Mesh, NoBlending, OrthographicCamera, RawShaderMaterial, SRGBColorSpace, WebGLRenderTarget,
-  type IUniform, type ShaderMaterialParameters, type WebGLRenderer,
+  type Camera, type IUniform, type Scene, type ShaderMaterialParameters, type WebGLRenderer,
 } from 'three';
 
 const camera = new OrthographicCamera();
@@ -14,6 +14,11 @@ export function screenTarget(width: number, height: number, samples: number): We
   const t = new WebGLRenderTarget(width, height, { samples, minFilter: LinearFilter, magFilter: LinearFilter, colorSpace: SRGBColorSpace, internalFormat: 'RGBA8', resolveDepthBuffer: false });
   (t as WebGLRenderTarget & { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
   return t;
+}
+
+/** Pictures a world needs before it is drawn itself, such as reflections: a scene may bring a function in `userData.before`. */
+export function before(scene: Scene, camera: Camera, width: number, height: number): void {
+  (scene.userData.before as ((camera: Camera, width: number, height: number) => void) | undefined)?.(camera, width, height);
 }
 
 /** One fragment shader over the whole target. `uv` runs 0..1, the result goes to `outColor`. */

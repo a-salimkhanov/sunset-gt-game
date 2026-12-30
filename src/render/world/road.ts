@@ -2,8 +2,8 @@ import { Group, Mesh, type Material } from 'three';
 import { saturate } from '../../core/math';
 import type { RacingLine } from '../../track/line';
 import { makeFrame, type Track } from '../../track/track';
-import { DAMP, DAMP_BASE, within } from './layout';
 import { StripBuilder } from './ribbon';
+import { within, type Roadside } from './roadside';
 
 export interface RoadMaterials {
   asphalt: Material;
@@ -25,13 +25,13 @@ export const CHUNK = 96;
 /** How far the verge continues behind the barrier, where the terrain takes over. */
 export const VERGE_OVERLAP = 2.2;
 
-const dampAt = (track: Track, s: number): number => DAMP.reduce((v, d) => Math.max(v, d.amount * within(track, s, d, 45)), DAMP_BASE);
+const dampAt = (track: Track, plan: Roadside, s: number): number => plan.damp.reduce((v, d) => Math.max(v, d.amount * within(track, s, d, 45)), plan.dampBase);
 
 /**
  * Asphalt, kerbs, paved run-off and verges, built from the same Track.profile the physics
  * uses. `skyAhead` tells how much open sky a driver sees mirrored in the road, 0..1.
  */
-export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, bake: Bake, skyAhead: (x: number, y: number, z: number, tx: number, tz: number) => number): Group {
+export function buildRoad(track: Track, line: RacingLine, plan: Roadside, mats: RoadMaterials, bake: Bake, skyAhead: (x: number, y: number, z: number, tx: number, tz: number) => number): Group {
   const group = new Group();
   group.name = 'road';
   const f = makeFrame();
@@ -43,7 +43,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
     const end = Math.min(start + CHUNK, track.count);
     const asphalt = new StripBuilder(), kerb = new StripBuilder(), verge = new StripBuilder();
     let inTunnel = false;
-    const rowsA: number[][] = [], rowsV: number[][][] = [[], []], rowsK: (number[] | null)[][] = [[], []], rowsP: (number[] | null)[][] = [[], []];
+    const rowsA: number[][] = [], rowsV: (number[] | null)[][] = [[], []], rowsK: (number[] | null)[][] = [[], []], rowsP: (number[] | null)[][] = [[], []];
 
     for (let i = start; i <= end; i++) {
       const s = i * track.ds;
@@ -53,7 +53,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
         return [f.x + f.lx * lat, f.y + prof.h, f.z + f.lz * lat];
       };
       const mid = bake(f.x, f.y + 0.5, f.z, s);
-      const damp = dampAt(track, s);
+      const damp = dampAt(track, plan, s);
       const inside = track.tunnelAt(s);
       inTunnel ||= inside > 0;
       const sky = skyAhead(f.x, f.y, f.z, f.tx, f.tz) * (1 - 0.93 * inside);
@@ -102,7 +102,8 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
 
         let inner = f.half + (has ? kw : 0) + 2e-4;
         // Paved run-off: older, paler tarmac without lines.
-        const paved = f.half + (side === 0 ? f.pavedLeft : f.pavedRight);
+        const outer = barrier + VERGE_OVERLAP;
+        const paved = Math.min(outer, f.half + (side === 0 ? f.pavedLeft : f.pavedRight));
         if (paved > inner + 0.05) {
           const pr: number[] = [];
           for (const t of [0, 0.5, 1]) {
@@ -117,7 +118,10 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
           rowsP[side].push(pr);
           inner = paved + 2e-4;
         } else rowsP[side].push(null);
-        const outer = barrier + VERGE_OVERLAP;
+        if (outer - inner < 0.05) {
+          rowsV[side].push(null);
+          continue;
+        }
         const vr: number[] = [];
         for (const t of [0, 0.2, 0.5, 0.8, 1]) {
           const lat = sign * (inner + (outer - inner) * t);

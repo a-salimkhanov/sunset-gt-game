@@ -1,10 +1,10 @@
 import { BoxGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFrame, type Track } from '../../track/track';
-import { TYRES, within } from './layout';
 import { withBakedSun } from './materials';
 import { StripBuilder } from './ribbon';
-import { CHUNK, type Bake } from './road';
+import { CHUNK, type Bake, type Baked } from './road';
+import { within, type Roadside } from './roadside';
 import { buildTunnels } from './tunnel';
 import { bannerTexture, chequerTexture, chevronTexture, concreteTexture, railTexture, tyreTexture } from './textures';
 
@@ -14,15 +14,26 @@ const pos = new Vector3();
 const scale = new Vector3(1, 1, 1);
 const Y = new Vector3(0, 1, 0);
 
-/** Concrete stands where the pit wall would be; steel rails everywhere else. */
-const isWall = (track: Track, s: number): boolean => track.wrap(s + 190) < 420;
+/** Baked light as the colour of instances. Plain daylight needs none. */
+function light(mesh: InstancedMesh, places: readonly { light: Baked }[]): void {
+  if (places.every(({ light: { r, g, b } }) => r === 1 && g === 1 && b === 1)) return;
+  const c = new Color();
+  places.forEach(({ light: { r, g, b } }, i) => {
+    if (mesh.instanceColor) mesh.getColorAt(i, c);
+    else c.setRGB(1, 1, 1);
+    c.r *= r;
+    c.g *= g;
+    c.b *= b;
+    mesh.setColorAt(i, c);
+  });
+}
 
 const TYRE_RADIUS = 0.34;
 /** The physics barrier is the face of the tyres, so the rail behind them moves back by their depth. */
-const setBack = (track: Track, s: number, side: number): number => TYRES.reduce((v, t) => (t.side === side ? Math.max(v, 0.78 * within(track, s, t, 7)) : v), 0);
+export const setBack = (track: Track, plan: Roadside, s: number, side: number): number => plan.tyres.reduce((v, t) => (t.side === side ? Math.max(v, 0.78 * within(track, s, t, 7)) : v), 0);
 
-/** Guardrails, start-straight walls, tunnel shells, corner boards and the start gantry. */
-export function buildBarriers(track: Track, bake: Bake): Group {
+/** Guardrails, concrete walls, stacks of tyres, tunnel shells and corner boards. */
+export function buildBarriers(track: Track, plan: Roadside, bake: Bake): Group {
   const group = new Group();
   group.name = 'barriers';
   const rail = withBakedSun(new MeshLambertMaterial({ map: railTexture(), vertexColors: true }));
@@ -30,21 +41,21 @@ export function buildBarriers(track: Track, bake: Bake): Group {
   const f = makeFrame();
   const p = { x: 0, y: 0, z: 0 };
 
-  const posts: { x: number; y: number; z: number; yaw: number; sun: number }[] = [];
+  const posts: { x: number; y: number; z: number; yaw: number; light: Baked }[] = [];
   for (let start = 0; start < track.count; start += CHUNK) {
     const end = Math.min(start + CHUNK, track.count);
     const rails = new StripBuilder(), walls = new StripBuilder();
-    for (const side of [1, -1]) {
+    for (const side of [1, -1] as const) {
       let prev: { kind: number; row: number[]; top: number[] } | null = null;
       for (let i = start; i <= end; i++) {
         const s = i * track.ds;
         track.frameAt(s, f);
-        const kind = track.tunnelAt(s) > 0 ? 0 : isWall(track, s) ? 2 : 1;
+        const kind = track.tunnelAt(s) > 0 ? 0 : ({ none: 0, rail: 1, wall: 2 } as const)[plan.fence(track, s, side)];
         if (kind === 0) {
           prev = null;
           continue;
         }
-        const lat = (side > 0 ? f.barrierLeft : f.barrierRight) + side * setBack(track, s, side);
+        const lat = (side > 0 ? f.barrierLeft : f.barrierRight) + side * setBack(track, plan, s, side);
         track.point(s, lat, p);
         const b = bake(p.x, p.y + 0.8, p.z, s);
         const at = (h: number, out: number, u: number, v: number, builder: StripBuilder, tone = 1): number =>
@@ -55,7 +66,7 @@ export function buildBarriers(track: Track, bake: Bake): Group {
           // Two folds of a W-beam, plus a thin back so it is solid from behind.
           row = [at(0.4, 0.05, u, 0, rails), at(0.5, 0, u, 0.3, rails), at(0.58, 0.06, u, 0.5, rails), at(0.66, 0, u, 0.7, rails), at(0.76, 0.05, u, 1, rails)];
           top = [at(0.76, 0.07, u, 1, rails, 0.8), at(0.4, 0.07, u, 0, rails, 0.6)];
-          if (i % 2 === 0 && i < end) posts.push({ x: p.x + f.lx * side * 0.14, y: p.y + 0.36, z: p.z + f.lz * side * 0.14, yaw: Math.atan2(f.tx, f.tz), sun: b.sun });
+          if (i % 2 === 0 && i < end) posts.push({ x: p.x + f.lx * side * 0.14, y: p.y + 0.36, z: p.z + f.lz * side * 0.14, yaw: Math.atan2(f.tx, f.tz), light: b });
         } else {
           row = [at(-0.05, 0, u / 2, 0, walls), at(0.95, 0.1, u / 2, 0.9, walls)];
           top = [at(0.95, 0.1, u / 2, 0.9, walls), at(0.95, 0.38, u / 2, 1, walls), at(-0.3, 0.42, u / 2, 0, walls)];
@@ -85,19 +96,22 @@ export function buildBarriers(track: Track, bake: Bake): Group {
   for (let i = 0; i < posts.length; i += 90) {
     const batch = posts.slice(i, i + 90);
     const geo = postGeo.clone();
-    geo.setAttribute('sunVis', new InstancedBufferAttribute(new Float32Array(batch.map((b) => b.sun)), 1));
+    geo.setAttribute('sunVis', new InstancedBufferAttribute(new Float32Array(batch.map((b) => b.light.sun)), 1));
     const mesh = new InstancedMesh(geo, postMat, batch.length);
     batch.forEach((b, k) => mesh.setMatrixAt(k, m.compose(pos.set(b.x, b.y, b.z), q.setFromAxisAngle(Y, b.yaw), scale)));
+    light(mesh, batch);
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
 
-  group.add(tyreWalls(track, bake), buildTunnels(track, bake, wall), boards(track, bake), gantry(track, bake));
+  group.add(tyreWalls(track, plan, bake));
+  if (!plan.ownTunnels) group.add(buildTunnels(track, bake, wall));
+  group.add(boards(track, plan, bake));
   return group;
 }
 
 /** Stacks of three tyres, one instanced mesh per corner. */
-function tyreWalls(track: Track, bake: Bake): Group {
+function tyreWalls(track: Track, plan: Roadside, bake: Bake): Group {
   const group = new Group();
   group.name = 'tyres';
   const h = 1.02;
@@ -110,20 +124,20 @@ function tyreWalls(track: Track, bake: Bake): Group {
   const mat = withBakedSun(new MeshLambertMaterial({ map: tyreTexture() }));
   const f = makeFrame();
   const p = { x: 0, y: 0, z: 0 };
-  for (const zone of TYRES) {
+  for (const zone of plan.tyres) {
     const len = track.wrap(zone.to - zone.from);
-    const spots: { x: number; y: number; z: number; sun: number; yaw: number }[] = [];
+    const spots: { x: number; y: number; z: number; light: Baked; yaw: number }[] = [];
     // The outside of a corner is longer than its centre line, so step by real distance.
     for (let d = 0; d < len; ) {
       const s = track.wrap(zone.from + d);
       track.frameAt(s, f);
       const lat = (zone.side > 0 ? f.barrierLeft : f.barrierRight) + zone.side * (TYRE_RADIUS + 0.02);
       track.point(s, lat, p);
-      spots.push({ x: p.x, y: p.y, z: p.z, sun: bake(p.x, p.y + 0.8, p.z, s).sun, yaw: spots.length * 1.7 });
+      spots.push({ x: p.x, y: p.y, z: p.z, light: bake(p.x, p.y + 0.8, p.z, s), yaw: spots.length * 1.7 });
       d += (TYRE_RADIUS * 2 + 0.015) / Math.max(0.4, 1 - f.curvature * lat);
     }
     const g = geo.clone();
-    g.setAttribute('sunVis', new InstancedBufferAttribute(new Float32Array(spots.map((b) => b.sun)), 1));
+    g.setAttribute('sunVis', new InstancedBufferAttribute(new Float32Array(spots.map((b) => b.light.sun)), 1));
     const mesh = new InstancedMesh(g, mat, spots.length);
     // Every group of six is painted, the way circuits do it: here through the instance colour.
     const plain = new Color(0.62, 0.6, 0.62), red = new Color(1.25, 0.32, 0.25), white = new Color(1.15, 1.1, 1.05);
@@ -132,6 +146,7 @@ function tyreWalls(track: Track, bake: Bake): Group {
       const k = Math.floor(i / 5) % 4;
       mesh.setColorAt(i, k === 0 ? red : k === 2 ? white : plain);
     });
+    light(mesh, spots);
     mesh.computeBoundingSphere();
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
@@ -140,7 +155,7 @@ function tyreWalls(track: Track, bake: Bake): Group {
 }
 
 /** Arrow boards on the outside of tight corners. */
-function boards(track: Track, bake: Bake): Group {
+function boards(track: Track, plan: Roadside, bake: Bake): Group {
   const group = new Group();
   const f = makeFrame();
   const mats = [1, -1].map((turn) => {
@@ -168,17 +183,20 @@ function boards(track: Track, bake: Bake): Group {
     const g = geo.clone();
     const sun = new Float32Array(list.length);
     const mesh = new InstancedMesh(g, mats[turn > 0 ? 1 : 0], list.length);
-    list.forEach((b, i) => {
+    const lights = list.map((b, i) => {
       track.frameAt(b.s, f);
       // Outside of the corner, facing the cars that arrive.
-      const back = 0.5 + setBack(track, b.s, -turn);
+      const back = 0.5 + setBack(track, plan, b.s, -turn);
       const lat = turn > 0 ? f.barrierRight - back : f.barrierLeft + back;
       const y = f.y + lat * f.bank * 0.3 + 1.75;
       const x = f.x + f.lx * lat, z = f.z + f.lz * lat;
       const inward = Math.atan2(-f.tx + f.lx * turn * 1.2, -f.tz + f.lz * turn * 1.2);
-      sun[i] = bake(x, y, z, b.s).sun;
+      const here = bake(x, y, z, b.s);
+      sun[i] = here.sun;
       mesh.setMatrixAt(i, m.compose(pos.set(x, y, z), q.setFromAxisAngle(Y, inward), scale));
+      return { light: here };
     });
+    light(mesh, lights);
     g.setAttribute('sunVis', new InstancedBufferAttribute(sun, 1));
     mesh.computeBoundingSphere();
     mesh.castShadow = true;
@@ -188,7 +206,7 @@ function boards(track: Track, bake: Bake): Group {
 }
 
 /** Truss with a banner over the line, and the painted line itself. */
-function gantry(track: Track, bake: Bake): Group {
+export function buildGantry(track: Track, bake: Bake): Group {
   const group = new Group();
   const f = track.frameAt(0, makeFrame());
   const yaw = Math.atan2(f.tx, f.tz);
@@ -214,12 +232,17 @@ function gantry(track: Track, bake: Bake): Group {
     if (dir < 0) mesh.rotation.y = Math.PI;
     root.add(mesh);
   }
-  const line = new Mesh(new PlaneGeometry(f.half * 2, 1.6), new MeshLambertMaterial({ map: chequerTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  root.add(startLine(f.half));
+  group.add(root);
+  return group;
+}
+
+/** Chequered line across the road, lying at the origin. */
+export function startLine(half: number): Mesh<PlaneGeometry, MeshLambertMaterial> {
+  const line = new Mesh(new PlaneGeometry(half * 2, 1.6), new MeshLambertMaterial({ map: chequerTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   line.material.map!.repeat.set(1, 1);
   line.rotation.x = -Math.PI / 2;
   line.position.y = 0.012;
   line.receiveShadow = true;
-  root.add(line);
-  group.add(root);
-  return group;
+  return line;
 }

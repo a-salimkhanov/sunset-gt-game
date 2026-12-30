@@ -1,7 +1,7 @@
 import { HalfFloatType, LinearFilter, Vector2, Vector3, Vector4, WebGLRenderTarget, type Camera, type Scene, type Texture, type WebGLRenderer } from 'three';
-import { SUN_DIR } from '../world/materials';
+import { breathe, type Air } from '../world/materials';
 import type { PostPipeline } from './index';
-import { Pass, screenTarget } from './pass';
+import { Pass, before, screenTarget } from './pass';
 import { warm } from './warm';
 
 /** Levels of the glow pyramid. The first one is a quarter of the screen height. */
@@ -162,16 +162,19 @@ export class GlowPipeline implements PostPipeline {
     const { renderer, down, up, bright, shrink, grow, smear, add } = this;
     renderer.info.reset();
     renderer.toneMappingExposure = (scene.userData.exposure as number | undefined) ?? 1;
+    const { sunDir, glare, bloom } = scene.userData.air as Air;
+    breathe(scene.userData.air as Air);
+    before(scene, camera, this.size.x, this.size.y);
     renderer.setRenderTarget(this.frame);
     renderer.render(scene, camera);
 
     // Where the sun is on the screen, and how much its shafts should show.
-    const facing = camera.getWorldDirection(this.sun).dot(SUN_DIR);
-    this.sun.copy(SUN_DIR).multiplyScalar(1000).add(camera.position).project(camera);
+    const facing = camera.getWorldDirection(this.sun).dot(sunDir);
+    this.sun.copy(sunDir).multiplyScalar(1000).add(camera.position).project(camera);
     const sx = this.sun.x * 0.5 + 0.5, sy = this.sun.y * 0.5 + 0.5;
     const outside = Math.max(0, Math.abs(this.sun.x) - 1, Math.abs(this.sun.y) - 1);
-    const shaftAmount = facing > 0.1 ? Math.max(0, 1 - outside / 0.55) : 0;
-    const flare = facing > 0.1 ? Math.max(0, 1 - Math.max(Math.abs(this.sun.x), Math.abs(this.sun.y)) ** 4) : 0;
+    const shaftAmount = facing > 0.1 ? glare * Math.max(0, 1 - outside / 0.55) : 0;
+    const flare = facing > 0.1 ? glare * Math.max(0, 1 - Math.max(Math.abs(this.sun.x), Math.abs(this.sun.y)) ** 4) : 0;
     const aspect = this.size.x / this.size.y;
 
     const auto = renderer.autoClear;
@@ -214,7 +217,7 @@ export class GlowPipeline implements PostPipeline {
     add.uniforms.frame.value = this.frame.texture;
     add.uniforms.glow.value = wide;
     add.uniforms.shafts.value = this.shafts[1].texture;
-    (add.uniforms.amount.value as Vector4).set(0.075, shaftAmount * 1.25, flare, 0.34);
+    (add.uniforms.amount.value as Vector4).set(bloom, shaftAmount * 1.25, flare, 0.34);
     (add.uniforms.sun.value as Vector2).set(sx, sy);
     add.uniforms.aspect.value = aspect;
     add.render(renderer, null);

@@ -1,6 +1,8 @@
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Vector3 } from 'three';
 
 export type SunAt = (x: number, y: number, z: number) => number;
+/** Baked light on a surface at a point with a unit normal, linear RGB. */
+export type LightAt = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => readonly [number, number, number];
 type P3 = readonly [number, number, number];
 
 const v = new Vector3();
@@ -18,7 +20,8 @@ export class Solid {
   private readonly frame = new Matrix4();
   private light = 1;
 
-  constructor(private readonly sunAt: SunAt) {}
+  /** `lightAt` shades every corner by itself, for worlds lit by many lamps. */
+  constructor(private readonly sunAt: SunAt, private readonly lightAt?: LightAt) {}
 
   at(x: number, y: number, z: number, yaw = 0): this {
     this.frame.makeRotationY(yaw).setPosition(x, y, z);
@@ -34,7 +37,26 @@ export class Solid {
       this.col.push(c.r, c.g, c.b);
       this.sun.push(this.light);
     }
+    if (this.lightAt) this.shade(this.lightAt);
     return this;
+  }
+
+  /** Multiplies the colours of the last triangle by the light on its corners. */
+  private shade(lightAt: LightAt): void {
+    const { pos, col } = this, n = pos.length - 9;
+    const ax = pos[n + 3] - pos[n], ay = pos[n + 4] - pos[n + 1], az = pos[n + 5] - pos[n + 2];
+    const bx = pos[n + 6] - pos[n], by = pos[n + 7] - pos[n + 1], bz = pos[n + 8] - pos[n + 2];
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    for (let i = n; i < n + 9; i += 3) {
+      const [r, g, b] = lightAt(pos[i], pos[i + 1], pos[i + 2], nx, ny, nz);
+      col[i] *= r;
+      col[i + 1] *= g;
+      col[i + 2] *= b;
+    }
   }
 
   /** Corners counter-clockwise seen from outside. */

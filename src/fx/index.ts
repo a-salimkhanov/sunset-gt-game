@@ -70,6 +70,8 @@ class Effects {
       marks.draw(key, foot.x, ground.height, foot.z, ground.normal, spec.wheel.width * 0.85, dark, surface === Surface.Grass);
       if (!smoke && !dust) continue;
       const light = ctx.world.lightAt(ground.s), sun = ctx.world.sunAt(foot.x, ground.height + 0.6, foot.z, ground.s);
+      // At night smoke is as bright as the lamp it drifts under.
+      const [lr, lg, lb] = ctx.world.lampsAt?.(foot.x, ground.height + 0.8, foot.z) ?? [light, light, light];
       for (let n = smoke + dust; n > 0; n--) {
         const earth = n <= dust, k = rng();
         puff.x = foot.x + (rng() - 0.5) * 0.3;
@@ -84,8 +86,8 @@ class Effects {
         puff.grown = earth ? 1.1 + k * 0.8 : 1.1 + k * 0.85;
         puff.y = ground.height + puff.size * 0.7;
         // Sky from above, lamps in the tunnel; the shader adds the sun.
-        if (earth) [puff.r, puff.g, puff.b] = [0.2 * light, 0.145 * light, 0.1 * light];
-        else [puff.r, puff.g, puff.b] = [0.42 * light, 0.38 * light, 0.42 * light];
+        if (earth) [puff.r, puff.g, puff.b] = [0.2 * lr, 0.145 * lg, 0.1 * lb];
+        else [puff.r, puff.g, puff.b] = [0.42 * lr, 0.38 * lg, 0.42 * lb];
         puff.alpha = earth ? 0.42 : 0.42 + 0.32 * slide;
         puff.sun = sun * (earth ? 0.42 : 0.8);
         puffs.add(puff, k);

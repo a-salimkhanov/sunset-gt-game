@@ -88,12 +88,21 @@ export class Cameraman {
 
   /** A flight needs an open sky over the whole segment. */
   private clearSky({ from, to }: Segment): boolean {
-    const p = { x: 0, y: 0, z: 0 }, { track } = this.ctx;
+    const p = { x: 0, y: 0, z: 0 }, { track, world } = this.ctx;
+    const fly = (s: number): Vector3 => {
+      track.point(s, 0, p);
+      return this.airPlace(p.x, p.y, p.z, track.yawAt(s), v);
+    };
+    // Between houses the way of the camera matters as much as what it sees.
+    if (world.solidAt)
+      for (let d = from; d <= to; d += 4) {
+        const { x, y, z } = fly(track.wrap(d));
+        if (world.solidAt(x, y, z, 2.5)) return false;
+      }
     for (const u of [0.05, 0.35, 0.65, 0.95]) {
       const s = track.wrap(from + (to - from) * u);
       if (track.tunnelAt(s) > 0) return false;
-      track.point(s, 0, p);
-      this.airPlace(p.x, p.y, p.z, track.yawAt(s), v);
+      fly(s);
       if (!this.sees({ x: v.x, y: v.y, z: v.z, s, lateral: 0 }, p.x, p.y + 0.9, p.z)) return false;
     }
     return true;
