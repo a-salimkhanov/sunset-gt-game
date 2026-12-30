@@ -36,7 +36,11 @@ export abstract class Screen {
 
   /** Bound, so it can be handed to `figures` and stays one listener. */
   readonly refresh = (): void => {
+    // The new lists start at the top; a long one has to stay where the player left it, or it runs away from the mouse.
+    const lists = (): HTMLElement[] => [...this.root.querySelectorAll<HTMLElement>('.sliders, .rows, .groups, .stages')];
+    const scrolled = lists().map((n) => n.scrollTop);
     this.root.replaceChildren(...this.render());
+    lists().forEach((n, i) => scrolled[i] && (n.scrollTop = scrolled[i]));
     this.front.settle(this);
   };
 
@@ -106,11 +110,14 @@ export class Front {
   career: Career | null;
   /** A save was found but could not be read. Told once, when the player opens the career. */
   damaged: boolean;
+  /** The welcome to a new career has been said. */
+  greeted = false;
   private stack: Screen[] = [];
   /** Screens that wait for the end of a drive. */
   private parked: Screen[] = [];
   private readonly note = el('div.note', { role: 'status' });
   private noteTimer = 0;
+  private deaf = 0;
 
   constructor(readonly app: App, readonly module: CareerModule) {
     ({ career: this.career, damaged: this.damaged } = openCareer());
@@ -143,6 +150,12 @@ export class Front {
     if (this.stack.length < 2 && !this.app.ctx) return;
     this.stack.pop()?.root.remove();
     this.show();
+  }
+
+  /** A screen that opens by itself in the middle of driving. Whatever is pressed at that moment was meant for the car. */
+  interrupt(screen: Screen): void {
+    this.reset(screen);
+    this.deaf = performance.now() + 350;
   }
 
   /** Clears the way for a session. */
@@ -186,7 +199,8 @@ export class Front {
   settle(screen: Screen): void {
     if (screen !== this.top) return;
     const old = this.nav.current?.dataset.k;
-    const keep = this.nav.root === screen.root ? (old ?? screen.cursor) : screen.cursor;
+    // The item under the cursor may be gone, like a part that is bought only once: the screen knows where to go then.
+    const keep = this.nav.root === screen.root && this.nav.find(old) ? old : screen.cursor;
     this.nav.attach(screen.root, keep, this.nav.root === screen.root);
     this.remember();
   }
@@ -209,6 +223,7 @@ export class Front {
   }
 
   handle(a: Action): void {
+    if (performance.now() < this.deaf) return;
     if (this.nav.handle(a)) {
       this.remember();
       return;
@@ -227,6 +242,16 @@ export class Front {
   newCareer(): Career {
     this.career = startCareer(Math.floor(Math.random() * 2 ** 32));
     this.damaged = false;
+    this.greeted = false;
     return this.career;
+  }
+
+  /** Reads the save again. False if this tab has to go on with what it has. */
+  reload(): boolean {
+    const { career } = openCareer();
+    // A race under way needs a car to put its result on.
+    if (this.app.ctx && this.module.job && !career?.car) return false;
+    this.career = career;
+    return true;
   }
 }

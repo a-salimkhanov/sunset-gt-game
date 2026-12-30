@@ -29,8 +29,6 @@ class Show {
   private readonly view: string;
   /** The world lights a car by its place on the lap, so that place follows the recording too. */
   private readonly live: number[];
-  /** Opened from the pause screen, which is also where it ends: no hurry to take the wheel. */
-  private readonly paused = now.pace === 0;
   private leaving = 0;
   over = false;
 
@@ -72,7 +70,7 @@ class Show {
       return;
     }
     const was = playback.time, jump = playback.jumped, passed = playback.step(dt);
-    if (jump || playback.scrubbing) man.cut();
+    if (jump || playback.scrubbing) this.cut();
     // Contacts are heard and seen only at a natural pace, forwards.
     now.cut = jump || playback.scrubbing;
     now.pace = playback.scrubbing ? 0 : playback.rate;
@@ -83,9 +81,11 @@ class Show {
     man.plan(this.marks.filter((t) => t <= playback.time).length, playback.scrubbing);
     for (const p of participants) {
       const { ground } = p.car;
-      ctx.track.sample(p.state[S.x], p.state[S.z], ground.s, ground);
+      // After a jump the car can be anywhere on the lap, and the last place says nothing.
+      ctx.track.sample(p.state[S.x], p.state[S.z], now.cut ? NaN : ground.s, ground);
     }
     shot.take = man.mode === 'chase' ? null : (camera, step) => man.shoot(camera, step);
+    shot.view = man.mode === 'chase' ? 'chase' : null;
     ctx.view = man.view;
     const { spec } = ctx.focus.car;
     this.overlay.update({
@@ -94,9 +94,16 @@ class Show {
     }, dt);
   }
 
+  private cut(): void {
+    this.man.cut();
+    shot.cut = true;
+  }
+
   action(a: Action): void {
     const { playback, man, ctx } = this;
     if (this.leaving) return;
+    // The pad sends no key events that would do it.
+    this.overlay.wake();
     if (a === 'replay' || a === 'menu') this.leave();
     else if (a === 'confirm') playback.paused = !playback.paused;
     else if (a === 'left' || a === 'right') playback.tap(a === 'left' ? -1 : 1);
@@ -104,25 +111,26 @@ class Show {
     else if (a === 'down') playback.slower();
     else if (a === 'camera') {
       man.mode = MODES[(MODES.indexOf(man.mode) + 1) % MODES.length];
-      man.cut();
+      this.cut();
     } else if (a === 'shiftUp' || a === 'shiftDown') {
       const all = ctx.session.participants;
       ctx.focus = all[(ctx.focus.index + (a === 'shiftUp' ? 1 : all.length - 1)) % all.length];
-      man.cut();
+      this.cut();
     }
   }
 
-  /** Back to the live session; on the road the player gets a moment to find the controls. */
+  /** Back to the menu it was opened from, or to the live session; on the road the player gets a moment to find the controls. */
   private leave(): void {
     const { ctx } = this;
     this.restore();
-    if (this.paused || ctx.session.race?.phase === 'finished' || Math.abs(this.player.car.speed) < 4) this.end();
+    if (ctx.covered || ctx.session.race?.phase === 'finished' || Math.abs(this.player.car.speed) < 4) this.end();
     else this.leaving = HANDOVER;
   }
 
   private restore(): void {
     const { ctx } = this;
-    shot.take = null;
+    shot.take = shot.view = null;
+    shot.cut = true;
     now.cut = true;
     now.dt = 0;
     now.impacts.length = 0;
@@ -144,7 +152,7 @@ class Show {
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);
     window.removeEventListener('blur', this.onBlur);
-    if (shot.take) this.restore();
+    if (shot.take || shot.view) this.restore();
     this.overlay.dispose();
   }
 }

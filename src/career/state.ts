@@ -1,4 +1,5 @@
 import { CARS } from '../data/cars';
+import { medalFor } from './licences';
 import { SLIDERS, SLOTS, stagesOf, type Fitted, type Setup, type Slot } from './tune';
 
 /** Raise it when the shape changes, and convert the old shape in `restore`. */
@@ -143,7 +144,7 @@ export function restore(raw: unknown): CareerState | null {
     for (const [id, r] of Object.entries(raw.rounds)) if (isBag(r)) state.rounds[id] = { best: int(r.best, 1, 99, 99), runs: int(r.runs, 0, 1e6, 0) };
   if (isBag(raw.tests))
     for (const [id, t] of Object.entries(raw.tests))
-      if (isBag(t) && typeof t.time === 'number' && t.time > 0) state.tests[id] = { time: t.time, medal: int(t.medal, 0, 3, 0) };
+      if (isBag(t) && typeof t.time === 'number' && t.time > 0) state.tests[id] = { time: t.time, medal: Math.max(int(t.medal, 0, 3, 0), medalFor(id, t.time)) };
   if (isBag(raw.stats)) {
     const s = raw.stats;
     state.stats = { races: int(s.races, 0, 1e6, 0), wins: int(s.wins, 0, 1e6, 0), earned: int(s.earned, 0, 1e12, 0), spent: int(s.spent, 0, 1e12, 0) };

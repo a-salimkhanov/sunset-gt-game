@@ -124,6 +124,12 @@ export class RetroPipeline implements PostPipeline {
     this.programs = new WeakSet();
   }
 
+  prepare(scene: Scene, camera: Camera): void {
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.compile(scene, camera);
+    this.renderer.setRenderTarget(null);
+  }
+
   render(scene: Scene, camera: Camera): void {
     const { renderer, target } = this;
     renderer.info.reset();

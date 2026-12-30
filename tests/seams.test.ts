@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { colourDistance } from '../src/core/colour';
 import { S, makeCarState } from '../src/core/carstate';
 import type { SessionContext } from '../src/app/module';
@@ -15,6 +15,7 @@ import { PAINTS } from '../src/render/cars/paints';
 import { createReplay } from '../src/replay';
 import { now } from '../src/replay/now';
 import { rig } from '../src/sim/bench';
+import { Devices, type Action } from '../src/input/devices';
 import { KeyboardBot, line, track } from './helpers';
 
 /** Places where the work of the four threads meets. */
@@ -63,6 +64,47 @@ describe('replay and session', () => {
     expect([now.pace, now.dt]).toEqual([0, 0]);
     frame(1 / 60);
     expect(now.pace).toBe(1);
+  });
+});
+
+describe('a menu that opens while the player is steering', () => {
+  /** A window that only knows events, and one pad. */
+  const setup = (): { fired: Action[]; devices: Devices; key(type: 'keydown' | 'keyup', code: string, repeat?: boolean): void; pad: { axes: number[] } } => {
+    const target = new EventTarget();
+    const devices = new Devices(target as unknown as Window);
+    const fired: Action[] = [];
+    devices.onAction((a) => fired.push(a));
+    const pad = { connected: true, mapping: 'standard', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+    return { fired, devices, pad, key: (type, code, repeat = false) => void target.dispatchEvent(Object.assign(new Event(type), { code, repeat })) };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('does not take a held key for a command until it is pressed again', () => {
+    const { fired, devices, key } = setup();
+    key('keydown', 'ArrowRight');
+    fired.length = 0;
+    devices.menu = true;
+    key('keydown', 'ArrowRight', true);
+    expect(fired).toEqual([]);
+    key('keyup', 'ArrowRight');
+    key('keydown', 'ArrowRight');
+    key('keydown', 'ArrowRight', true);
+    expect(fired).toEqual(['right', 'right']);
+  });
+
+  it('nor a stick that is still over', () => {
+    const { fired, devices, pad } = setup();
+    pad.axes[0] = 0.9;
+    devices.poll();
+    devices.menu = true;
+    devices.poll();
+    expect(fired).toEqual([]);
+    pad.axes[0] = 0;
+    devices.poll();
+    pad.axes[0] = 0.9;
+    devices.poll();
+    expect(fired).toEqual(['right']);
   });
 });
 

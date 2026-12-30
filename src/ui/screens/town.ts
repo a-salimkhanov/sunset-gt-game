@@ -1,4 +1,5 @@
 import { MAKERS } from '../../career/catalog';
+import { saving } from '../../core/storage';
 import { carById } from '../../data/cars';
 import { el, svg } from '../dom';
 import { Screen } from '../front';
@@ -27,8 +28,6 @@ const PLACES: Record<string, { s: number; side: number; hang: 'west' | 'east' }>
 
 /** Home of the career: a road map of the pass with every place on it. */
 export class TownScreen extends Screen {
-  /** The welcome has been said on this visit. */
-  private greeted = false;
   private empty = false;
 
   constructor(front: Screen['front']) {
@@ -46,8 +45,8 @@ export class TownScreen extends Screen {
     // The first car is bought: from here the road leads to the races.
     if (car && this.empty) this.cursor = 'races';
     this.empty = !car;
-    if (this.greeted || career!.state.cars.length || career!.state.stats.spent) return;
-    this.greeted = true;
+    if (this.front.greeted || career!.state.cars.length || career!.state.stats.spent) return;
+    this.front.greeted = true;
     this.front.ask({ title: T.intro.title, text: T.intro.text, yes: T.intro.go, no: T.back, onYes: () => this.visit('market') });
   }
 
@@ -90,7 +89,7 @@ export class TownScreen extends Screen {
     }
     const base = car && carById(car.model);
     return [
-      this.bar(T.town.title, T.town.save),
+      this.bar(T.town.title, saving ? T.town.save : T.town.noSave),
       el('section.map-sheet', { style: `aspect-ratio:${(shape.w / shape.h).toFixed(3)}` }, map, signs),
       base
         ? el('div.nameplate', {}, el('span', {}, `${base.maker}, ${car.year}`), el('b', {}, base.name), el('span', {}, T.garage.record(car.races, car.wins)))

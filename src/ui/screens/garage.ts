@@ -48,6 +48,7 @@ export class GarageScreen extends Screen {
     const { career, car, front } = this;
     const price = sellPrice(car);
     const { state } = career;
+    if (!career.canSell(car.uid)) return front.say(T.garage.sellStuck);
     const extra = state.cars.length === 1 ? ` ${T.garage.sellLast}` : state.firstCar === car.uid ? ` ${T.garage.sellFirst}` : '';
     front.ask({
       title: T.garage.sellAsk(carById(car.model).name), text: T.garage.sellText(price) + extra, yes: T.garage.sell, no: T.cancel, careful: true,
@@ -84,6 +85,9 @@ export class GarageScreen extends Screen {
             this.look(c.uid);
             career.drive(c.uid);
             this.refresh();
+            // The way down leads through the other cars and would choose the last one: Enter jumps over them.
+            const next = front.nav.find('tune');
+            if (next) front.nav.to(next);
           },
         },
       );

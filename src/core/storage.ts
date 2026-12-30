@@ -10,11 +10,16 @@ export function load<T>(key: string, fallback: T): T {
   }
 }
 
+/** False while the browser refuses to keep anything: storage blocked or full. */
+export let saving = true;
+
 export function save(key: string, value: unknown): void {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    saving = true;
   } catch {
-    // Nothing to do: the value lives until the page closes.
+    // The value lives until the page closes; the career screens say so.
+    saving = false;
   }
 }
 

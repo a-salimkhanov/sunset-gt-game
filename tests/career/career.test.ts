@@ -168,6 +168,33 @@ describe('races', () => {
   });
 });
 
+describe('advice for a car that is too strong', () => {
+  it('sees that a series for turbos would take it with less engine', () => {
+    const c = withCar('vela');
+    Object.assign(c.car!, { parts: { turbo: [2], engine: [3] }, fitted: { turbo: 2, engine: 3 } });
+    const s = SERIES.find((x) => x.id === 'turbo')!;
+    expect(c.broken(s, c.car!)).toContain('maxHp');
+    expect(c.passesStock(s, c.car!)).toBe(true);
+  });
+});
+
+describe('the last car', () => {
+  it('stays when the money would not buy another one', () => {
+    const c = withCar('nori');
+    const { uid } = c.car!;
+    c.state.credits = 0;
+    c.car!.km = 200_000;
+    c.car!.wear = 0.12;
+    expect(c.canSell(uid)).toBe(false);
+    expect(c.sell(uid)).toBe(0);
+    expect(c.car?.uid).toBe(uid);
+    c.state.credits = 20_000;
+    expect(c.canSell(uid)).toBe(true);
+    expect(c.sell(uid)).toBeGreaterThan(0);
+    expect(c.car).toBeNull();
+  });
+});
+
 describe('licences', () => {
   it('come in order and keep the best time', () => {
     const c = withCar('piko');
@@ -179,6 +206,19 @@ describe('licences', () => {
     expect(c.finishTest(t, 999)).toMatchObject({ medal: 0, best: false });
     expect(c.state.tests[t.id].medal).toBe(1);
     expect(c.finishTest(t, medalTimes(t.id)[0])).toMatchObject({ medal: 3, best: true, licence: 0 });
+  });
+
+  it('keep a medal and a time apart, because medal times may change with an update', () => {
+    const c = withCar('piko');
+    const [t] = LICENCES[0];
+    const [gold, , bronze] = medalTimes(t.id);
+    // Won when the times were easier.
+    c.state.tests[t.id] = { time: bronze + 2, medal: 1 };
+    expect(c.finishTest(t, bronze + 1)).toMatchObject({ medal: 0, best: true });
+    expect(c.state.tests[t.id]).toEqual({ time: bronze + 1, medal: 1 });
+    // Driven when the times were harder: a save is worth what it would be today.
+    const old = restore({ ...newCareer(1), tests: { [t.id]: { time: gold, medal: 0 } } })!;
+    expect(old.tests[t.id]).toEqual({ time: gold, medal: 3 });
   });
 
   it('pay for gold in every test, once', () => {

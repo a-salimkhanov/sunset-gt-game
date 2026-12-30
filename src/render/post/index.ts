@@ -12,6 +12,8 @@ import { RetroPipeline } from './retro';
 export interface PostPipeline {
   readonly name: string;
   setSize(width: number, height: number, pixelRatio: number): void;
+  /** Builds the shaders of everything in the scene, hidden things included, before they are needed. */
+  prepare(scene: Scene, camera: Camera): void;
   render(scene: Scene, camera: Camera): void;
   dispose(): void;
 }

@@ -1,7 +1,7 @@
 import type { SessionContext } from '../app/module';
 import { music } from '../audio/music';
 import type { Job } from '../career';
-import type { Payout } from '../career/career';
+import type { Payout, TestOutcome } from '../career/career';
 import { LICENCES, TestRun, medalTimes, schoolCar, type LicenceTest } from '../career/licences';
 import { TestMarkers } from '../career/markers';
 import { mix } from '../career/random';
@@ -74,7 +74,7 @@ export class RaceDrive implements Job {
     if (!this.results) {
       this.results = new ResultsScreen(this.front, this, this.pay);
       music.play('results');
-      this.front.reset(this.results);
+      this.front.interrupt(this.results);
       this.wait = TABLE_EVERY;
     } else {
       this.results.update(ctx.session.race!);
@@ -110,6 +110,7 @@ export class TestDrive implements Job {
   private markers: TestMarkers | null = null;
   private wait = 0;
   private judged = false;
+  private outcome: TestOutcome | null = null;
 
   constructor(private readonly front: Front, private readonly test: LicenceTest) {
     this.run = this.fresh();
@@ -139,12 +140,15 @@ export class TestDrive implements Job {
     this.run.step(focus.car, events);
   }
 
-  onFrame({ focus }: SessionContext, dt: number): void {
+  onFrame({ focus, playback }: SessionContext, dt: number): void {
+    if (playback) return;
     const { front, run } = this;
     front.app.hud.showTest(run, Math.abs(focus.car.speed), medalTimes(this.test.id));
     if (!run.done || this.judged) return;
     if (this.wait === 0) {
       const passed = run.phase === 'passed';
+      // Booked at once: whoever asks for another go before the verdict keeps the medal.
+      if (passed) this.outcome = front.career!.finishTest(this.test, run.time);
       if (passed && this.test.zone === undefined) front.app.autopilot();
       else front.app.handsOff();
       this.wait = passed ? 0.7 : 0.35;
@@ -152,8 +156,7 @@ export class TestDrive implements Job {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.judged = true;
-    const outcome = run.phase === 'passed' ? front.career!.finishTest(this.test, run.time) : null;
-    front.reset(new TestResultScreen(front, this, this.test, run.time, run.fail, outcome));
+    front.interrupt(new TestResultScreen(front, this, this.test, run.time, run.fail, this.outcome));
   }
 
   onAction(_ctx: SessionContext, a: Action): boolean {
@@ -176,6 +179,7 @@ export class TestDrive implements Job {
     this.run = this.fresh();
     this.wait = 0;
     this.judged = false;
+    this.outcome = null;
     front.app.placePlayer(test.from);
     const level = LICENCES.findIndex((l) => l.includes(test));
     front.app.hud.test(this.run, `${T.licences[level]}-${LICENCES[level].indexOf(test) + 1}. ${T.school.tests[test.id][0]}`, medalTimes(test.id));

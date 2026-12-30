@@ -41,6 +41,8 @@ export class CameraRig {
 
   update(state: CarState, spec: CarSpec, dt: number): void {
     const { camera } = this;
+    if (shot.cut) this.fresh = true;
+    shot.cut = false;
     if (shot.take) {
       shot.take(camera, dt);
       camera.updateProjectionMatrix();
@@ -52,12 +54,16 @@ export class CameraRig {
     up.set(0, 1, 0).applyQuaternion(q);
     pos.set(state[S.x], state[S.y], state[S.z]);
     const speed = state[S.speed];
+    if (this.fresh) {
+      this.lastSpeed = speed;
+      this.pull = 0;
+    }
     const accel = dt > 0 ? (speed - this.lastSpeed) / dt : 0;
     this.lastSpeed = speed;
     this.pull += (clamp(accel, -10, 7) - this.pull) * Math.min(1, dt * 4);
 
     const heading = Math.atan2(fwd.x, fwd.z);
-    if (this.view === 'hood') {
+    if ((shot.view ?? this.view) === 'hood') {
       const [h, ahead] = hoodEye(spec);
       camera.position.copy(pos).addScaledVector(up, h).addScaledVector(fwd, ahead);
       look.copy(camera.position).add(fwd).addScaledVector(up, -0.02);

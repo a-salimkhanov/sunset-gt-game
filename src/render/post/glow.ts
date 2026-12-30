@@ -153,6 +153,12 @@ export class GlowPipeline implements PostPipeline {
     this.shafts = [target(8), target(8)];
   }
 
+  prepare(scene: Scene, camera: Camera): void {
+    this.renderer.setRenderTarget(this.frame);
+    this.renderer.compile(scene, camera);
+    this.renderer.setRenderTarget(null);
+  }
+
   render(scene: Scene, camera: Camera): void {
     const { renderer, down, up, bright, shrink, grow, smear, add } = this;
     renderer.info.reset();

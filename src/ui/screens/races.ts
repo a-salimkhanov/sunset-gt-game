@@ -107,6 +107,7 @@ export class RacesScreen extends Screen {
       if (other)
         box.append(button('swap', `${T.races.swap}: ${carById(other.model).name}`, () => {
           career.drive(other.uid);
+          this.cursor = `round ${(series.rounds.find((r) => career.state.rounds[r.id]?.best !== 1) ?? series.rounds[0]).id}`;
           this.present();
           this.refresh();
         }));

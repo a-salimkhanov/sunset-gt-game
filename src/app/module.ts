@@ -16,6 +16,8 @@ export interface SessionContext {
   focus: Participant;
   /** 'chase' or 'hood': audio and effects may differ inside the car. */
   view: string;
+  /** A menu lies over the session: pause, results, a verdict. */
+  covered: boolean;
   /**
    * Set by a module to take over from the simulation, e.g. to show a replay. While it
    * is set the session stands still and this function must fill every participant's

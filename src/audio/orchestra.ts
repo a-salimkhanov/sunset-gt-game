@@ -25,6 +25,9 @@ interface Player {
   gate: HitGate;
 }
 
+/** Whole seconds before the green light, 0 once it is on. */
+const left = (race: SessionContext['session']['race']): number => (race?.phase === 'grid' ? Math.ceil(race.countdown) : 0);
+
 /**
  * Everything one session plays. It knows neither the page nor the clock: `now` comes from
  * outside, so the same code runs live and on an OfflineAudioContext that measures it.
@@ -38,6 +41,7 @@ export class Orchestra {
   private stage: Stage | null = null;
   /** Whole seconds left on the grid when a note last sounded. */
   private count = 0;
+  private listener = -1;
   private gone = false;
   /** Settles once every sound of this session is there. */
   readonly ready: Promise<unknown>;
@@ -59,7 +63,11 @@ export class Orchestra {
   frame(ctx: SessionContext, dt: number, mix: Mixdown | null, now: number): void {
     const { focus, camera, view, track, playback } = ctx, { participants } = ctx.session, { ears, ground, heard } = this;
     participants.forEach((p, i) => this.cars[i].sound.update(p.state, dt));
-    if (!mix || !this.effects || this.gone) return;
+    if (!mix || !this.effects || this.gone) {
+      // The countdown goes on in silence: sound switched on half a lap later must not start with it.
+      this.count = left(ctx.session.race);
+      return;
+    }
     const stage = (this.stage ??= new Stage(mix, this.effects, this.bank.get({ kind: 'room', rate: mix.ctx.sampleRate })));
     // A paused game and a recording that is paused or wound are silent.
     if (shown.pace > 0) stage.alive(now);
@@ -75,7 +83,9 @@ export class Orchestra {
     ears.vx = riding ? me[S.vx] : 0;
     ears.vy = riding ? me[S.vy] : 0;
     ears.vz = riding ? me[S.vz] : 0;
-    track.sample(me[S.x], me[S.z], ground.s, ground);
+    // After a jump, or in another car, the last place on the lap says nothing.
+    track.sample(me[S.x], me[S.z], shown.cut || focus.index !== this.listener ? NaN : ground.s, ground);
+    this.listener = focus.index;
     stage.tunnel(track.tunnelAt(ground.s), now);
 
     participants.forEach((p, i) => {
@@ -101,12 +111,12 @@ export class Orchestra {
 
   /** The grid counts down with three low notes and one high one. */
   private lights(race: SessionContext['session']['race'], stage: Stage, now: number): void {
-    const left = race?.phase === 'grid' ? Math.ceil(race.countdown) : 0;
-    if (left !== this.count) {
-      if (left === 0) stage.hit('go', 0.32, now);
-      else if (left <= 3) stage.hit('beep', 0.26, now);
+    const count = left(race);
+    if (count !== this.count) {
+      if (count === 0) stage.hit('go', 0.32, now);
+      else if (count <= 3) stage.hit('beep', 0.26, now);
     }
-    this.count = left;
+    this.count = count;
   }
 
   dispose(): void {

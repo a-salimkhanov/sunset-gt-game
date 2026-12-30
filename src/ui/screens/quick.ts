@@ -53,9 +53,15 @@ export class QuickScreen extends Screen {
     const { car } = this;
     const f = figures(CARS[this.index], this.refresh);
     const fact = (value: string, unit: string, note: string): HTMLElement => el('div.fact', {}, el('b', {}, value), el('span', {}, unit), el('i', {}, note));
-    const paints = el('div.swatches', {}, ...paintsOf(CARS[this.index]).map((p) =>
+    const colours = paintsOf(CARS[this.index]);
+    const paints = el('div.swatches', {}, ...colours.map((p, i) =>
       item(el(`button.swatch${p.color === car.paint ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1', title: p.name, style: `--c:${p.color}` }), {
         key: `paint ${p.color}`,
+        // Past the last colour lies the next car, and a held key would run on through all of them.
+        slide: (dir) => {
+          const next = this.front.nav.find(`paint ${colours[i + dir]?.color}`);
+          if (next) this.front.nav.to(next);
+        },
         pick: () => {
           this.paint.set(car.id, p.color);
           this.present();

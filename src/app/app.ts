@@ -3,6 +3,7 @@ import { Autopilot } from '../ai/autopilot';
 import { music } from '../audio/music';
 import { CameraRig } from '../camera/rig';
 import type { CareerModule } from '../career';
+import { CAREER_KEY } from '../career/career';
 import { S } from '../core/carstate';
 import type { Driver } from '../core/driver';
 import { load, save } from '../core/storage';
@@ -98,6 +99,10 @@ export class App {
     window.addEventListener('pointerdown', () => page.remove('no-pointer'));
     window.addEventListener('keydown', gesture);
     window.addEventListener('resize', () => this.resize());
+    // The career went on in another tab: this one must not write its old copy over it.
+    window.addEventListener('storage', (e) => {
+      if (e.key === CAREER_KEY && this.front.reload() && !this.ctx) this.front.reset(new TitleScreen(this.front));
+    });
     this.resize();
   }
 
@@ -110,8 +115,9 @@ export class App {
       const dt = this.last ? (now - this.last) / 1000 : 0;
       this.last = now;
       if (this.paused) return;
-      this.frame(Math.min(dt, 0.1));
+      // Before drawing: a resized canvas is empty until the next frame.
       if (this.ctx && !this.held && this.settings.look === 'modern' && this.quality.frame(dt)) this.resize();
+      this.frame(Math.min(dt, 0.1));
     });
   }
 
@@ -154,12 +160,14 @@ export class App {
       return view;
     });
     const focus = session.participants[0];
-    this.ctx = { session, track: this.track, scene: this.scene, camera: this.camera, world: this.world, focus, view: this.rig.view, playback: null };
+    this.ctx = { session, track: this.track, scene: this.scene, camera: this.camera, world: this.world, focus, view: this.rig.view, covered: false, playback: null };
     this.hud.attach(session, focus);
     this.hud.root.hidden = false;
     this.rig.cut();
     this.quality.rest();
     for (const m of this.modules) m.onSessionStart?.(this.ctx);
+    // Smoke, sparks and the far side of the pass: their shaders must not wait for the first puff in a corner.
+    this.post.prepare(this.scene, this.camera);
     music.play('race');
     return this.ctx;
   }
@@ -191,6 +199,8 @@ export class App {
     const pilot = new Autopilot(this.line, ctx.focus.car.spec);
     pilot.finish();
     ctx.focus.entry.driver = pilot;
+    // It has no hand for the gear lever.
+    ctx.focus.car.assists.automatic = true;
   }
 
   /** The player lets go of everything and the car rolls to a stop. */
@@ -204,6 +214,7 @@ export class App {
     if (!ctx || !player) return;
     const { focus, session } = ctx;
     focus.entry.driver = player;
+    focus.car.assists.automatic = this.settings.automatic;
     player.enabled = true;
     this.restart();
     session.placeAt(focus.index, s, this.line.offsetAt(s));
@@ -226,13 +237,17 @@ export class App {
   /** Offers an action to the modules. True when one of them took it. */
   send(a: Action): boolean {
     const { ctx } = this;
-    return !!ctx && this.modules.some((m) => m.onAction?.(ctx, a));
+    if (!ctx) return false;
+    ctx.covered = this.front.open;
+    return this.modules.some((m) => m.onAction?.(ctx, a));
   }
 
   private onAction(a: Action): void {
     const { ctx, front } = this;
     if (a === 'look') {
       this.setLook(LOOKS[(LOOKS.indexOf(this.settings.look) + 1) % LOOKS.length]);
+      // The settings screen names the look.
+      if (!ctx) front.top?.refresh();
       return;
     }
     // A replay covers the menus: until it ends, everything goes to the modules.

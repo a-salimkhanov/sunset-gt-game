@@ -62,8 +62,9 @@ export class Devices {
   /** Held buttons and stick directions, with the time of their next repeat. */
   private readonly padDown = new Map<string, number>();
   private padSteers = false;
-  /** Set while a menu is open: directions repeat, and the left stick moves the cursor. */
-  menu = false;
+  /** Keys that were already down when the menu opened: their repeats are still about steering. */
+  private readonly stale = new Set<string>();
+  private inMenu = false;
   private readonly listeners = new Set<(a: Action) => void>();
   readonly raw: RawInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0, digitalSteer: true, digitalPedals: true };
 
@@ -74,11 +75,30 @@ export class Devices {
       if (/^(Arrow|Space|Backspace|Enter)/.test(e.code)) e.preventDefault();
       this.down.add(e.code);
       const action = KEY_ACTIONS[e.code];
-      if (!action || (e.repeat && !(this.menu && REPEATS.has(action)))) return;
+      if (!action || (e.repeat && !(this.menu && REPEATS.has(action) && !this.stale.has(e.code)))) return;
       this.fire(action);
     });
-    target.addEventListener('keyup', (e) => this.down.delete(e.code));
-    target.addEventListener('blur', () => this.down.clear());
+    target.addEventListener('keyup', (e) => {
+      this.down.delete(e.code);
+      this.stale.delete(e.code);
+    });
+    target.addEventListener('blur', () => {
+      this.down.clear();
+      this.stale.clear();
+    });
+  }
+
+  /** Set while a menu is open: directions repeat, and the left stick moves the cursor. Whatever is held at that moment has to be let go first. */
+  get menu(): boolean {
+    return this.inMenu;
+  }
+
+  set menu(open: boolean) {
+    if (open && !this.inMenu) {
+      for (const code of this.down) this.stale.add(code);
+      for (const id of this.padDown.keys()) this.padDown.set(id, Infinity);
+    }
+    this.inMenu = open;
   }
 
   onAction(fn: (a: Action) => void): () => void {
@@ -127,17 +147,21 @@ export class Devices {
     if (pad.buttons[5]?.pressed) r.handbrake = 1;
     for (const [index, actions] of Object.entries(PAD_ACTIONS)) this.hold(index, !!pad.buttons[Number(index)]?.pressed, actions);
     const y = pad.axes[1] ?? 0;
-    this.hold('stick left', this.menu && x < -0.6, ['left']);
-    this.hold('stick right', this.menu && x > 0.6, ['right']);
-    this.hold('stick up', this.menu && y < -0.6, ['up']);
-    this.hold('stick down', this.menu && y > 0.6, ['down']);
+    this.hold('stick left', x < -0.6, ['left'], true);
+    this.hold('stick right', x > 0.6, ['right'], true);
+    this.hold('stick up', y < -0.6, ['up'], true);
+    this.hold('stick down', y > 0.6, ['down'], true);
     return r;
   }
 
-  /** Fires when a pad control goes down, and again while it is held in a menu. */
-  private hold(id: string, pressed: boolean, actions: Action[]): void {
+  /** Fires when a pad control goes down, and again while it is held in a menu. A stick steers, so outside menus it is only watched. */
+  private hold(id: string, pressed: boolean, actions: Action[], stick = false): void {
     if (!pressed) {
       this.padDown.delete(id);
+      return;
+    }
+    if (stick && !this.menu) {
+      this.padDown.set(id, Infinity);
       return;
     }
     const now = performance.now();

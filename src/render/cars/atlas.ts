@@ -11,7 +11,7 @@ const LABELS: Record<string, [badge: string, plate: string]> = {
   fjell: ['Fjell 28Q', 'SG 98 280'],
   corvo: ['Corvo V6', 'SG 98 606'],
   ostra: ['Ostra V8', 'SG 97 808'],
-  rook: ['Rook Corsa', 'SG 99 480'],
+  rook: ['Rook 480', 'SG 99 480'],
 };
 const ORDER = Object.keys(LABELS);
 

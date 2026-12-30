@@ -1,12 +1,12 @@
 import { erase, load, save } from '../core/storage';
-import { carById } from '../data/cars';
+import { CARS, carById } from '../data/cars';
 import type { CarSpec } from '../sim/spec';
 import { offer } from './catalog';
 import { LICENCES, medalFor, type LicenceTest } from './licences';
-import { sellPrice, YEAR, type Listing } from './market';
+import { market, sellPrice, YEAR, type Listing } from './market';
 import { broken, hasTurbo, prizeFor, type LimitKey, type Round, type Series } from './series';
 import { newCareer, restore, type CareerState, type OwnedCar } from './state';
-import { partPrice, tune, type Slot, type SliderKey } from './tune';
+import { partPrice, tune, type Fitted, type Slot, type SliderKey } from './tune';
 
 /** Paid once for gold in every test of a licence. */
 export const GOLD_BONUS = [3000, 12000, 50000] as const;
@@ -96,9 +96,18 @@ export class Career {
     return car;
   }
 
+  /** False for the last car when the money would not buy another one: without a car nothing can be earned. */
+  canSell(uid: string): boolean {
+    const car = this.find(uid);
+    if (!car) return false;
+    if (this.state.cars.length > 1) return true;
+    const cheapest = Math.min(...market(this.state).map((l) => l.price), ...CARS.map((c) => offer(c.id).price));
+    return this.state.credits + sellPrice(car) >= cheapest;
+  }
+
   sell(uid: string): number {
     const car = this.find(uid);
-    if (!car) return 0;
+    if (!car || !this.canSell(uid)) return 0;
     const price = sellPrice(car);
     const s = this.state;
     s.cars = s.cars.filter((c) => c !== car);
@@ -173,7 +182,8 @@ export class Career {
     const medal = medalFor(test.id, time);
     const old = this.state.tests[test.id];
     const best = !old || time < old.time;
-    if (best) this.state.tests[test.id] = { time, medal };
+    // Two records of their own: medal times may change with an update, and a medal once won stays.
+    this.state.tests[test.id] = { time: best ? time : old.time, medal: Math.max(medal, old?.medal ?? 0) };
     const level = LICENCES.findIndex((l) => l.includes(test));
     let bonus = 0;
     const key = `gold.${level}`;
@@ -191,9 +201,10 @@ export class Career {
     return broken(series.limits, this.spec(car), car.model, this.hasTurbo(car));
   }
 
-  /** True if the car would pass with every part taken off: then the workshop can help. */
+  /** True if the car would pass with parts taken off, the turbo apart: then the workshop can help. */
   passesStock(series: Series, car: OwnedCar): boolean {
-    return broken(series.limits, this.spec({ ...car, fitted: {} }), car.model, hasTurbo(car.model, {})).length === 0;
+    const bare: Fitted[] = [{}, car.fitted.turbo ? { turbo: car.fitted.turbo } : {}];
+    return bare.some((fitted) => broken(series.limits, this.spec({ ...car, fitted }), car.model, hasTurbo(car.model, fitted)).length === 0);
   }
 
   canEnter(series: Series, car: OwnedCar | null): boolean {
@@ -258,11 +269,12 @@ export function startCareer(seed: number): Career {
 /** The lap records of the old cars stay under their own ids: a new career has another seed, so they never clash. */
 export const eraseCareer = (): void => erase(KEY);
 
-const RAW = `sunset-gt.${KEY}`;
+/** Name of the save in the storage, for whoever listens to it. */
+export const CAREER_KEY = `sunset-gt.${KEY}`;
 
 function hasRaw(): boolean {
   try {
-    return localStorage.getItem(RAW) !== null;
+    return localStorage.getItem(CAREER_KEY) !== null;
   } catch {
     return false;
   }
@@ -270,8 +282,8 @@ function hasRaw(): boolean {
 
 function keepCopy(): void {
   try {
-    localStorage.setItem(`${RAW}.damaged`, localStorage.getItem(RAW) ?? '');
-    localStorage.removeItem(RAW);
+    localStorage.setItem(`${CAREER_KEY}.damaged`, localStorage.getItem(CAREER_KEY) ?? '');
+    localStorage.removeItem(CAREER_KEY);
   } catch {
     // Storage is blocked: there is nothing to keep.
   }

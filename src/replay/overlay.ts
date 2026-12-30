@@ -37,7 +37,7 @@ export class Overlay {
   private readonly root = node('div', 'replay');
   private idle = 0;
   private dragging = false;
-  private readonly wake = (): void => {
+  readonly wake = (): void => {
     this.idle = 0;
   };
 
