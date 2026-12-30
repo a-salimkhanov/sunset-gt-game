@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { S, makeCarState } from '../src/core/carstate';
+import { trackById } from '../src/data/tracks';
+import { Director, Operator, Scout, kindOf, spotsFor, type ShotKind } from '../src/replay/director';
+import { ImpactLog, type Impact } from '../src/replay/impacts';
+import { PACES, Playback, SCRUB, TAP } from '../src/replay/playback';
+import { StateRecorder } from '../src/replay/recorder';
+import { Track } from '../src/track/track';
+
+const track = new Track(trackById('amber-pass'));
+
+describe('clock of a replay', () => {
+  const run = (p: Playback, seconds: number): void => {
+    for (let i = 0; i < seconds * 60; i++) p.step(1 / 60);
+  };
+  it('runs, pauses and slows down', () => {
+    const p = new Playback(100, 10);
+    run(p, 2);
+    expect(p.time).toBeCloseTo(12, 1);
+    p.paused = true;
+    run(p, 2);
+    expect(p.time).toBeCloseTo(12, 1);
+    p.paused = false;
+    p.slower();
+    p.slower();
+    p.slower();
+    expect(p.rate).toBe(PACES.at(-1));
+    p.faster();
+    p.faster();
+    expect(p.rate).toBe(1);
+  });
+  it('a tap jumps, holding scrubs, both stop at the ends', () => {
+    const p = new Playback(60, 30);
+    p.tap(-1);
+    expect(p.time).toBe(30 - TAP);
+    p.hold(1);
+    run(p, 0.2);
+    expect(p.scrubbing).toBe(false);
+    run(p, 1);
+    expect(p.scrubbing).toBe(true);
+    expect(p.time).toBeGreaterThan(30 - TAP + SCRUB * 0.7);
+    p.hold(-1);
+    run(p, 20);
+    expect(p.time).toBe(0);
+    p.release();
+    p.tap(-1);
+    expect(p.time).toBe(0);
+    p.seek(1e6);
+    expect(p.time).toBe(60);
+  });
+  it('scrubs while paused', () => {
+    const p = new Playback(60, 30);
+    p.paused = true;
+    p.hold(1);
+    run(p, 1);
+    p.release();
+    const at = p.time;
+    expect(at).toBeGreaterThan(33);
+    run(p, 1);
+    expect(p.time).toBe(at);
+  });
+  it('reports a jump exactly once and starts over at the end', () => {
+    const p = new Playback(5, 0);
+    expect(p.step(1 / 60)).toBe(0);
+    expect(p.step(1 / 60)).toBeCloseTo(1 / 60);
+    p.seek(3);
+    expect([p.step(0.1), p.step(0.1)].map((v) => v > 0)).toEqual([false, true]);
+    run(p, 8);
+    expect(p.time).toBeLessThan(5);
+    expect(p.time).toBeGreaterThan(0);
+  });
+});
+
+describe('director', () => {
+  const { segments } = new Director(track);
+  it('cuts the whole lap into shots without gaps, none too short or endless', () => {
+    expect(segments[0].from).toBe(0);
+    expect(segments.at(-1)!.to).toBeCloseTo(track.length, 3);
+    segments.forEach((s, i) => {
+      if (i) expect(s.from).toBe(segments[i - 1].to);
+      expect(s.to - s.from).toBeGreaterThan(50);
+      expect(s.to - s.from).toBeLessThan(420);
+    });
+  });
+  it('shows a mix of pictures and another one on the next lap', () => {
+    const lap = (n: number): ShotKind[] => segments.map((s) => kindOf(s, n));
+    const kinds = new Set(lap(0));
+    for (const k of ['pan', 'air', 'right'] as const) expect(kinds.has(k), k).toBe(true);
+    expect(lap(0).filter((k) => k === 'pan').length).toBeGreaterThan(segments.length * 0.35);
+    expect(lap(1)).not.toEqual(lap(0));
+    expect(lap(0)).toEqual(lap(0));
+  });
+  it('never flies in the tunnel', () => {
+    const inside = segments.filter((s) => s.tunnel);
+    expect(inside.length).toBeGreaterThan(0);
+    for (const s of inside) for (let lap = 0; lap < 16; lap++) expect(['air', 'still']).not.toContain(kindOf(s, lap));
+  });
+  it('cuts once per segment and does not flicker when a car spins on the border', () => {
+    const d = new Director(track);
+    let cuts = 0;
+    for (let s = 5; s < track.length + 300; s += 0.7) if (d.update(track.wrap(s), 0).fresh) cuts++;
+    expect(cuts).toBeGreaterThanOrEqual(segments.length);
+    expect(cuts).toBeLessThanOrEqual(segments.length + 3);
+    const edge = segments[3].to;
+    d.cut();
+    d.update(edge - 5, 0);
+    let flicker = 0;
+    for (let i = 0; i < 200; i++) if (d.update(edge + 3 * Math.sin(i / 5), 0).fresh) flicker++;
+    expect(flicker).toBe(1);
+  });
+  it('puts tripods at the barrier, never on the road', () => {
+    for (const seg of segments)
+      for (const kind of ['pan', 'still'] as const)
+        for (const p of spotsFor(track, seg, kind)) {
+          const { half, barrierLeft, barrierRight } = track.frameAt(p.s, { ...frame });
+          expect(Math.abs(p.lateral)).toBeGreaterThan(half);
+          expect(Math.abs(p.lateral)).toBeLessThan(Math.max(barrierLeft, -barrierRight) + 0.5);
+        }
+  });
+  const frame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0, half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, tunnel: 0 };
+
+  it('looks for a place that sees the road, a few sight lines at a time', () => {
+    const seg = segments[4], places = spotsFor(track, seg, 'pan');
+    const good = places[7];
+    let rays = 0;
+    const scout = new Scout(track, (from) => (rays++, from.x === good.x && from.y === good.y && from.z === good.z), 0, 1);
+    scout.want(seg, 'pan');
+    scout.work(1);
+    expect(rays).toBe(1);
+    for (let i = 0; i < 300; i++) scout.work(1);
+    expect(scout.spot(seg, 'pan', 0)).toEqual(good);
+    expect(rays).toBeLessThanOrEqual(places.length * 6);
+    // An open view ends the search at once.
+    let few = 0;
+    const easy = new Scout(track, () => (few++, true), 0, 1);
+    expect(easy.spot(seg, 'pan', 12)).toEqual(places[0]);
+    expect(few).toBe(6);
+  });
+});
+
+describe('operator', () => {
+  it('keeps a car that passes at 160 km/h in the picture and about the same size', () => {
+    const op = new Operator(), v = 45, dt = 1 / 60;
+    let worst = 0;
+    for (let z = -160; z < 160; z += v * dt) {
+      // Eight metres away at the closest, aimed 0.07 s ahead like the cameraman does.
+      op.update(8, -2, z + v * 0.07, 7, dt);
+      const real = Math.atan2(8, z), error = Math.abs(((op.yaw - real + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      const wide = Math.atan(Math.tan((op.fov * Math.PI) / 360) * (16 / 9));
+      worst = Math.max(worst, error / wide);
+      expect(op.fov).toBeGreaterThanOrEqual(7);
+      expect(op.fov).toBeLessThanOrEqual(50);
+    }
+    expect(worst).toBeLessThan(0.75);
+  });
+});
+
+describe('recording', () => {
+  it('a car put back on the road does not fly across the map', () => {
+    const r = new StateRecorder(1, 10), out = makeCarState();
+    [0, 1, 2, 300, 301].forEach((x, i) =>
+      r.record(i * 4, (_, data, o) => {
+        data.fill(0, o, o + out.length);
+        data[o + S.x] = x;
+        data[o + S.qw] = 1;
+      }),
+    );
+    expect(r.sample(0, 1.5 / 30, out)[S.x]).toBeCloseTo(1.5);
+    for (const u of [2.1, 2.4, 2.6, 2.9]) expect([2, 300]).toContain(r.sample(0, u / 30, out)[S.x]);
+  });
+
+  it('keeps contacts in order and finds those of one frame', () => {
+    const log = new ImpactLog(), out: Impact[] = [];
+    const hit = (time: number, speed: number, car = 0): void => void log.add({ type: 'impact', car, x: 0, y: 0, z: 0, impulse: 1, speed, with: 'barrier' }, time);
+    // A scrape reports 120 contacts per second; a quarter is enough. A hard hit is always kept.
+    for (let i = 0; i < 120; i++) hit(i / 120, 1);
+    expect(log.list.length).toBeLessThan(35);
+    hit(1.001, 9);
+    hit(1.002, 1, 1);
+    log.between(1, 1.01, out);
+    expect(out.map((h) => [h.car, h.speed])).toEqual([[0, 9], [1, 1]]);
+    log.between(5, 6, out);
+    expect(out).toHaveLength(0);
+    expect(log.add({ type: 'limiter', car: 0 }, 2)).toBeNull();
+  });
+});
