@@ -43,7 +43,7 @@ export function buildRoad(track: Track, line: RacingLine, plan: Roadside, mats: 
     const end = Math.min(start + CHUNK, track.count);
     const asphalt = new StripBuilder(), kerb = new StripBuilder(), verge = new StripBuilder();
     let inTunnel = false;
-    const rowsA: number[][] = [], rowsV: number[][][] = [[], []], rowsK: (number[] | null)[][] = [[], []], rowsP: (number[] | null)[][] = [[], []];
+    const rowsA: number[][] = [], rowsV: (number[] | null)[][] = [[], []], rowsK: (number[] | null)[][] = [[], []], rowsP: (number[] | null)[][] = [[], []];
 
     for (let i = start; i <= end; i++) {
       const s = i * track.ds;
@@ -102,7 +102,8 @@ export function buildRoad(track: Track, line: RacingLine, plan: Roadside, mats: 
 
         let inner = f.half + (has ? kw : 0) + 2e-4;
         // Paved run-off: older, paler tarmac without lines.
-        const paved = f.half + (side === 0 ? f.pavedLeft : f.pavedRight);
+        const outer = barrier + VERGE_OVERLAP;
+        const paved = Math.min(outer, f.half + (side === 0 ? f.pavedLeft : f.pavedRight));
         if (paved > inner + 0.05) {
           const pr: number[] = [];
           for (const t of [0, 0.5, 1]) {
@@ -117,7 +118,10 @@ export function buildRoad(track: Track, line: RacingLine, plan: Roadside, mats: 
           rowsP[side].push(pr);
           inner = paved + 2e-4;
         } else rowsP[side].push(null);
-        const outer = barrier + VERGE_OVERLAP;
+        if (outer - inner < 0.05) {
+          rowsV[side].push(null);
+          continue;
+        }
         const vr: number[] = [];
         for (const t of [0, 0.2, 0.5, 0.8, 1]) {
           const lat = sign * (inner + (outer - inner) * t);

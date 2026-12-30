@@ -1,0 +1,86 @@
+import type { RGB } from '../materials';
+
+/** A light that never moves. `power` is its strength in all directions: irradiance on a surface that faces it from 1 m. */
+export interface Lamp {
+  x: number;
+  y: number;
+  z: number;
+  colour: RGB;
+  power: number;
+  /** Nothing is lit farther away than this, m. */
+  reach: number;
+}
+
+const CELL = 32;
+
+/** Light of the clouds over a big city: what reaches a place no lamp shines on. Up, then sideways. */
+export const DUSK: RGB = [0.125, 0.115, 0.235];
+const DUSK_SIDE: RGB = [0.10, 0.085, 0.17];
+
+/**
+ * All lamps of the city. There are hundreds of them, so none is a light source for the graphics
+ * card: their light is worked out once for every corner of every surface near the road.
+ */
+export class Lamps {
+  readonly all: Lamp[] = [];
+  private readonly cells = new Map<number, Lamp[]>();
+  private readonly out: [number, number, number] = [0, 0, 0];
+
+  add(x: number, y: number, z: number, colour: RGB, power: number, reach = Math.min(52, 9 + Math.sqrt(power) * 4)): void {
+    const l = { x, y, z, colour, power, reach };
+    this.all.push(l);
+    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++)
+      for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
+        const k = i * 4096 + j;
+        const cell = this.cells.get(k);
+        if (cell) cell.push(l);
+        else this.cells.set(k, [l]);
+      }
+  }
+
+  private near(x: number, z: number): readonly Lamp[] {
+    return this.cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? [];
+  }
+
+  /** Light on a surface with the unit normal n. The result is reused by the next call. */
+  on(x: number, y: number, z: number, nx: number, ny: number, nz: number): readonly [number, number, number] {
+    const { out } = this, up = 0.5 + 0.5 * ny;
+    for (let c = 0; c < 3; c++) out[c] = DUSK_SIDE[c] + (DUSK[c] - DUSK_SIDE[c]) * up;
+    for (const l of this.near(x, z)) {
+      const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, r2 = l.reach * l.reach;
+      if (d2 >= r2) continue;
+      const d = Math.sqrt(d2) + 0.01, w = 1 - d2 / r2;
+      // A little light bounces around, so nothing next to a lamp is black.
+      const facing = Math.max(0, (dx * nx + dy * ny + dz * nz) / d) * 0.9 + 0.1;
+      const e = (l.power * facing * w * w) / (d2 + 1.5);
+      out[0] += e * l.colour[0];
+      out[1] += e * l.colour[1];
+      out[2] += e * l.colour[2];
+    }
+    return out;
+  }
+
+  /** Light around a point from all sides, for cars and smoke, and the one lamp that shines most. */
+  around(x: number, y: number, z: number, out: { r: number; g: number; b: number; share: number; lamp: Lamp | null }): void {
+    let best = 0, sum = 0;
+    out.r = DUSK[0];
+    out.g = DUSK[1];
+    out.b = DUSK[2];
+    out.lamp = null;
+    for (const l of this.near(x, z)) {
+      const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, r2 = l.reach * l.reach;
+      if (d2 >= r2) continue;
+      const w = 1 - d2 / r2, e = (l.power * w * w) / (d2 + 4);
+      out.r += 0.55 * e * l.colour[0];
+      out.g += 0.55 * e * l.colour[1];
+      out.b += 0.55 * e * l.colour[2];
+      sum += e;
+      // Only what hangs above throws a shadow on the road.
+      if (dy > 2 && e > best) {
+        best = e;
+        out.lamp = l;
+      }
+    }
+    out.share = sum > 0 ? best / (sum + 0.25) : 0;
+  }
+}

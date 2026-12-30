@@ -1,5 +1,6 @@
 import { Color, CustomBlending, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, RedFormat, RepeatWrapping, ShaderChunk, UnsignedByteType, Vector2, Vector3, Vector4, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { makeRng } from '../../core/math';
+import type { StreetLight } from '../street';
 import { carAtlas } from './atlas';
 import { Kind } from './parts';
 
@@ -62,6 +63,10 @@ uniform float uSunVis;
 uniform vec3 uCar;
 uniform vec4 uTunnel;
 uniform sampler2D uTrees;
+uniform vec3 uAround;
+uniform vec3 uLamp;
+uniform vec4 uRow;
+uniform vec3 uRowTint;
 varying vec4 vSurf;
 varying float vGlow;
 
@@ -81,6 +86,23 @@ vec3 surroundings( const in vec3 r ) {
 		k = mix( k, vec3( 0.12 ) + lamp * vec3( 30.0, 18.0, 8.0 ), uTunnel.w );
 	}
 	return k;
+}
+
+/* What shines along a street at night: two rows of lamps above, shop windows and neon beside the car. */
+vec3 streetLights( const in vec3 r ) {
+	if ( uRow.w <= 0.0 ) return vec3( 0.0 );
+	float flat_ = max( length( r.xz ), 1e-3 );
+	vec2 p = r.xz / max( r.y, 0.05 ) * uRow.x;
+	float along = ( fract( ( dot( p, uTunnel.xy ) + uTunnel.z ) / uRow.z ) - 0.5 ) * uRow.z;
+	float across = abs( abs( dot( p, vec2( uTunnel.y, - uTunnel.x ) ) ) - uRow.y );
+	float lamp = smoothstep( 1.9, 0.3, abs( along ) ) * smoothstep( 1.7, 0.2, across ) * smoothstep( 0.12, 0.3, r.y );
+	vec2 wall = uCar.xz + r.xz / flat_ * 10.0;
+	float up = r.y / flat_ * 10.0;
+	float n = texture2D( uTrees, wall / 61.0 ).r, m = texture2D( uTrees, wall.yx / 23.0 + 0.37 ).r;
+	float shop = smoothstep( 0.47, 0.55, m ) * smoothstep( -0.6, 0.0, up ) * smoothstep( 3.2, 2.4, up );
+	float neon = smoothstep( 0.56, 0.62, n ) * smoothstep( 3.6, 4.0, up ) * smoothstep( 5.6, 5.0, up );
+	vec3 tube = m < 0.45 ? vec3( 1.0, 0.06, 0.35 ) : m < 0.55 ? vec3( 0.05, 0.75, 1.0 ) : vec3( 1.0, 0.42, 0.06 );
+	return uRow.w * ( 9.0 * lamp * uRowTint + 0.9 * shop * vec3( 1.0, 0.72, 0.46 ) + 1.5 * neon * tube );
 }`;
 
 function replace(src: string, what: string, by: string): string {
@@ -97,6 +119,11 @@ interface Uniforms {
   uCar: { value: Vector3 };
   uTunnel: { value: Vector4 };
   uTrees: { value: Texture };
+  /** Only for streets at night: light from all sides, the lamp above, and what the paint mirrors. */
+  uAround: { value: Color };
+  uLamp: { value: Color };
+  uRow: { value: Vector4 };
+  uRowTint: { value: Color };
 }
 
 function patch(shader: WebGLProgramParametersWithUniforms, uniforms: Uniforms, glass: boolean): void {
@@ -107,12 +134,12 @@ function patch(shader: WebGLProgramParametersWithUniforms, uniforms: Uniforms, g
   // Irradiance first, then the first return inside getIBLRadiance.
   const env = ShaderChunk.envmap_physical_pars_fragment
     .replace('return PI * envMapColor.rgb * envMapIntensity;', 'return PI * envMapColor.rgb * envMapIntensity * 0.5;')
-    .replace(/(vec3 getIBLRadiance\([\s\S]*?)return envMapColor\.rgb \* envMapIntensity;/, '$1return envMapColor.rgb * envMapIntensity * ( 2.0 * vSurf.z ) * surroundings( reflectVec );');
+    .replace(/(vec3 getIBLRadiance\([\s\S]*?)return envMapColor\.rgb \* envMapIntensity;/, '$1return envMapColor.rgb * envMapIntensity * ( 2.0 * vSurf.z ) * surroundings( reflectVec ) + streetLights( reflectVec ) * vSurf.z;');
   if (!env.includes('surroundings(')) console.warn('three.js changed its environment chunk: cars lose moving reflections');
-  const lights = ShaderChunk.lights_fragment_begin.replace(
+  const lights = `${ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
-    'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= uSunVis;',
-  );
+    'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= uSunVis * uLamp;',
+  )}\n#if defined( RE_IndirectDiffuse )\n\tirradiance *= uAround;\n#endif`;
   fs = replace(fs, '#include <common>', `#include <common>${FRAGMENT_HEAD}`);
   fs = replace(fs, '#include <envmap_physical_pars_fragment>', env);
   fs = replace(fs, '#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;');
@@ -143,6 +170,10 @@ export class CarMaterials {
       uCar: { value: new Vector3() },
       uTunnel: { value: new Vector4(0, 1, 0, 0) },
       uTrees: { value: treeNoise() },
+      uAround: { value: new Color(1, 1, 1) },
+      uLamp: { value: new Color(1, 1, 1) },
+      uRow: { value: new Vector4(8, 6, 30, 0) },
+      uRowTint: { value: new Color(1, 1, 1) },
     };
     const base = { map: carAtlas(), vertexColors: true, envMap: environment };
     this.solid = new MeshStandardMaterial({ ...base, name: 'car' });
@@ -164,6 +195,19 @@ export class CarMaterials {
     this.uniforms.uSunVis.value = sun;
     this.solid.envMapIntensity = this.glass.envMapIntensity = ambient;
     this.uniforms.uTunnel.value.w = Math.min(1, Math.max(0, (1 - ambient) / 0.7));
+  }
+
+  /** A street at night instead: what its lamps do to this car, see street.ts. */
+  setStreet({ around, lamp, row, rowColour, phase }: StreetLight): void {
+    const u = this.uniforms;
+    u.uSunVis.value = 1;
+    u.uAround.value.setRGB(...around);
+    u.uLamp.value.setRGB(...lamp);
+    u.uRow.value.set(...row);
+    u.uRowTint.value.setRGB(...rowColour);
+    u.uTunnel.value.z = phase;
+    u.uTunnel.value.w = 0;
+    this.solid.envMapIntensity = this.glass.envMapIntensity = 1;
   }
 
   setLamps(brake: boolean, reverse: boolean): void {

@@ -1,7 +1,7 @@
 import { HalfFloatType, LinearFilter, Vector2, Vector3, Vector4, WebGLRenderTarget, type Camera, type Scene, type Texture, type WebGLRenderer } from 'three';
 import { breathe, type Air } from '../world/materials';
 import type { PostPipeline } from './index';
-import { Pass, screenTarget } from './pass';
+import { Pass, before, screenTarget } from './pass';
 import { warm } from './warm';
 
 /** Levels of the glow pyramid. The first one is a quarter of the screen height. */
@@ -164,6 +164,7 @@ export class GlowPipeline implements PostPipeline {
     renderer.toneMappingExposure = (scene.userData.exposure as number | undefined) ?? 1;
     const { sunDir, glare, bloom } = scene.userData.air as Air;
     breathe(scene.userData.air as Air);
+    before(scene, camera, this.size.x, this.size.y);
     renderer.setRenderTarget(this.frame);
     renderer.render(scene, camera);
 

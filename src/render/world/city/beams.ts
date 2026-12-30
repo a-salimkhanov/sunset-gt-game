@@ -1,0 +1,139 @@
+import {
+  AdditiveBlending, BufferAttribute, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, OrthographicCamera, Scene, ShaderMaterial, Vector4, WebGLRenderTarget,
+  type IUniform, type Material, type Vector3, type WebGLRenderer,
+} from 'three';
+import type { CarAtNight } from '../../street';
+
+/** Side of the square of road that car lamps can light, m, and its picture in pixels. */
+const SIDE = 176, PIXELS = 256;
+const MOST = 12;
+
+export interface BeamUniforms extends Record<string, IUniform> {
+  beams: IUniform;
+  beamBox: IUniform<Vector4>;
+}
+
+/** GLSL: light of all car lamps on the ground at world x, z. */
+export const BEAM_LIGHT = /* glsl */ `
+  uniform sampler2D beams;
+  uniform vec4 beamBox;
+  vec3 beamAt( vec2 p ) {
+    vec2 q = ( p - beamBox.xy ) * beamBox.z;
+    if ( max( abs( q.x ), abs( q.y ) ) > 0.5 ) return vec3( 0.0 );
+    return texture2D( beams, q + 0.5 ).rgb * beamBox.w;
+  }`;
+
+/**
+ * Headlights and tail lamps of all cars, drawn from above into a small picture of the road
+ * around the player. Every surface of the street looks its light up there, so a dozen cars
+ * cost as much as one and nothing needs a real light source.
+ */
+export class Beams {
+  readonly uniforms: BeamUniforms;
+  private readonly target = new WebGLRenderTarget(PIXELS, PIXELS, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
+  private readonly scene = new Scene();
+  private readonly camera = new OrthographicCamera();
+  private readonly place: InstancedBufferAttribute;
+  private readonly tail: InstancedBufferAttribute;
+  private readonly quads: InstancedBufferGeometry;
+
+  constructor() {
+    this.uniforms = { beams: { value: this.target.texture }, beamBox: { value: new Vector4(0, 0, 1 / SIDE, 3.2) } };
+    const g = (this.quads = new InstancedBufferGeometry());
+    // Two rectangles per car in its own frame, metres: x to the left, y ahead. z tells them apart.
+    const rect = (x: number, y0: number, y1: number, k: number): number[] => [-x, y0, k, x, y0, k, x, y1, k, -x, y0, k, x, y1, k, -x, y1, k];
+    g.setAttribute('position', new BufferAttribute(new Float32Array([...rect(17, 1.2, 64, 0), ...rect(4.5, -13, -1.2, 1)]), 3));
+    this.place = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
+    this.tail = new InstancedBufferAttribute(new Float32Array(MOST), 1);
+    for (const [name, a] of [['place', this.place], ['tail', this.tail]] as const) {
+      a.setUsage(DynamicDrawUsage);
+      g.setAttribute(name, a);
+    }
+    g.instanceCount = 0;
+    const mesh = new Mesh(g, new ShaderMaterial({
+      name: 'beams', depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending, side: 2,
+      uniforms: { beamBox: this.uniforms.beamBox },
+      vertexShader: /* glsl */ `
+        attribute vec4 place;
+        attribute float tail;
+        uniform vec4 beamBox;
+        varying vec3 vSpot;
+        varying float vTail;
+        void main() {
+          vSpot = position;
+          vTail = tail;
+          vec2 p = place.xy + place.zw * position.y + vec2( place.w, - place.z ) * position.x;
+          gl_Position = vec4( ( p - beamBox.xy ) * beamBox.z * 2.0, 0.0, 1.0 );
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vSpot;
+        varying float vTail;
+        void main() {
+          vec3 c;
+          if ( vSpot.z < 0.5 ) {
+            float e = 0.0;
+            // Two lamps, each a cone that opens to the sides; the light gets thin with distance.
+            for ( int i = 0; i < 2; i ++ ) {
+              vec2 d = vec2( vSpot.x - ( i == 0 ? 0.62 : -0.62 ), vSpot.y - 1.0 );
+              float r = length( d ), a = d.x / max( r, 0.1 );
+              float cone = exp( - a * a * 16.0 ) + 0.28 * exp( - a * a * 3.2 );
+              e += cone * smoothstep( 1.2, 7.5, r ) * ( 0.62 * exp( - r / 15.0 ) + 0.20 * exp( - r / 40.0 ) ) * smoothstep( 62.0, 36.0, r );
+            }
+            c = vec3( 1.0, 0.89, 0.70 ) * e;
+          } else {
+            vec2 d = vec2( abs( vSpot.x ) - 0.55, vSpot.y + 2.3 );
+            float e = exp( - dot( d, d ) * 0.42 ) + 0.35 * exp( - d.x * d.x * 0.3 - d.y * d.y * 0.045 );
+            c = vec3( 1.0, 0.035, 0.012 ) * e * vTail;
+          }
+          gl_FragColor = vec4( c * smoothstep( 17.0, 12.0, abs( vSpot.x ) ), 1.0 );
+        }`,
+    }));
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+  }
+
+  /** Takes the cars of the coming frame and where the picture should be. */
+  aim(cars: readonly CarAtNight[], focus: Vector3, ahead: Vector3): void {
+    const { place, tail } = this, n = Math.min(MOST, cars.length), step = SIDE / PIXELS;
+    const { value: box } = this.uniforms.beamBox;
+    // In whole pixels, or the light would shimmer.
+    box.x = Math.round((focus.x + ahead.x * 40) / step) * step;
+    box.y = Math.round((focus.z + ahead.z * 40) / step) * step;
+    for (let i = 0; i < n; i++) {
+      const c = cars[i];
+      place.setXYZW(i, c.x, c.z, c.dirX, c.dirZ);
+      tail.setX(i, c.brake ? 0.62 : 0.14);
+    }
+    place.needsUpdate = tail.needsUpdate = true;
+    this.quads.instanceCount = n;
+  }
+
+  render(renderer: WebGLRenderer): void {
+    renderer.setRenderTarget(this.target);
+    renderer.render(this.scene, this.camera);
+  }
+}
+
+/** Adds the light of car lamps to a Lambert material that was patched already. */
+export function litByCars<T extends Material>(material: T, uniforms: BeamUniforms): T {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStreet;')
+      .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+	{
+		vec4 place = vec4( transformed, 1.0 );
+		#ifdef USE_INSTANCING
+			place = instanceMatrix * place;
+		#endif
+		vStreet = ( modelMatrix * place ).xyz;
+	}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vStreet;\n${BEAM_LIGHT}`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directDiffuse += beamAt( vStreet.xz ) * diffuseColor.rgb;');
+  };
+  material.customProgramCacheKey = () => `${key} beams`;
+  return material;
+}

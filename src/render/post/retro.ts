@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { breathe, type Air } from '../world/materials';
 import type { PostPipeline } from './index';
-import { Pass, screenTarget } from './pass';
+import { Pass, before, screenTarget } from './pass';
 import { warm } from './warm';
 
 /** Lines of the picture we aim for; the real number divides the canvas height evenly. */
@@ -144,6 +144,7 @@ export class RetroPipeline implements PostPipeline {
     const fog = scene.fog instanceof FogExp2 ? scene.fog : null;
     const density = fog?.density ?? 0;
     if (fog) fog.density = density * FOG;
+    before(scene, camera, target.width, target.height);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     if (fog) fog.density = density;

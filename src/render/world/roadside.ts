@@ -34,6 +34,8 @@ export interface Roadside {
   centreLine: readonly Range[];
   /** Painted triangles at both edges that grow and close in before a corner that comes late into view. */
   teeth: readonly Range[];
+  /** The world builds its tunnels itself. */
+  ownTunnels?: boolean;
 }
 
 /** 0..1 share of a stretch at lap distance s, with soft ends. */
