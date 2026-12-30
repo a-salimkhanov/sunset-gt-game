@@ -9,7 +9,7 @@ import { buildRoad, type Bake } from '../road';
 import { buildSigns } from '../signs';
 import { Eye, followingSun, shadowMover, stageOf, sunDirection, type WorldView } from '../stage';
 import { asphaltTexture, glossTexture, kerbTexture, vergeTexture } from '../textures';
-import { cityAtlas } from './atlas';
+import { cityRooms, citySkins } from './atlas';
 import { Beams, litByCars } from './beams';
 import { cityMaterials, mirrored, type Fabric } from './fabric';
 import { buildBay, buildGround } from './ground';
@@ -18,9 +18,11 @@ import { Crowd, planLandmarks } from './landmarks';
 import { ROADSIDE } from './layout';
 import { buildLines, buildPoles, placeLamps } from './lighting';
 import { WetMirror } from './mirror';
+import { Movers } from './movers';
 import type { Around } from './lamps';
 import { searchlights } from './searchlights';
 import { HAZE, makeEnvironment, makeMirror, makeSky } from './sky';
+import { buildParapet } from './parapet';
 import { strollers } from './people';
 import { Site } from './site';
 import { bayWater, wetRoad } from './wet';
@@ -31,7 +33,8 @@ const LAMP_SHARE = 3.2;
 
 /** Neon Bay: a city by the water at night, an hour after the rain. */
 export function buildCity(track: Track, line: RacingLine, renderer: WebGLRenderer): WorldView {
-  const group = new Group();
+  // Painted by a worker, so it is asked for before anything else.
+  const rooms = cityRooms(), group = new Group();
   group.name = 'world';
   const glowDir = sunDirection(track.data.sun.azimuth, track.data.sun.elevation);
   const air: Air = { sunDir: glowDir, fog: HAZE, grade: { dark: [0.90, 0.95, 1.16], light: [1.04, 1.0, 0.97] }, glare: 0, bloom: 0.05 };
@@ -39,7 +42,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   // First everything that shines, then everything it shines on.
   const site = new Site(track), { lamps } = site;
-  const wheel = new Wheel(site), crowd = new Crowd(site), buildLandmarks = planLandmarks(site, crowd), poles = placeLamps(site), houses = planHouses(site);
+  const wheel = new Wheel(site), movers = new Movers(site), crowd = new Crowd(site), buildLandmarks = planLandmarks(site, crowd), poles = placeLamps(site), houses = planHouses(site);
   buildGround(site);
   buildHouses(site, houses);
   buildSkyline(site);
@@ -47,9 +50,10 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   buildLines(site);
   buildLandmarks();
 
-  const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials(cityAtlas(), beams.uniforms);
+  const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials({ skins: citySkins(), rooms }, beams.uniforms);
   wheel.build(materials.wall, group, wet.scene);
-  const put = (fabric: Fabric, name: string, ground: number): void => {
+  movers.build(materials.wall, materials.glow, materials.glowMirror, group, wet.scene);
+  const put = (fabric: Fabric, name: string, ground: number | null): void => {
     if (fabric.empty) return;
     const mesh = new Mesh(fabric.build(), materials.wall);
     mesh.name = name;
@@ -57,9 +61,10 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     // Lines of sight are checked against `screens`.
     mesh.raycast = () => {};
     group.add(mesh);
-    wet.scene.add(mirrored(mesh, materials.wallMirror, ground));
+    if (ground !== null) wet.scene.add(mirrored(mesh, materials.wallMirror, ground));
   };
   site.parts.forEach((f, i) => put(f, `city-${i}`, 6));
+  buildParapet(site).forEach((f, i) => put(f, `wall-${i}`, null));
   put(site.downtown, 'downtown', 4);
   put(site.distant, 'skyline', 0);
   const halos = site.glows.build(materials.glow);
@@ -124,12 +129,15 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   let cars: CarAtNight[] = [], before: CarAtNight[] = [];
   const street: Street = {
     meet(car, out: StreetLight) {
-      cars.push({ ...car });
+      // The cars come in the same order every frame. A car's own place of the frame before is not somebody behind it:
+      // at speed, after a lost frame or in a recording that is being wound it lies metres back.
+      const self = cars.push({ ...car }) - 1;
       lamps.around(car.x, car.y + 0.6, car.z, here);
       const { lamp: l, row, share } = here, k = 0.34 * (1 - 0.7 * share), e = l ? share * (here.r + here.g + here.b) * 0.24 : 0;
       let beam = 0;
-      for (const o of before) {
-        const dx = car.x - o.x, dz = car.z - o.z, d = Math.hypot(dx, dz);
+      for (let i = 0; i < before.length; i++) {
+        if (i === self) continue;
+        const o = before[i], dx = car.x - o.x, dz = car.z - o.z, d = Math.hypot(dx, dz);
         if (d < 2 || d > 45) continue;
         const facing = (dx * o.dirX + dz * o.dirZ) / d;
         if (facing > 0.93) beam += ((facing - 0.93) / 0.07) * Math.exp(-d / 14);
@@ -173,6 +181,8 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   const smoke: [number, number, number] = [0, 0, 0];
   const stage = stageOf(renderer, group, air), ahead = new Vector3();
+  /** When the player came to the city: the first trains are due when he reaches the embankment. */
+  let since = TIME.value;
   const eye = new Eye(track, () => 0, ({ s }) => 1.12 - 0.12 * track.tunnelAt(s));
   const reflect = (camera: Camera, width: number, height: number): void => {
     beams.render(renderer);
@@ -192,6 +202,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     solidAt: (x, y, z, room) => site.blocked(x, y, z, room),
     enter(scene) {
       stage.enter(scene);
+      since = TIME.value;
       scene.userData.before = reflect;
       eye.scene = scene;
     },
@@ -201,10 +212,13 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       eye.scene = null;
     },
     update(focus, camera, dt) {
+      // The one clock of the city: water, crowd, signs and lights read it in their shaders, wheel, trains, boats and the airliner here.
       TIME.value += dt;
+      const now = TIME.value - since;
       camera.getWorldDirection(ahead);
       eye.update(camera.position, ahead, dt);
-      wheel.update(dt);
+      wheel.turn(now);
+      movers.move(now);
       follow(focus);
       aim(focus, ahead);
       beams.aim(cars, focus, ahead);

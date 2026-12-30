@@ -58,13 +58,21 @@ export function southShore(track: Track): P2[] {
 }
 const frame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0, half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, pavedLeft: 0, pavedRight: 0, tunnel: 0 };
 
-const contains = (poly: readonly P2[], x: number, z: number): boolean => {
-  let odd = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [ax, az] = poly[i], [bx, bz] = poly[j];
-    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
-  }
-  return odd;
+/** Is a point inside? The corners lie in a row of numbers: the whole map asks this for every house and every cell of land. */
+const area = (poly: readonly P2[]): ((x: number, z: number) => boolean) => {
+  const n = poly.length, p = Float64Array.from(poly.flat()), zs = poly.map((q) => q[1]), xs = poly.map((q) => q[0]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  return (x, z) => {
+    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+    let odd = false, bx = p[2 * n - 2], bz = p[2 * n - 1];
+    for (let i = 0; i < n; i++) {
+      const ax = p[2 * i], az = p[2 * i + 1];
+      if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
+      bx = ax;
+      bz = az;
+    }
+    return odd;
+  };
 };
 
 export interface Coast {
@@ -74,9 +82,9 @@ export interface Coast {
 }
 
 export function coastOf(track: Track): Coast {
-  const south = southShore(track), poly: P2[] = [...south, [4200, 150], [4200, 4200], [-4200, 4200]];
+  const south = southShore(track), bay = area([...south, [4200, 150], [4200, 4200], [-4200, 4200]]), harbour = area(HARBOUR);
   return {
-    sea: (x, z) => contains(poly, x, z) || contains(HARBOUR, x, z),
+    sea: (x, z) => bay(x, z) || harbour(x, z),
     quays: [south, HARBOUR.slice(1, 14)],
   };
 }
@@ -123,15 +131,24 @@ const MARSHALS: Roadside['marshals'] = [
   { s: 178, side: 1 }, { s: 486, side: 1 }, { s: 940, side: 1 }, { s: 1398, side: 1 }, { s: 1640, side: -1 }, { s: 2505, side: 1 }, { s: 2792, side: -1 }, { s: 3130, side: 1 }, { s: 3404, side: 1 },
 ];
 
+/** What is painted on a low wall: runs of adverts, a stripe, waves cast into it, or nothing. */
+export type WallStyle = 'adverts' | 'stripe' | 'waves' | 'bare';
+/** Low walls stand wherever houses or water are close; there is steel where there is room behind. Built by `parapet.ts`. */
+export const WALLS: readonly (Stretch & { style: WallStyle })[] = [
+  { from: 3490, to: 182, side: 1, style: 'adverts' },
+  { from: 3490, to: 182, side: -1, style: 'adverts' },
+  { from: 474, to: 1396, side: -1, style: 'waves' },
+  { from: 1396, to: 1736, side: -1, style: 'bare' },
+  { from: 1736, to: 2520, side: 1, style: 'stripe' },
+  { from: 1736, to: 2520, side: -1, style: 'stripe' },
+  { from: 2520, to: TUNNEL.from, side: 1, style: 'bare' },
+  { from: 2520, to: TUNNEL.from, side: -1, style: 'bare' },
+  { from: TUNNEL.to, to: 2830, side: 1, style: 'bare' },
+  { from: TUNNEL.to, to: 2830, side: -1, style: 'bare' },
+];
+
 export const ROADSIDE: Roadside = {
-  // Low walls wherever houses or water are close; steel where there is room behind.
-  fence: (track, s, side) => {
-    if (inside(track, s, BRIDGE, 20)) return 'wall';
-    if (inside(track, s, AVENUE, 10)) return 'wall';
-    if (inside(track, s, BAY)) return side < 0 ? 'wall' : 'rail';
-    if (inside(track, s, { from: 2500, to: 2830 })) return 'wall';
-    return inside(track, s, PORT) && side < 0 ? 'wall' : 'rail';
-  },
+  fence: (track, s, side) => (WALLS.some((w) => w.side === side && inside(track, s, w)) ? 'none' : 'rail'),
   tyres: TYRES,
   signs: SIGNS,
   adverts: ADVERTS,

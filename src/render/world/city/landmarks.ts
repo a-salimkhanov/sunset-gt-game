@@ -1,11 +1,10 @@
 import type { RGB } from '../materials';
 import { VERGE_OVERLAP } from '../road';
 import { StripBuilder } from '../ribbon';
-import { board } from '../signs';
-import { PEOPLE } from '../textures';
 import { SPAN, Skin } from './atlas';
 import type { Look, P3 } from './fabric';
 import { BRIDGE, LOW_GROUND, OLD_TOWN, QUAY, ROADSIDE, SEA_Y, TUNNEL } from './layout';
+import { STROLLERS } from './people';
 import type { Site } from './site';
 
 /** Things that are planned with their light before the houses go up, and built after them. */
@@ -14,20 +13,31 @@ type Plan = (site: Site, crowd: Crowd) => () => void;
 const IRON: Look = { tint: [0.09, 0.09, 0.12] }, PALE: Look = { skin: Skin.Steel, tint: [0.7, 0.7, 0.74] };
 const RED: RGB = [1, 0.05, 0.03], CYAN: RGB = [0.05, 0.80, 1.0], PINK: RGB = [1.0, 0.05, 0.36], GOLD: RGB = [1.0, 0.60, 0.22], WHITE: RGB = [1.0, 0.95, 0.86];
 
+/** Dark even where headlights reach: the light of cars does not know the tint, only the skin. */
+const GRILLE: Look = { skin: Skin.Tiles, tint: [0.3, 0.3, 0.34], uv: [0.3, 0.935, 0.31, 0.945] };
+/** Rings of light in the tunnel, in the order they are driven through. */
+const RINGS: readonly RGB[] = [[0.03, 0.72, 1.0], [0.26, 0.14, 1.0], [1.0, 0.04, 0.52], [1.0, 0.16, 0.05], [1.0, 0.46, 0.08]];
+
 /** Row of the skin with long names. */
 const title = (row: number, emit = 1.9): Look => ({ skin: Skin.Titles, emit, flat: 0.12, uv: [0, 1 - (row + 1) / 8 + 0.004, 1, 1 - row / 8 - 0.004] });
 
 /** Spectators: flat figures that face the road and cheer now and then. */
 export class Crowd {
   readonly strip = new StripBuilder();
+  private who = 0;
   constructor(private readonly site: Site) {}
 
   person(x: number, y: number, z: number, rx: number, rz: number, size = 1): void {
-    const { rng, lamps } = this.site, u = Math.floor(rng() * PEOPLE) / PEOPLE, w = 0.45 * size, h = 1.82 * size;
-    const [r, g, b] = lamps.on(x, y + 1.2, z, rz, 0.3, -rx), first = 4;
-    board(this.strip, x, y, z, rx * w, rz * w, h, [u, 0.5, u + 1 / PEOPLE, 1], Math.min(0.85, 0.08 + 0.26 * (r + g + b)), 0);
+    const { rng, lamps } = this.site, w = 0.45 * size, h = 1.82 * size, l = lamps.on(x, y + 1.2, z, rz, 0.3, -rx);
+    // Everybody is somebody else than the last few, and every other one is seen the other way round.
+    this.who = (this.who + 1 + Math.floor(rng() * 9)) % STROLLERS;
+    const u = this.who / STROLLERS, uv = [u + 0.0005, 0.5, u + 1 / STROLLERS - 0.0005, 1], turned = rng() < 0.5;
+    // Under a pink sign a coat is a little pink.
+    const sum = l[0] + l[1] + l[2], bright = Math.min(0.85, 0.08 + 0.26 * sum), [r, g, b] = [0, 1, 2].map((c) => bright * (0.6 + (1.2 * l[c]) / Math.max(0.05, sum)));
+    const { strip } = this, v = (side: 1 | -1, up: 0 | 1): number => strip.vertex(x + side * rx * w, y + up * h, z + side * rz * w, uv[(side === 1) === turned ? 0 : 2], uv[up ? 3 : 1], r, g, b, 0);
+    strip.quad(v(-1, 0), v(1, 0), v(1, 1), v(-1, 1));
     const phase = rng();
-    for (let k = 0; k < first; k++) this.strip.shine(phase, 0);
+    for (let k = 0; k < 4; k++) strip.shine(phase, 0);
   }
 
   /** People along a fence, `back` metres behind it. */
@@ -366,10 +376,14 @@ const bridge: Plan = (site) => {
 
 /** The road goes under the grand hotel. */
 const tunnel: Plan = (site) => {
-  const { track, lamps, glows, f } = site, len = track.wrap(TUNNEL.to - TUNNEL.from), DEEP = 25, TALL = 31, ROOF = 7.2;
+  const { track, lamps, glows, f } = site, len = track.wrap(TUNNEL.to - TUNNEL.from), DEEP = 25, TALL = 31, ROOF = 7.2, ROWS = 3.3;
+
+  /** Cold light inside; over the last metres it turns to the gold of the old town, and there is more of it for eyes that come from the dark. */
+  const warm = (d: number): number => Math.min(1, Math.max(0, (d - (len - 48)) / 36)), light = (d: number): RGB => [0.84 + 0.16 * warm(d), 0.95 - 0.17 * warm(d), 1 - 0.50 * warm(d)];
   for (let d = 5; d < len; d += 10) {
     track.frameAt(TUNNEL.from + d, f);
-    lamps.add(f.x, f.y + 5.6, f.z, [0.86, 0.95, 1.0], 27, 24);
+    // Two rows, and the paint of a car mirrors every lamp of the nearer one as it goes by.
+    for (const lat of [ROWS, -ROWS]) lamps.add(f.x + f.lx * lat, f.y + 6.1, f.z + f.lz * lat, light(d), 17 + 20 * warm(d) + (d < 12 ? 8 : 0), 22, 5);
   }
   for (let d = 12.5; d < len; d += 25) {
     track.frameAt(TUNNEL.from + d, f);
@@ -399,32 +413,94 @@ const tunnel: Plan = (site) => {
       const a = TUNNEL.from + k * step, b = a + step, fab = site.at(a);
       track.frameAt(a, f);
       fab.ground = f.y;
-      const tile = (tone: number): Look => ({ skin: Skin.Steel, tint: [0.92 * tone, 0.94 * tone, tone], uv: [(k * step) / 8, 0, ((k + 1) * step) / 8, 0.5], cuts: [2, 2] });
-      const la = wallL(a), lb = wallL(b), ra = wallR(a), rb = wallR(b);
-      // Walls from the cars' side, the ceiling, and lines of light where they meet.
-      const blue: Look = { ...tile(1), tint: [0.10, 0.16, 0.34], cuts: [2, 1] };
-      for (const [y0, y1, look] of [[-0.3, 1.4, blue], [1.4, 5.4, tile(0.9)]] as const) {
-        fab.sheet(place(a, la, y0), place(b, lb, y0), place(b, lb, y1), place(a, la, y1), look);
-        fab.sheet(place(b, rb, y0), place(a, ra, y0), place(a, ra, y1), place(b, rb, y1), look);
-      }
+      const roof = (tone: number): Look => ({ skin: Skin.Steel, tint: [0.92 * tone, 0.94 * tone, tone], uv: [(k * step) / 8, 0, ((k + 1) * step) / 8, 0.5], cuts: [2, 2] });
+      const la = wallL(a), lb = wallL(b), ra = wallR(a), rb = wallR(b), d = k * step;
+      /** Strip along both walls: how far in front of them it starts and ends, and between which heights. */
+      const both = (in0: number, y0: number, in1: number, y1: number, look: Look): void => {
+        fab.sheet(place(a, la - in0, y0), place(b, lb - in0, y0), place(b, lb - in1, y1), place(a, la - in1, y1), look);
+        fab.sheet(place(b, rb + in0, y0), place(a, ra + in0, y0), place(a, ra + in1, y1), place(b, rb + in1, y1), look);
+      };
+      both(0, -0.3, 0, 5.4, { skin: Skin.Tiles, tint: [0.80, 0.80, 0.82], uv: [0.001, 0.003, 0.999, 0.997], cuts: [2, 3] });
+      both(0, 5.4, 1.6, 6.5, roof(0.62));
+      fab.sheet(place(a, la - 1.6, 6.5), place(b, lb - 1.6, 6.5), place(b, rb + 1.6, 6.5), place(a, ra + 1.6, 6.5), roof(0.36));
+      // A tray with cables along each wall, a line of light under it.
+      both(0.34, 5.02, 0.34, 5.16, IRON);
+      both(0.03, 5.02, 0.34, 5.02, IRON);
+      both(0.05, 4.86, 0.05, 4.96, { tint: CYAN, flat: 1.3 });
+      // A beam across, and lamps in two rows: twice as many where the tunnel ends.
+      const left = la - 1.6, right = ra + 1.6;
+      fab.sheet(place(a, left, 6.24), place(a, right, 6.24), place(a, right, 6.5), place(a, left, 6.5), roof(0.55));
+      fab.sheet(place(a + 0.35, left, 6.24), place(a + 0.35, right, 6.24), place(a, right, 6.24), place(a, left, 6.24), roof(0.3));
+      const c = light(d + 2.5);
+      for (const lat of [ROWS, -ROWS])
+        for (const o of warm(d) > 0 || k < 2 ? [0.7, 3.1] : [1.5]) {
+          const x0 = lat - 0.24, x1 = lat + 0.24, s0 = a + o, s1 = s0 + 1.75;
+          fab.sheet(place(s0, x1, 6.32), place(s1, x1, 6.32), place(s1, x0, 6.32), place(s0, x0, 6.32), { tint: c, flat: 5 });
+          for (const [s, t, e] of [[s0, -1, 6.32], [s1, 1, 6.32]] as const) fab.sheet(place(s, t < 0 ? x1 : x0, e), place(s, t < 0 ? x0 : x1, e), place(s, t < 0 ? x0 : x1, 6.46), place(s, t < 0 ? x1 : x0, 6.46), { tint: c, flat: 2.2 });
+        }
       // Lit posters go by faster than they can be read.
-      if (k % 5 === 2 || k % 5 === 4) {
-        const n = (k * 3 + 1) % 8, m = (n + 3) % 8, uv = (i: number): readonly [number, number, number, number] => [(i % 2) / 2 + 0.004, 1 - ((i >> 1) + 1) / 4 + 0.004, (i % 2) / 2 + 0.496, 1 - (i >> 1) / 4 - 0.004];
-        const poster = (i: number): Look => ({ skin: Skin.Posters, emit: 1.25, flat: 0.1, uv: uv(i) }), c = a - 0.7, d = b + 0.7;
+      if (k % 6 === 5) {
+        const n = ((k + 1) / 6 * 3 + 1) % 8, m = (n + 5) % 8, uv = (i: number): readonly [number, number, number, number] => [(i % 2) / 2 + 0.004, 1 - ((i >> 1) + 1) / 4 + 0.004, (i % 2) / 2 + 0.496, 1 - (i >> 1) / 4 - 0.004];
+        const poster = (i: number): Look => ({ skin: Skin.Posters, emit: 1.2, flat: 0.1, uv: uv(i) }), c = a - 0.2, d = b + 0.2;
         const lc = wallL(c), ld = wallL(d), rc = wallR(c), rd = wallR(d);
-        fab.sheet(place(c, lc - 0.09, 1.75), place(d, ld - 0.09, 1.75), place(d, ld - 0.09, 4.65), place(c, lc - 0.09, 4.65), poster(n));
-        fab.sheet(place(d, rd + 0.09, 1.75), place(c, rc + 0.09, 1.75), place(c, rc + 0.09, 4.65), place(d, rd + 0.09, 4.65), poster(m));
-        track.frameAt(a, f);
+        fab.sheet(place(c, lc - 0.09, 1.85), place(d, ld - 0.09, 1.85), place(d, ld - 0.09, 4.4), place(c, lc - 0.09, 4.4), poster(n));
+        fab.sheet(place(d, rd + 0.09, 1.85), place(c, rc + 0.09, 1.85), place(c, rc + 0.09, 4.4), place(d, rd + 0.09, 4.4), poster(m));
       }
-      fab.sheet(place(a, la, 5.4), place(b, lb, 5.4), place(b, lb - 1.6, 6.5), place(a, la - 1.6, 6.5), tile(0.7));
-      fab.sheet(place(b, rb, 5.4), place(a, ra, 5.4), place(a, ra + 1.6, 6.5), place(b, rb + 1.6, 6.5), tile(0.7));
-      fab.sheet(place(a, la - 1.6, 6.5), place(b, lb - 1.6, 6.5), place(b, rb + 1.6, 6.5), place(a, ra + 1.6, 6.5), tile(0.42));
-      for (const [y, c] of [[1.35, PINK], [4.9, CYAN]] as const) {
-        const line: Look = { tint: c, flat: 1.35 };
-        fab.sheet(place(a, la - 0.05, y), place(b, lb - 0.05, y), place(b, lb - 0.05, y + 0.13), place(a, la - 0.05, y + 0.13), line);
-        fab.sheet(place(b, rb + 0.05, y), place(a, ra + 0.05, y), place(a, ra + 0.05, y + 0.13), place(b, rb + 0.05, y + 0.13), line);
+      // Way out every 30 m on one side and a telephone with an extinguisher on the other: signs that stick out, so a driver sees them.
+      if (k % 3 === 1) {
+        const way = k % 6 === 1 ? 1 : -1, s = a + 2.5;
+        for (const side of [1, -1] as const) {
+          const wall = side > 0 ? wallL(s) : -wallR(s), exit = side === way, sign = (i: number): Look => ({ skin: Skin.Panels, emit: 1.5, flat: 0.12, uv: [i / 4 + 0.003, 0.253, (i + 1) / 4 - 0.003, 0.372] });
+          const on = (s0: number, s1: number, y0: number, y1: number, out: number, look: Look): void => {
+            const [p, q] = side > 0 ? [s0, s1] : [s1, s0];
+            fab.sheet(place(p, side * (wall - out), y0), place(q, side * (wall - out), y0), place(q, side * (wall - out), y1), place(p, side * (wall - out), y1), look);
+          };
+          const flag = (at: number, y: number, i: number, back: number): void => {
+            const near = side * (wall - 1.3), far = side * (wall - 0.05), [p, q] = side > 0 ? [far, near] : [near, far];
+            fab.sheet(place(at, p, y), place(at, q, y), place(at, q, y + 0.62), place(at, p, y + 0.62), sign(i));
+            fab.sheet(place(at + 0.08, q, y), place(at + 0.08, p, y), place(at + 0.08, p, y + 0.62), place(at + 0.08, q, y + 0.62), sign(back));
+          };
+          if (exit) {
+            // A door in a frame of its own light.
+            on(s - 0.85, s + 0.85, 0.1, 2.5, 0.04, { tint: [0.10, 1.0, 0.45], flat: 0.95 });
+            on(s - 0.7, s + 0.7, 0.1, 2.38, 0.06, { skin: Skin.Panels, tint: [0.4, 0.4, 0.4], emit: 0.22, uv: [0.008, 0.360, 0.016, 0.368] });
+            on(s - 0.62, s + 0.62, 1.55, 2.15, 0.08, sign(side > 0 ? 0 : 1));
+            flag(s - 0.95, 2.75, side > 0 ? 1 : 0, side > 0 ? 0 : 1);
+          } else {
+            on(s - 0.95, s + 0.95, 0.1, 2.5, 0.05, { tint: [0.05, 0.055, 0.07] });
+            on(s - 0.8, s - 0.05, 1.0, 1.4, 0.09, sign(2));
+            on(s + 0.1, s + 0.8, 1.0, 1.4, 0.09, sign(3));
+            on(s - 0.95, s + 0.95, 2.42, 2.52, 0.08, { tint: [1, 0.45, 0.08], flat: 1.3 });
+            flag(s - 0.95, 2.75, 2, 2);
+          }
+        }
       }
-      if (k % 2 === 0) fab.sheet(place(a + 0.8, 3.2, 6.42), place(a + 2.2, 3.2, 6.42), place(a + 2.2, -3.2, 6.42), place(a + 0.8, -3.2, 6.42), { tint: [0.86, 0.95, 1], flat: 4.6 });
+      // Rings of light, from the blue of the bay to the gold of the old town.
+      if (k % 6 === 2) {
+        const ring: Look = { tint: RINGS[(k - 2) / 6], flat: 1.3 }, s0 = a + 2.4, s1 = s0 + 0.2;
+        const pts: [number, number][] = [[wallR(s0) + 0.09, 0.15], [wallR(s0) + 0.09, 5.36], [wallR(s0) + 1.64, 6.42], [wallL(s0) - 1.64, 6.42], [wallL(s0) - 0.09, 5.36], [wallL(s0) - 0.09, 0.15]];
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+          fab.sheet(place(s1, x0, y0), place(s0, x0, y0), place(s0, x1, y1), place(s1, x1, y1), ring);
+        }
+      }
+      // Fans that keep the air moving, two and two under the ceiling.
+      if (k % 8 === 3)
+        for (const lat of [1.15, -1.15]) {
+          track.frameAt(a + 1, f);
+          fab.at(f.x + f.lx * lat, f.y, f.z + f.lz * lat, Math.atan2(f.tx, f.tz), f.y);
+          fab.pipe([0, 5.78, 0], [0, 5.78, 2.9], 0.46, 10, { tint: [0.42, 0.45, 0.48] }, GRILLE);
+          for (const z of [-0.02, 2.92]) fab.pipe([0, 5.78, z - 0.07], [0, 5.78, z + 0.07], 0.54, 10, { tint: [0.95, 0.55, 0.12] }, GRILLE);
+          for (const z of [0.5, 2.4]) fab.box(0, 6.15, z, 0.7, 0.4, 0.12, IRON, null);
+        }
+      // What comes next, over both lanes.
+      if (k === 22) {
+        const wide = 7.2, y = 4.62, high = 0.9;
+        fab.sheet(place(a, wide / 2, y - 0.06), place(a, -wide / 2, y - 0.06), place(a, -wide / 2, y + high * 1.06), place(a, wide / 2, y + high * 1.06), { tint: [0.05, 0.05, 0.06] });
+        for (const x of [wide / 4, -wide / 4]) fab.sheet(place(a - 0.05, x + wide / 4 - 0.06, y), place(a - 0.05, x - wide / 4 + 0.06, y), place(a - 0.05, x - wide / 4 + 0.06, y + high), place(a - 0.05, x + wide / 4 - 0.06, y + high), { skin: Skin.Panels, emit: 1.2, flat: 0.12, uv: [0.501, 0.129, 0.999, 0.246] });
+        fab.sheet(place(a + 0.05, -wide / 2, y - 0.06), place(a + 0.05, wide / 2, y - 0.06), place(a + 0.05, wide / 2, y + high * 1.06), place(a + 0.05, -wide / 2, y + high * 1.06), { tint: [0.05, 0.05, 0.06] });
+      }
+      track.frameAt(a, f);
 
       // The hotel above and beside it.
       const [tw, th] = SPAN[Skin.Hotel], front = (side: number): void => {

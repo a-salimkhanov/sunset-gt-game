@@ -6,8 +6,10 @@ import { TRACKS } from '../src/data/tracks';
 import { Session } from '../src/game/session';
 import { APART, planHouses } from '../src/render/world/city/houses';
 import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
+import { TUNNEL, inside } from '../src/render/world/city/layout';
 import { placeLamps } from '../src/render/world/city/lighting';
 import type { Around } from '../src/render/world/city/lamps';
+import { Movers } from '../src/render/world/city/movers';
 import { Site } from '../src/render/world/city/site';
 import { RacingLine } from '../src/track/line';
 import { Track, makeFrame } from '../src/track/track';
@@ -17,6 +19,9 @@ const track = new Track(TRACKS.find((t) => t.id === 'neon-bay')!);
 /** What a city planner can get wrong without anybody seeing it for a while. No browser needed: only the plan is made. */
 describe('Neon Bay', () => {
   const site = new Site(track);
+  // In the order of `buildCity`: the viaduct is there before the houses.
+  new Movers(site);
+  const viaduct = site.hulls.length;
   planLandmarks(site, new Crowd(site));
   placeLamps(site);
   const houses = planHouses(site);
@@ -29,6 +34,31 @@ describe('Neon Bay', () => {
         const l = f.barrierRight + (f.barrierLeft - f.barrierRight) * k;
         for (const up of [0.5, 2.5, 4.5]) expect(site.blocked(f.x + f.lx * l, f.y + up, f.z + f.lz * l, 0), `s ${s}, lateral ${l.toFixed(1)}, ${up} m up`).toBe(false);
       }
+    }
+  });
+
+  it('the viaduct leaves room for the road, and houses leave room for the viaduct', () => {
+    const line = site.hulls.slice(0, viaduct);
+    expect(line.length).toBeGreaterThan(60);
+    for (const h of line) {
+      const { d, s } = site.nearest(h.x, h.z), f = track.frameAt(s, makeFrame());
+      // Everything of it over the road is a deck, high enough for the arms of the street lamps.
+      if (d < 11 + Math.max(h.w, h.d) / 2) expect(h.y0, `over the road at s ${s.toFixed(0)}`).toBeGreaterThan(f.y + 6.5);
+    }
+    for (const o of houses) for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0, 0]]) {
+      const x = o.x + u * o.w * Math.cos(o.yaw) + v * o.d * Math.sin(o.yaw), z = o.z - u * o.w * Math.sin(o.yaw) + v * o.d * Math.cos(o.yaw);
+      for (const h of line) {
+        const dx = x - h.x, dz = z - h.z;
+        expect(Math.abs(dx * h.cos - dz * h.sin) < h.w / 2 && Math.abs(dx * h.sin + dz * h.cos) < h.d / 2, `house at s ${o.s.toFixed(0)}`).toBe(false);
+      }
+    }
+  });
+
+  it('the echo of the engine is on where the tunnel stands', () => {
+    for (let s = 0; s < track.length; s += 2) {
+      const amount = track.tunnelAt(s);
+      expect(amount > 0, `s ${s}`).toBe(inside(track, s, TUNNEL) && s !== TUNNEL.from && s !== TUNNEL.to);
+      if (inside(track, s, TUNNEL, -14)) expect(amount, `s ${s}`).toBe(1);
     }
   });
 
