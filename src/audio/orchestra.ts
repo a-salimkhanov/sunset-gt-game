@@ -41,7 +41,6 @@ export class Orchestra {
   private stage: Stage | null = null;
   /** Whole seconds left on the grid when a note last sounded. */
   private count = 0;
-  private listener = -1;
   private gone = false;
   /** Settles once every sound of this session is there. */
   readonly ready: Promise<unknown>;
@@ -83,9 +82,8 @@ export class Orchestra {
     ears.vx = riding ? me[S.vx] : 0;
     ears.vy = riding ? me[S.vy] : 0;
     ears.vz = riding ? me[S.vz] : 0;
-    // After a jump, or in another car, the last place on the lap says nothing.
-    track.sample(me[S.x], me[S.z], shown.cut || focus.index !== this.listener ? NaN : ground.s, ground);
-    this.listener = focus.index;
+    // Searched afresh every time: a replay may have jumped, or changed cars, while nothing was heard.
+    track.sample(me[S.x], me[S.z], NaN, ground);
     stage.tunnel(track.tunnelAt(ground.s), now);
 
     participants.forEach((p, i) => {
