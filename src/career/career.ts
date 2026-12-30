@@ -1,4 +1,4 @@
-import { load, save } from '../core/storage';
+import { erase, load, save } from '../core/storage';
 import { carById } from '../data/cars';
 import type { CarSpec } from '../sim/spec';
 import { offer } from './catalog';
@@ -249,6 +249,9 @@ export function startCareer(seed: number): Career {
   save(KEY, career.state);
   return career;
 }
+
+/** The lap records of the old cars stay under their own ids: a new career has another seed, so they never clash. */
+export const eraseCareer = (): void => erase(KEY);
 
 const RAW = `sunset-gt.${KEY}`;
 

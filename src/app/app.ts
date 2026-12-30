@@ -1,6 +1,8 @@
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { Autopilot } from '../ai/autopilot';
+import { music } from '../audio/music';
 import { CameraRig } from '../camera/rig';
+import type { CareerModule } from '../career';
 import { S } from '../core/carstate';
 import type { Driver } from '../core/driver';
 import { load, save } from '../core/storage';
@@ -17,13 +19,15 @@ import { buildWorld, type WorldView } from '../render/world';
 import type { CarSpec } from '../sim/spec';
 import { RacingLine } from '../track/line';
 import { Track } from '../track/track';
+import { Front } from '../ui/front';
 import { Hud } from '../ui/hud';
-import { SelectScreen } from '../ui/select';
+import { TitleScreen } from '../ui/screens/title';
 import { T } from '../ui/strings';
 import type { GameModule, SessionContext } from './module';
 import { createModules } from './modules';
 
-interface Settings {
+export interface Settings {
+  /** Car of the last free drive. */
   car: string;
   automatic: boolean;
   tractionControl: number;
@@ -42,8 +46,8 @@ export class App {
   readonly world: WorldView;
   readonly showroom: Showroom;
   readonly hud = new Hud();
-  readonly select: SelectScreen;
   readonly modules: GameModule[] = createModules();
+  readonly front: Front;
   post: PostPipeline;
   settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], ...load<Partial<Settings>>('settings', {}) };
 
@@ -54,6 +58,8 @@ export class App {
   private last = 0;
   /** Stops the frame loop while the debug hook steps the game by hand. */
   paused = false;
+  /** The game is paused: the session stands still and modules get frames of 0 s. */
+  held = false;
   private fixedSize = false;
 
   constructor(canvas: HTMLCanvasElement, private readonly ui: HTMLElement) {
@@ -62,13 +68,14 @@ export class App {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     if (!LOOKS.includes(this.settings.look)) this.settings.look = LOOKS[0];
+    if (!CARS.some((c) => c.id === this.settings.car)) this.settings.car = CARS[0].id;
     this.post = createPost(this.renderer, this.settings.look);
 
     this.track = new Track(trackById('amber-pass'));
     this.line = new RacingLine(this.track);
     this.world = buildWorld(this.scene, this.track, this.line, this.renderer);
     this.showroom = new Showroom(this.world);
-    this.select = new SelectScreen(CARS, (c) => this.bestLap(c), (c) => void this.showroom.show(c), (c) => void this.start(c));
+    this.front = new Front(this, this.modules.find((m) => m.name === 'career') as CareerModule);
 
     this.devices.onAction((a) => this.onAction(a));
     const gesture = (): void => this.modules.forEach((m) => m.onUserGesture?.());
@@ -79,9 +86,10 @@ export class App {
   }
 
   async init(): Promise<void> {
-    this.select.pick(Math.max(0, CARS.findIndex((c) => c.id === this.settings.car)));
     await Promise.all(CARS.map(loadCarModel));
-    this.openMenu();
+    this.hud.root.hidden = true;
+    this.ui.replaceChildren(this.hud.root, this.front.root);
+    this.front.reset(new TitleScreen(this.front));
     this.renderer.setAnimationLoop((now: number) => {
       const dt = this.last ? (now - this.last) / 1000 : 0;
       this.last = now;
@@ -100,18 +108,22 @@ export class App {
 
   // ------------------------------------------------------------------ screens
 
-  openMenu(): void {
+  /** Ends the session. The caller shows the menu that comes next. */
+  leave(): void {
     this.endSession();
-    this.select.render();
-    this.ui.replaceChildren(this.select.root);
+    this.hud.root.hidden = true;
   }
 
-  /** Starts a session with the player as participant 0, last on the grid behind `rivals`. With `rules` it is a race. */
+  /**
+   * Starts a session with the player as participant 0, last on the grid behind `rivals`. With `rules` it is a
+   * race. The menus step aside; `front.unpark()` brings them back.
+   */
   async start(spec: CarSpec, driver?: Driver | 'autopilot', rivals: Entry[] = [], rules?: RaceRules): Promise<SessionContext> {
     const models = await Promise.all([spec, ...rivals.map((r) => r.spec)].map(loadCarModel));
+    this.front.park();
     this.endSession();
-    this.settings.car = spec.id;
-    save('settings', this.settings);
+    // Cars of the career have ids of their own; only a free drive is remembered.
+    if (CARS.some((c) => c.id === spec.id)) this.change({ car: spec.id });
 
     this.player = new PlayerDriver(this.devices.raw);
     const who = driver === 'autopilot' ? new Autopilot(this.line, spec) : (driver ?? this.player);
@@ -127,10 +139,42 @@ export class App {
     const focus = session.participants[0];
     this.ctx = { session, track: this.track, scene: this.scene, camera: this.camera, world: this.world, focus, view: this.rig.view, playback: null };
     this.hud.attach(session, focus);
-    this.ui.replaceChildren(this.hud.root);
+    this.hud.root.hidden = false;
     this.rig.cut();
     for (const m of this.modules) m.onSessionStart?.(this.ctx);
+    music.play('race');
     return this.ctx;
+  }
+
+  /** Changes settings, in a running session too. */
+  change(s: Partial<Settings>): void {
+    Object.assign(this.settings, s);
+    save('settings', this.settings);
+    if (this.ctx) Object.assign(this.ctx.focus.car.assists, { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl });
+  }
+
+  /** The player's car drives itself from here, e.g. on the lap after the flag. */
+  autopilot(): void {
+    const { ctx } = this;
+    if (ctx) ctx.focus.entry.driver = new Autopilot(this.line, ctx.focus.car.spec);
+  }
+
+  /** The player lets go of everything and the car rolls to a stop. */
+  handsOff(): void {
+    if (this.player) this.player.enabled = false;
+  }
+
+  /** Puts the player at rest on the racing line, with the wheel in hand and a fresh lap clock. */
+  placePlayer(s: number): void {
+    const { ctx, player } = this;
+    if (!ctx || !player) return;
+    const { focus, session } = ctx;
+    focus.entry.driver = player;
+    player.enabled = true;
+    player.reset();
+    session.placeAt(focus.index, s, this.line.offsetAt(s));
+    focus.laps.reset();
+    this.rig.cut();
   }
 
   private endSession(): void {
@@ -143,18 +187,18 @@ export class App {
     this.views = [];
     this.ctx = null;
     this.player = null;
+    this.held = false;
   }
 
   private onAction(a: Action): void {
-    const { ctx } = this;
+    const { ctx, front } = this;
     if (a === 'look') {
       this.setLook(LOOKS[(LOOKS.indexOf(this.settings.look) + 1) % LOOKS.length]);
       return;
     }
-    if (!ctx) {
-      if (a === 'left') this.select.move(-1);
-      else if (a === 'right') this.select.move(1);
-      else if (a === 'confirm') this.select.start();
+    // A replay covers the menus: until it ends, everything goes to the modules.
+    if (!ctx || (front.open && !ctx.playback)) {
+      front.handle(a);
       return;
     }
     if (this.modules.some((m) => m.onAction?.(ctx, a))) return;
@@ -175,7 +219,8 @@ export class App {
         this.rig.cut();
         break;
       case 'menu':
-        this.openMenu();
+        this.leave();
+        front.unpark();
         break;
       case 'shiftUp':
         this.player?.shift(1);
@@ -184,13 +229,11 @@ export class App {
         this.player?.shift(-1);
         break;
       case 'gearbox':
-        assists.automatic = this.settings.automatic = !assists.automatic;
-        save('settings', this.settings);
+        this.change({ automatic: !assists.automatic });
         this.hud.say(assists.automatic ? T.gearboxAuto : T.gearboxManual);
         break;
       case 'traction':
-        assists.tractionControl = this.settings.tractionControl = assists.tractionControl > 0 ? 0 : 1;
-        save('settings', this.settings);
+        this.change({ tractionControl: assists.tractionControl > 0 ? 0 : 1 });
         this.hud.say(assists.tractionControl > 0 ? T.tcOn : T.tcOff);
         break;
     }
@@ -203,13 +246,18 @@ export class App {
     this.devices.poll();
     const { ctx } = this;
     if (!ctx) {
+      this.front.root.hidden = false;
       this.showroom.update(dt);
       this.post.render(this.showroom.scene, this.showroom.camera);
       return;
     }
+    const still = this.held && !ctx.playback;
     if (ctx.playback) ctx.playback(dt);
-    else ctx.session.advance(dt, this.afterStep);
-    this.present(dt);
+    else if (!still) ctx.session.advance(dt, this.afterStep);
+    this.present(still ? 0 : dt);
+    // The menus over a session give way to a replay and come back after it.
+    this.front.root.hidden = !!ctx.playback;
+    this.hud.root.hidden = this.front.open;
   }
 
   /** Module and lap bookkeeping after one simulation step. */
@@ -218,11 +266,9 @@ export class App {
     if (!ctx) return;
     for (const m of this.modules) m.onStep?.(ctx, ctx.session.events);
     const lap = ctx.focus.lapEvent;
-    if (lap && ctx.focus.entry.driver === this.player) {
-      if (lap.best) {
-        save(this.bestKey(ctx.focus.car.spec), lap.time);
-        this.hud.say(T.newBest, 3.5);
-      }
+    if (lap?.best && ctx.focus.entry.driver === this.player && this.front.module.job?.records !== false) {
+      save(this.bestKey(ctx.focus.car.spec), lap.time);
+      this.hud.say(T.newBest, 3.5);
     }
   };
 

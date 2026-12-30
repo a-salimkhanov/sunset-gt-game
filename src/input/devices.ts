@@ -9,7 +9,13 @@ export interface RawInput {
   digitalPedals: boolean;
 }
 
-export type Action = 'camera' | 'reset' | 'restart' | 'menu' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'traction' | 'look' | 'replay' | 'left' | 'right' | 'confirm';
+export type Action =
+  | 'camera' | 'reset' | 'restart' | 'menu' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'traction' | 'look' | 'replay'
+  | 'left' | 'right' | 'up' | 'down' | 'confirm' | 'back';
+
+/** Actions that repeat while held, but only in menus. */
+const REPEATS = new Set<Action>(['left', 'right', 'up', 'down']);
+const REPEAT_DELAY = 380, REPEAT_EVERY = 95;
 
 /** No Ctrl here: Ctrl+W with the throttle down would close the tab. */
 const KEY_ACTIONS: Record<string, Action> = {
@@ -27,38 +33,48 @@ const KEY_ACTIONS: Record<string, Action> = {
   KeyA: 'left',
   ArrowRight: 'right',
   KeyD: 'right',
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
   Enter: 'confirm',
   Space: 'confirm',
 };
 
-/** Standard gamepad mapping: button index to action. */
-const PAD_ACTIONS: Record<number, Action> = {
-  0: 'confirm',
-  2: 'shiftDown',
-  3: 'camera',
-  1: 'shiftUp',
-  8: 'reset',
-  9: 'menu',
-  14: 'left',
-  15: 'right',
+/** Standard gamepad mapping: button index to actions. B shifts up on the road and goes back in menus. */
+const PAD_ACTIONS: Record<number, Action[]> = {
+  0: ['confirm'],
+  2: ['shiftDown'],
+  3: ['camera'],
+  1: ['shiftUp', 'back'],
+  8: ['reset'],
+  9: ['menu'],
+  12: ['up'],
+  13: ['down'],
+  14: ['left'],
+  15: ['right'],
 };
 
 const DEADZONE = 0.09;
 
 export class Devices {
   private readonly down = new Set<string>();
-  private readonly padDown = new Set<number>();
+  /** Held buttons and stick directions, with the time of their next repeat. */
+  private readonly padDown = new Map<string, number>();
+  /** Set while a menu is open: directions repeat, and the left stick moves the cursor. */
+  menu = false;
   private readonly listeners = new Set<(a: Action) => void>();
   readonly raw: RawInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0, digitalSteer: true, digitalPedals: true };
 
   constructor(target: Window) {
     target.addEventListener('keydown', (e) => {
       if (e.metaKey || e.altKey || e.ctrlKey) return;
-      if (/^(Arrow|Space|Backspace)/.test(e.code)) e.preventDefault();
+      // Enter as well: a focused button would otherwise be pressed twice, by the browser and by `confirm`.
+      if (/^(Arrow|Space|Backspace|Enter)/.test(e.code)) e.preventDefault();
       this.down.add(e.code);
-      if (e.repeat) return;
       const action = KEY_ACTIONS[e.code];
-      if (action) this.fire(action);
+      if (!action || (e.repeat && !(this.menu && REPEATS.has(action)))) return;
+      this.fire(action);
     });
     target.addEventListener('keyup', (e) => this.down.delete(e.code));
     target.addEventListener('blur', () => this.down.clear());
@@ -105,15 +121,25 @@ export class Devices {
       r.digitalPedals = false;
     }
     if (pad.buttons[5]?.pressed) r.handbrake = 1;
-    for (const [index, action] of Object.entries(PAD_ACTIONS)) {
-      const i = Number(index);
-      if (pad.buttons[i]?.pressed) {
-        if (!this.padDown.has(i)) {
-          this.padDown.add(i);
-          this.fire(action);
-        }
-      } else this.padDown.delete(i);
-    }
+    for (const [index, actions] of Object.entries(PAD_ACTIONS)) this.hold(index, !!pad.buttons[Number(index)]?.pressed, actions);
+    const y = pad.axes[1] ?? 0;
+    this.hold('stick left', this.menu && x < -0.6, ['left']);
+    this.hold('stick right', this.menu && x > 0.6, ['right']);
+    this.hold('stick up', this.menu && y < -0.6, ['up']);
+    this.hold('stick down', this.menu && y > 0.6, ['down']);
     return r;
+  }
+
+  /** Fires when a pad control goes down, and again while it is held in a menu. */
+  private hold(id: string, pressed: boolean, actions: Action[]): void {
+    if (!pressed) {
+      this.padDown.delete(id);
+      return;
+    }
+    const now = performance.now();
+    const next = this.padDown.get(id);
+    if (next !== undefined && (now < next || !this.menu || !REPEATS.has(actions[0]))) return;
+    this.padDown.set(id, now + (next === undefined ? REPEAT_DELAY : REPEAT_EVERY));
+    for (const a of actions) this.fire(a);
   }
 }

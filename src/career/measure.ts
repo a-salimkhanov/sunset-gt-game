@@ -70,15 +70,14 @@ export function sprint(spec: CarSpec): number {
   return best;
 }
 
-/** The full road test: about half a second of work, so screens run it in a worker. */
-export function measure(spec: CarSpec): Figures {
-  return {
-    ...peaks(spec),
-    t100: sprint(spec),
-    topKmh: topSpeed(spec),
-    brake100: brakingDistance(spec),
-    grip80: lateralGrip(spec, 80),
-    grip140: lateralGrip(spec, 140),
-    roll: bodyRoll(spec),
-  };
+/** The road test one figure at a time, the quick ones first: all of it takes about half a second. */
+export function* roadTest(spec: CarSpec): Generator<Partial<Figures>> {
+  yield { t100: sprint(spec) };
+  yield { brake100: brakingDistance(spec) };
+  yield { grip80: lateralGrip(spec, 80) };
+  yield { roll: bodyRoll(spec) };
+  yield { grip140: lateralGrip(spec, 140) };
+  yield { topKmh: topSpeed(spec) };
 }
+
+export const measure = (spec: CarSpec): Figures => Object.assign(peaks(spec), ...roadTest(spec)) as Figures;

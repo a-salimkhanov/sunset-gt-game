@@ -1,0 +1,115 @@
+import type { Action } from '../input/devices';
+
+export interface Item {
+  /** Unique on its screen: the cursor finds its way back to it after a redraw. */
+  key: string;
+  pick?: () => void;
+  /** The cursor arrived, by key, pad or mouse. */
+  focus?: () => void;
+  /** Left and right belong to the item instead of moving the cursor. */
+  slide?: (dir: 1 | -1) => void;
+}
+
+const items = new WeakMap<Element, Item>();
+
+/** Makes a node a stop for the cursor. */
+export function item<E extends HTMLElement>(node: E, it: Item): E {
+  node.dataset.k = it.key;
+  items.set(node, it);
+  return node;
+}
+
+/**
+ * One cursor for keyboard, gamepad and mouse. It works on whatever is on the screen: a
+ * direction goes to the nearest item that way, so screens never describe their order.
+ */
+export class Nav {
+  root: HTMLElement | null = null;
+  current: HTMLElement | null = null;
+
+  constructor(host: HTMLElement) {
+    const over = (e: Event): HTMLElement | null => {
+      const node = (e.target as Element | null)?.closest<HTMLElement>('[data-k]') ?? null;
+      return node && this.root?.contains(node) ? node : null;
+    };
+    // `pointermove`, not `pointerenter`: a redraw under a resting mouse must not steal the cursor.
+    host.addEventListener('pointermove', (e) => {
+      const node = over(e);
+      if (node && node !== this.current && (e.movementX || e.movementY)) this.to(node);
+    });
+    host.addEventListener('click', (e) => {
+      const node = over(e);
+      if (!node) return;
+      this.to(node);
+      items.get(node)?.pick?.();
+    });
+  }
+
+  private all(): HTMLElement[] {
+    return this.root ? [...this.root.querySelectorAll<HTMLElement>('[data-k]')].filter((n) => n.offsetParent !== null) : [];
+  }
+
+  find(key: string | null | undefined): HTMLElement | null {
+    return key ? (this.all().find((n) => n.dataset.k === key) ?? null) : null;
+  }
+
+  /** Points the cursor at a (re)drawn screen: the wanted key, then the old one, then the first item. */
+  attach(root: HTMLElement | null, key?: string | null, quiet = false): void {
+    this.root = root;
+    const node = this.find(key) ?? this.all()[0] ?? null;
+    this.current = null;
+    if (node) this.to(node, quiet);
+  }
+
+  to(node: HTMLElement, quiet = false): void {
+    if (node === this.current) return;
+    this.current?.classList.remove('cur');
+    this.current = node;
+    node.classList.add('cur');
+    node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!quiet) items.get(node)?.focus?.();
+  }
+
+  /** Returns true when the action was for the cursor. */
+  handle(a: Action): boolean {
+    if (a === 'confirm') {
+      if (this.current) items.get(this.current)?.pick?.();
+      return true;
+    }
+    if (a !== 'left' && a !== 'right' && a !== 'up' && a !== 'down') return false;
+    if (!this.current?.isConnected) {
+      this.attach(this.root);
+      return true;
+    }
+    const slide = items.get(this.current)?.slide;
+    if (slide && (a === 'left' || a === 'right')) {
+      slide(a === 'left' ? -1 : 1);
+      return true;
+    }
+    const next = this.nearest(a);
+    if (next) this.to(next);
+    return true;
+  }
+
+  private nearest(a: 'left' | 'right' | 'up' | 'down'): HTMLElement | null {
+    const from = this.current!.getBoundingClientRect();
+    const sideways = a === 'left' || a === 'right';
+    const sign = a === 'right' || a === 'down' ? 1 : -1;
+    let best: HTMLElement | null = null, score = Infinity;
+    for (const n of this.all()) {
+      if (n === this.current) continue;
+      const r = n.getBoundingClientRect();
+      // Distance between the facing edges, and how far the two boxes miss each other sideways.
+      const [near, far] = sideways ? [from.left, from.right] : [from.top, from.bottom];
+      const [lo, hi] = sideways ? [r.left, r.right] : [r.top, r.bottom];
+      const ahead = sign > 0 ? lo - far : near - hi;
+      if (ahead < -Math.min(from.height, r.height) * 0.3) continue;
+      const [a0, a1, b0, b1] = sideways ? [from.top, from.bottom, r.top, r.bottom] : [from.left, from.right, r.left, r.right];
+      const miss = Math.max(0, b0 - a1, a0 - b1);
+      const centre = Math.abs((a0 + a1) / 2 - (b0 + b1) / 2);
+      const s = Math.max(0, ahead) + miss * 2.5 + centre * 0.12;
+      if (s < score) [best, score] = [n, s];
+    }
+    return best;
+  }
+}

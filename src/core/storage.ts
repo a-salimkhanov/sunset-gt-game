@@ -17,3 +17,11 @@ export function save(key: string, value: unknown): void {
     // Nothing to do: the value lives until the page closes.
   }
 }
+
+export function erase(key: string): void {
+  try {
+    localStorage.removeItem(PREFIX + key);
+  } catch {
+    // Storage is blocked: nothing was saved either.
+  }
+}

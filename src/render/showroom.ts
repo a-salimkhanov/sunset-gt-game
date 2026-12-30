@@ -1,10 +1,27 @@
 import { CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, RingGeometry, Scene, Vector3 } from 'three';
 import { S, makeCarState } from '../core/carstate';
+import { wrapAngle } from '../core/math';
 import type { CarSpec } from '../sim/spec';
 import { CarView, loadCarModel } from './cars';
 import type { WorldView } from './world';
 
-/** The scene behind the car selection: one car on a turntable in the evening light. */
+/** Where the camera stands. Screens name what they want, the showroom glides there. */
+export interface Pose {
+  /** Direction the car is seen from, rad: 0 is the nose, + goes round its left side. Null lets the turntable spin. */
+  angle: number | null;
+  /** Metres from the car, and camera height. */
+  dist: number;
+  height: number;
+  /** Height the camera looks at. */
+  aim: number;
+  /** Middle of the car in the picture: -1 left edge, 1 right edge; + is up for `y`. */
+  x: number;
+  y: number;
+}
+
+export const STAND: Pose = { angle: null, dist: 10, height: 1.35, aim: 0.75, x: 0.29, y: 0 };
+
+/** The scene behind the menus: one car on a turntable in the evening light. */
 export class Showroom {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(27, 16 / 9, 0.1, 200);
@@ -12,6 +29,11 @@ export class Showroom {
   private view: CarView | null = null;
   private wanted = '';
   private angle = 0.65;
+  private goal: Pose = STAND;
+  private readonly at = { ...STAND, angle: 0 };
+  /** Unit vector from the camera towards the car, horizontal. */
+  private readonly dir = new Vector3();
+  private readonly ring: MeshStandardMaterial;
 
   constructor(private readonly world: WorldView) {
     this.scene.add(world.sky.clone());
@@ -27,7 +49,8 @@ export class Showroom {
     const floor = new Mesh(new CircleGeometry(60, 48), new MeshStandardMaterial({ color: new Color('#3a3238'), roughness: 0.5, envMap: world.environment, envMapIntensity: 0.35 }));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    const ring = new Mesh(new RingGeometry(2.95, 3.02, 64), new MeshStandardMaterial({ color: '#ffb03a', emissive: '#ff8a2a', emissiveIntensity: 0.7, roughness: 0.6 }));
+    this.ring = new MeshStandardMaterial({ color: '#ffb03a', emissive: '#ff8a2a', emissiveIntensity: 0.7, roughness: 0.6 });
+    const ring = new Mesh(new RingGeometry(2.95, 3.02, 64), this.ring);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.004;
     this.scene.add(floor, ring, this.table);
@@ -35,16 +58,37 @@ export class Showroom {
     // Look past the car towards the sunset, a little to the side of the sun.
     const { x, z } = world.sunDir;
     const l = Math.hypot(x, z), off = 0.62;
-    const vx = (x * Math.cos(off) + z * Math.sin(off)) / l, vz = (z * Math.cos(off) - x * Math.sin(off)) / l;
-    this.camera.position.set(-vx * 10, 1.35, -vz * 10);
-    // Car right of centre: the text sits on the left.
-    this.camera.lookAt(vz * 1.35, 0.75, -vx * 1.35);
+    this.dir.set((x * Math.cos(off) + z * Math.sin(off)) / l, 0, (z * Math.cos(off) - x * Math.sin(off)) / l);
+    this.place(1);
   }
 
+  /** Moves the camera; what is left out goes back to the usual stand. */
+  pose(p: Partial<Pose> = {}): void {
+    this.goal = { ...STAND, ...p };
+  }
+
+  /** Colour of the ring on the floor, e.g. a maker's. */
+  setRing(color = '#ff8a2a'): void {
+    this.ring.color.set(color);
+    this.ring.emissive.set(color);
+  }
+
+  /** An empty turntable. */
+  clear(): void {
+    this.wanted = '';
+    if (!this.view) return;
+    this.table.remove(this.view.root);
+    this.view.dispose();
+    this.view = null;
+  }
+
+  /** Puts a car on the turntable. The same car in the same state stays as it is. */
   async show(spec: CarSpec): Promise<void> {
-    this.wanted = spec.id;
+    const key = [spec.id, spec.paint, spec.cgHeight, spec.suspension.front.track].join();
+    if (this.wanted === key) return;
+    this.wanted = key;
     const model = await loadCarModel(spec);
-    if (this.wanted !== spec.id) return;
+    if (this.wanted !== key) return;
     if (this.view) {
       this.table.remove(this.view.root);
       this.view.dispose();
@@ -61,12 +105,27 @@ export class Showroom {
   }
 
   update(dt: number): void {
-    this.angle += dt * 0.28;
+    this.place(1 - Math.exp(-dt * 5));
+    if (this.goal.angle === null) this.angle += dt * 0.28;
+    else {
+      // The turntable takes the short way round.
+      const want = Math.atan2(-this.dir.x, -this.dir.z) - this.goal.angle;
+      this.angle += wrapAngle(want - this.angle) * (1 - Math.exp(-dt * 4));
+    }
     this.table.rotation.y = this.angle;
+  }
+
+  private place(k: number): void {
+    const { at, goal, camera, dir } = this;
+    for (const key of ['dist', 'height', 'aim', 'x', 'y'] as const) at[key] += (goal[key] - at[key]) * k;
+    camera.position.set(-dir.x * at.dist, at.height, -dir.z * at.dist);
+    camera.lookAt(0, at.aim, 0);
+    // Slides the picture instead of turning the camera, so the car keeps its shape at the edge.
+    camera.setViewOffset(camera.aspect * 1000, 1000, -at.x * camera.aspect * 500, at.y * 500, camera.aspect * 1000, 1000);
   }
 
   setAspect(a: number): void {
     this.camera.aspect = a;
-    this.camera.updateProjectionMatrix();
+    this.place(1);
   }
 }
