@@ -76,6 +76,20 @@ describe('clock of a replay', () => {
     run(p, 1);
     expect(p.time).toBe(at);
   });
+  it('the loop back to the start is a jump like any other', () => {
+    const p = new Playback(5, 4);
+    let jumps = 0, back = 0;
+    for (let i = 0; i < 60 * 5; i++) {
+      const was = p.time;
+      p.step(1 / 60);
+      if (p.jumped) jumps++;
+      if (p.time < was) {
+        back++;
+        expect(p.jumped).toBe(true);
+      }
+    }
+    expect([jumps, back]).toEqual([2, 1]);
+  });
   it('reports a jump exactly once and starts over at the end', () => {
     const p = new Playback(5, 0);
     expect(p.step(1 / 60)).toBe(0);

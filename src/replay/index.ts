@@ -69,7 +69,7 @@ class Show {
       if (this.leaving <= 0) this.end();
       return;
     }
-    const was = playback.time, jump = playback.jumped, passed = playback.step(dt);
+    const was = playback.time, passed = playback.step(dt), jump = playback.jumped;
     if (jump || playback.scrubbing) this.cut();
     // Contacts are heard and seen only at a natural pace, forwards.
     now.cut = jump || playback.scrubbing;

@@ -22,8 +22,9 @@ export class Playback {
   private held = 0;
   private rest = 0;
   private sinceTap = APART;
-  /** The last step was not smooth: smoke, sound and cameras must not join its two ends. */
+  /** The last step was not smooth: smoke, sound and cameras must not join its two ends. Also true where the loop starts over. */
   jumped = true;
+  private torn = true;
 
   constructor(readonly duration: number, start = 0) {
     this.time = clamp(start, 0, duration);
@@ -41,7 +42,7 @@ export class Playback {
   seek(time: number): void {
     this.time = clamp(time, 0, this.duration);
     this.rest = 0;
-    this.jumped = true;
+    this.torn = true;
   }
 
   /** A tap on a rewind key or on the pad. Over an open menu held buttons repeat: those are not taps. */
@@ -58,7 +59,7 @@ export class Playback {
   }
 
   release(): void {
-    if (this.scrubbing) this.jumped = true;
+    if (this.scrubbing) this.torn = true;
     this.scrub = 0;
   }
 
@@ -80,10 +81,8 @@ export class Playback {
       this.rest += dt;
       if (this.rest > LINGER) this.seek(0);
     }
-    if (this.jumped) {
-      this.jumped = false;
-      return 0;
-    }
-    return this.time - from;
+    this.jumped = this.torn;
+    this.torn = false;
+    return this.jumped ? 0 : this.time - from;
   }
 }
