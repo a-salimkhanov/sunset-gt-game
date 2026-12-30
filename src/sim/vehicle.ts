@@ -3,7 +3,7 @@ import {
   type Quat, type Vec3,
 } from '../core/math';
 import type { AxleSpec, CarSpec, TireSpec } from './spec';
-import { SURFACES, gripOn, pacejka, pacejkaB } from './tire';
+import { SURFACES, gripOn, looseGrip, pacejka, pacejkaB } from './tire';
 import {
   AIR_DENSITY, GRAVITY, SIM_DT, SUBSTEPS, Surface, makeControls, makeGroundSample,
   type Assists, type CarControls, type EmitEvent, type GroundQuery, type GroundSample,
@@ -16,6 +16,8 @@ const RPM_TO_RAD = Math.PI / 30;
 const MAX_WHEEL_LOAD = 60_000;
 /** Transient slip is capped at this multiple of the peak so a stopped wheel regrips quickly. */
 const MAX_RHO = 8;
+/** Pacejka B on loose ground, where C belongs to the surface. */
+const LOOSE_B = Object.values(SURFACES).map((s) => (s.loose ? pacejkaB(s.loose.shape) : 0));
 
 export interface WheelState {
   /** Hub position in the car frame relative to the centre of mass at static ride height. */
@@ -533,8 +535,11 @@ export class Vehicle {
     const vsy = -dot(vp, l);
     const roll = Math.max(Math.abs(vx), Math.abs(w.omega * R));
 
-    w.slipX = (w.slipX + (dt * vsx) / t.relaxLong) / (1 + (dt * roll) / t.relaxLong);
-    w.slipY = (w.slipY + (dt * vsy) / t.relaxLat) / (1 + (dt * roll) / t.relaxLat);
+    const { loose } = surf;
+    const relax = loose ? loose.relax : 1;
+    const relaxLong = t.relaxLong * relax, relaxLat = t.relaxLat * relax;
+    w.slipX = (w.slipX + (dt * vsx) / relaxLong) / (1 + (dt * roll) / relaxLong);
+    w.slipY = (w.slipY + (dt * vsy) / relaxLat) / (1 + (dt * roll) / relaxLat);
 
     const px = t.peakSlipRatio * surf.slipScale;
     const py = Math.tan(t.peakSlipAngle) * surf.slipScale;
@@ -545,14 +550,22 @@ export class Vehicle {
     }
     // Below walking pace the relaxation has no damping of its own, so add some.
     const fade = 1 - smoothstep(0.5, 3, roll);
-    const sx = (w.slipX + 0.03 * vsx * fade) / px;
+    let sx = (w.slipX + 0.03 * vsx * fade) / px;
+    if (loose && sx * vx > 0) sx /= 1 + loose.dig * Math.max(0, Math.abs(sx) - 1);
     const sy = (w.slipY + 0.08 * vsy * fade) / py;
     const rho = Math.sqrt(sx * sx + sy * sy);
 
     const mu = t.mu * gripOn(w.surface, t) * Math.max(0.4, 1 - t.loadSensitivity * (w.load / this.nominalLoad - 1));
-    const k = rho > 1e-6 ? (mu * w.load * pacejka(rho, t.shape, b)) / rho : 0;
+    const k = rho > 1e-6 ? (mu * w.load * (loose ? looseGrip(rho, loose, LOOSE_B[w.surface]) : pacejka(rho, t.shape, b))) / rho : 0;
     w.fx = k * sx * t.longGrip;
     w.fy = k * sy;
+    if (loose) {
+      // A wheel that is dragged along or sideways pushes a ridge of stones before it. A spinning one throws them behind.
+      const dx = Math.min(0, sx * Math.sign(vx)) * Math.sign(vx), d = Math.hypot(dx, sy);
+      const ridge = d > 1 ? (loose.plough * w.load * saturate((d - 1) / 1.5) * saturate(Math.hypot(vsx, vsy) / 4)) / d : 0;
+      w.fx += ridge * dx;
+      w.fy += ridge * sy;
+    }
     w.rho = rho;
     w.slipSpeed = Math.hypot(vsx, vsy);
     w.slide = saturate((rho - 0.85) / 1.6) * saturate(w.slipSpeed / 2.5);

@@ -52,7 +52,8 @@ export class RacingLine implements Path {
   readonly curvature: Float64Array;
   readonly stretch: Float64Array;
 
-  constructor(readonly track: Track, margin = 1.2) {
+  /** `margin`: how close to the edge the middle of the car may come, m. On gravel it goes round sideways and takes more room. */
+  constructor(readonly track: Track, margin = track.data.road === 'gravel' ? 1.55 : 1.2) {
     this.offset = fastestOffset(track, margin);
     const m = measurePath(track, this.offset);
     this.x = m.x;

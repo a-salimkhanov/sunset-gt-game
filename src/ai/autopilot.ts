@@ -1,7 +1,7 @@
 import { clamp, lerp, makeRng, saturate, smoothstep, wrapAngle } from '../core/math';
 import type { Driver, Surroundings } from '../core/driver';
 import type { CarSpec } from '../sim/spec';
-import { gripOn } from '../sim/tire';
+import { SURFACES, gripOn } from '../sim/tire';
 import { GRAVITY, Surface } from '../sim/types';
 import type { Vehicle } from '../sim/vehicle';
 import type { RacingLine } from '../track/line';
@@ -28,6 +28,11 @@ const CATCH = 0.12;
 const TAIL = 0.25;
 /** How fast he gives way to somebody alongside, m/s. */
 const GIVE = 6;
+
+/** On gravel he lets the tail hang out: body slip he wants at the limit of the tyres, rad, and how hard he steers for it. */
+const HANG = 0.4, STEADY = 0.8;
+/** Slip angle of the front tyres at the limit there, share of the one at the peak. */
+const BITE = 0.42;
 
 type Slip = 'late' | 'wide' | 'lift';
 
@@ -64,6 +69,9 @@ export class Autopilot implements Driver {
   private panic = 0;
   private drift = 0;
   private sliding = 0;
+  /** 0 on asphalt, 1 on gravel, and the body slip he is after. */
+  private loose = 0;
+  private hang = 0;
   private tick = 0;
   private clock = 0;
   private wait = 0;
@@ -104,7 +112,7 @@ export class Autopilot implements Driver {
     this.mix[LINE] = 1;
     this.path = LINE;
     this.blend = 1;
-    this.pedal = this.aside = this.asideAhead = this.arc = this.panic = this.drift = this.sliding = this.tick = this.clock = this.cooling = 0;
+    this.pedal = this.aside = this.asideAhead = this.arc = this.panic = this.drift = this.sliding = this.loose = this.hang = this.tick = this.clock = this.cooling = 0;
     this.wait = this.who.reaction;
     this.slip = this.due = null;
     this.planSlip();
@@ -155,7 +163,11 @@ export class Autopilot implements Driver {
 
   /** Grip of the road he is on as a share of dry asphalt. Grass does not count: he is on his way off it. */
   private footing(car: Vehicle): number {
-    return car.wheels.some((w) => w.surface === Surface.Gravel) ? gripOn(Surface.Gravel, car.spec.tires.front) : 1;
+    return this.onGravel(car) ? gripOn(Surface.Gravel, car.spec.tires.front) : 1;
+  }
+
+  private onGravel(car: Vehicle): boolean {
+    return car.wheels.some((w) => w.surface === Surface.Gravel);
   }
 
   // ------------------------------------------------------------------ choosing a way
@@ -261,23 +273,36 @@ export class Autopilot implements Driver {
     const rear = car.wheels[2].z;
     const dx = this.target.x - (car.pos.x + car.fwd.x * rear);
     const dz = this.target.z - (car.pos.z + car.fwd.z * rear);
-    const f = dx * car.fwd.x + dz * car.fwd.z;
-    const l = dx * car.left.x + dz * car.left.z;
+    let f = dx * car.fwd.x + dz * car.fwd.z;
+    let l = dx * car.left.x + dz * car.left.z;
+    // In a slide the front wheels point where the car is going, not where it faces.
+    const drift = v > 5 ? car.bodySlip : 0;
+    this.sliding += ((drift - this.drift) / dt - this.sliding) * Math.min(1, dt * 20);
+    this.drift = drift;
+    this.loose = clamp(this.loose + (this.onGravel(car) ? 3 : -3) * dt, 0, 1);
+    if (this.loose > 0) {
+      // Sideways is the way to go here, so the point ahead is judged from where he is going as well.
+      const c = Math.cos(drift * this.loose), n = Math.sin(drift * this.loose);
+      [f, l] = [f * c + l * n, l * c - f * n];
+    }
     // Hopelessly fast: open the steering, so the brakes get their share of the grip.
     const k = ((2 * l) / Math.max(1, f * f + l * l)) * (1 - 0.35 * this.panic);
     this.arc += (k - this.arc) * Math.min(1, dt * 8);
     // Extra lock for the slip angle the front tyres need at this cornering force.
     const use = clamp((v * v * k) / this.hold(car), -1, 1);
     const slip = car.spec.tires.front.peakSlipAngle * 0.35 * use;
-    // In a slide the front wheels point where the car is going, not where it faces.
-    const drift = v > 5 ? car.bodySlip : 0;
-    this.sliding += ((drift - this.drift) / dt - this.sliding) * Math.min(1, dt * 20);
-    this.drift = drift;
     const soon = drift + this.sliding * CATCH;
     const catching = Math.sign(soon) * Math.max(0, Math.abs(soon) - 0.09) * 0.75;
     // Pursuit alone lets a car that understeers settle beside its path.
     const beside = clamp(aim - lateral, -1.5, 1.5) * (0.5 / (5 + v));
-    const angle = Math.atan(car.spec.wheelbase * k) + slip + catching + beside - car.angVel.y * 0.02 + v * k * 0.02;
+    let angle = Math.atan(car.spec.wheelbase * k) + slip + catching + beside - car.angVel.y * 0.02 + v * k * 0.02;
+    if (this.loose > 0) {
+      const bend = smoothstep(0.35, 0.95, Math.abs(use)) * smoothstep(7, 14, v);
+      this.hang += (-Math.sign(use) * HANG * bend - this.hang) * Math.min(1, dt * 5);
+      const bite = car.spec.tires.front.peakSlipAngle * SURFACES[Surface.Gravel].slipScale * BITE * use;
+      const slide = Math.atan(car.spec.wheelbase * k) + bite + drift + (soon - this.hang) * STEADY + beside - (car.angVel.y - v * k) * 0.05;
+      angle = lerp(angle, slide, this.loose);
+    } else this.hang = 0;
     car.controls.steer = clamp(angle / car.spec.steering.maxAngle, -1, 1);
   }
 
@@ -367,7 +392,7 @@ export class Autopilot implements Driver {
     if (p < 0 && use > 0.5) p = err > -0.5 ? 0.1 : Math.max(p, -Math.max(0.25, Math.sqrt(1 - use * use)));
     // The tail starts to come round: off the brakes before it does. Next to others he takes no chances.
     this.panic = clamp(this.panic + (err < -5 && use > 0.6 ? 4 : -3) * dt, 0, 1);
-    const tail = Math.abs(this.drift + this.sliding * TAIL) - (this.mix[LINE] < 1 ? 0.08 : 0.1);
+    const tail = Math.abs(this.drift - this.hang + this.sliding * TAIL) - (this.mix[LINE] < 1 ? 0.08 : 0.1) - 0.06 * this.loose;
     if (p < 0 && v > 7 && tail > 0) p = Math.max(p, tail > 0.06 ? 0.06 : -0.25 * (1 - tail / 0.06));
     if (this.panic > 0.5 && tail < 0.06) p = Math.min(p, -0.5);
     // Two wheels on the grass and a full brake pedal end in a spin.
@@ -375,7 +400,7 @@ export class Autopilot implements Driver {
     // Ease off while the driven end is sliding, but keep pulling when getting away from the verge.
     const slide = Math.max(...car.wheels.map((w) => (w.slipX > 0 ? w.rho : 0)));
     if (p > 0) p *= clamp(1.9 - slide * 0.8, v < 4 ? 0.6 : 0.15, 1);
-    if (p > 0 && v > 7 && Math.abs(car.bodySlip) > 0.12) p *= 0.5;
+    if (p > 0 && v > 7 && Math.abs(car.bodySlip - this.hang) > 0.12 + 0.08 * this.loose) p *= 0.5;
     if (this.slip === 'lift') p = Math.min(p, 0.1);
     this.pedal += clamp(p - this.pedal, -9 * dt, 5 * dt);
     c.throttle = Math.max(0, this.pedal);

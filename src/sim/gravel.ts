@@ -1,24 +1,48 @@
+import { GRAVITY } from './types';
 import type { AxleSpec, CarSpec, TireSpec } from './spec';
 
 /** How much higher a car stands on gravel springs, m. */
 const LIFT = 0.04;
+/** Gravel tyres come from one shelf: what the road tyres were matters only this much. */
+const OWN = 0.25;
+/** Friction of a gravel tyre on dry asphalt, and how much of it stays on gravel compared with a road tyre. */
+const MU = 0.96, HOLD = 1.32;
+/** Springs give at least this much under the weight of the car, m, even if it came as a flat hard racer. */
+const SAG = 0.1;
 
-const tyre = (t: TireSpec): TireSpec => ({ ...t, mu: t.mu * 0.9, gravel: 1.24, rollingResistance: t.rollingResistance * 1.25 });
-const axle = (a: AxleSpec): AxleSpec => ({ ...a, springRate: a.springRate * 0.82, antiRoll: a.antiRoll * 0.6, bumpTravel: a.bumpTravel + 0.05 });
+/** Rear tyres hold a little less than the front ones where the rear wheels do not push: that tail has to be thrown out. */
+const TAIL = { FWD: 0.94, AWD: 0.97, RWD: 1 } as const;
+
+const tyre = (t: TireSpec, hold = 1): TireSpec => ({
+  ...t,
+  mu: (MU + (t.mu - 1.06) * OWN) * hold,
+  gravel: HOLD,
+  peakSlipAngle: 0.135 + (t.peakSlipAngle - 0.135) * 0.5,
+  rollingResistance: t.rollingResistance * 1.25,
+});
+
+/** Long soft springs with firm dampers. `load` is the weight on one wheel, N. */
+const axle = (a: AxleSpec, load: number, bar: number): AxleSpec => {
+  const springRate = Math.min(a.springRate * 0.82, load / SAG);
+  const damp = Math.sqrt(springRate / a.springRate) * 1.15;
+  return { ...a, springRate, bump: a.bump * damp, rebound: a.rebound * damp, antiRoll: Math.min(a.antiRoll, springRate) * bar, bumpTravel: Math.max(a.bumpTravel, 0.075) + 0.05 };
+};
 
 /**
- * The same car made ready for a dirt track: gravel tyres, long soft springs and more air under the floor.
+ * The same car made ready for a dirt track: gravel tyres, long soft springs, a tail that comes round, more air under the floor.
  * Works on top of any tuning; a car that has the kit already comes back as it is.
  */
 export function gravelKit(spec: CarSpec): CarSpec {
   if (spec.kit === 'gravel') return spec;
+  const weight = (spec.mass * GRAVITY) / 2;
+  const { front, rear } = spec.suspension;
   return {
     ...spec,
     kit: 'gravel',
     lift: LIFT,
     cgHeight: spec.cgHeight + LIFT,
     body: { ...spec.body, clearance: spec.body.clearance + LIFT },
-    suspension: { front: axle(spec.suspension.front), rear: axle(spec.suspension.rear) },
-    tires: { front: tyre(spec.tires.front), rear: tyre(spec.tires.rear) },
+    suspension: { front: axle(front, weight * spec.frontWeight, 0.5), rear: axle(rear, weight * (1 - spec.frontWeight), 0.8) },
+    tires: { front: tyre(spec.tires.front), rear: tyre(spec.tires.rear, TAIL[spec.layout]) },
   };
 }
