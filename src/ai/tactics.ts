@@ -189,6 +189,8 @@ export class Tactics {
       }
       const push = Math.min(this.power / Math.max(v, 4), this.launch) - this.drag * v * v * (1 - tow) - GRAVITY * track.grade[i];
       v = v < want ? Math.min(want, v + push * STEP) : Math.max(want, v - 9 * STEP);
+      // Too fast for this way: he would not stay on it.
+      if (v > want + 1) cost += 0.6 * (v - want - 1);
       const before = s;
       s += (v * STEP) / stretch[i];
       const j = Math.floor(track.wrap(s0 + s) / track.ds) % track.count;

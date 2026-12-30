@@ -5,12 +5,18 @@ import { GRAVITY, Surface } from '../sim/types';
 import type { Vehicle } from '../sim/vehicle';
 import type { RacingLine } from '../track/line';
 import { NEUTRAL, type Character } from './character';
-import { LINE, lanesOf, sampleAt, type Lanes } from './lanes';
+import { LANES, LINE, lanesOf, sampleAt, type Lanes } from './lanes';
 import { SpeedPlan } from './plan';
 import { DRIFT, Tactics } from './tactics';
 
 /** Steps between two looks at the traffic. */
 const THINK = 12;
+
+/** Cornering force he trusts the tyres with when he is off his path, share of their friction. */
+const ARC = 1.05;
+
+/** How far ahead he sees a slide coming, s. */
+const CATCH = 0.12;
 
 type Slip = 'late' | 'wide' | 'lift';
 
@@ -38,6 +44,10 @@ export class Autopilot implements Driver {
   private blendTime = 1;
   private pedal = 0;
   private aside = 0;
+  /** Curvature of the arc he is steering, smoothed. */
+  private arc = 0;
+  private drift = 0;
+  private sliding = 0;
   private tick = 0;
   private clock = 0;
   private wait = 0;
@@ -71,7 +81,7 @@ export class Autopilot implements Driver {
     this.mix[LINE] = 1;
     this.path = LINE;
     this.blend = 1;
-    this.pedal = this.aside = this.tick = this.clock = this.cooling = 0;
+    this.pedal = this.aside = this.arc = this.drift = this.sliding = this.tick = this.clock = this.cooling = 0;
     this.wait = this.who.reaction;
     this.slip = this.due = null;
     this.planSlip();
@@ -147,6 +157,15 @@ export class Autopilot implements Driver {
     return v;
   }
 
+  /** Planned speed for staying at this distance from the centre line, whatever path he would like. */
+  private strip(lateral: number, s: number): number {
+    const edge = this.offsetOn(LANES - 1, s);
+    const u = clamp((lateral / edge + 1) / 2, 0, 1) * (LANES - 1);
+    const j = Math.min(LANES - 2, Math.floor(u));
+    const a = this.plans[j].at(s);
+    return a + (this.plans[j + 1].at(s) - a) * (u - j);
+  }
+
   // ------------------------------------------------------------------ steering
 
   private steer(car: Vehicle, dt: number, racing: boolean): void {
@@ -199,12 +218,16 @@ export class Autopilot implements Driver {
     const f = dx * car.fwd.x + dz * car.fwd.z;
     const l = dx * car.left.x + dz * car.left.z;
     const k = (2 * l) / Math.max(1, f * f + l * l);
+    this.arc += (k - this.arc) * Math.min(1, dt * 8);
     // Extra lock for the slip angle the front tyres need at this cornering force.
     const use = clamp((v * v * k) / (GRAVITY * car.spec.tires.front.mu), -1, 1);
     const slip = car.spec.tires.front.peakSlipAngle * 0.35 * use;
     // In a slide the front wheels point where the car is going, not where it faces.
     const drift = v > 5 ? car.bodySlip : 0;
-    const catching = Math.sign(drift) * Math.max(0, Math.abs(drift) - 0.09) * 0.75;
+    this.sliding += ((drift - this.drift) / dt - this.sliding) * Math.min(1, dt * 20);
+    this.drift = drift;
+    const soon = drift + this.sliding * CATCH;
+    const catching = Math.sign(soon) * Math.max(0, Math.abs(soon) - 0.09) * 0.75;
     // Pursuit alone lets a car that understeers settle beside its path.
     const beside = clamp(aim - lateral, -1.5, 1.5) * (0.5 / (5 + v));
     const angle = Math.atan(car.spec.wheelbase * k) + slip + catching + beside - car.angVel.y * 0.02 + v * k * 0.02;
@@ -228,7 +251,22 @@ export class Autopilot implements Driver {
     let loose = 0;
     for (const w of car.wheels) if (w.surface === Surface.Grass) loose++;
     if (loose > 2) want = Math.min(want, Math.max(12, want * (1 - 0.07 * loose)));
+    // Beside his path the planned speed says little: no faster than the arc back to it allows.
+    const hold = GRAVITY * car.spec.tires.front.mu;
+    want = Math.min(want, Math.sqrt((ARC * hold) / Math.max(1e-4, Math.abs(this.arc))));
+    // Drifting towards the outer edge of a corner takes grip to stop as well.
+    const k = this.line.track.curvature[Math.floor(car.ground.s / this.line.track.ds) % this.line.track.count];
+    const out = car.vel.x * car.ground.leftX + car.vel.z * car.ground.leftZ;
+    if (v > 12 && out * k < 0 && Math.abs(k) > 0.002) {
+      const left = sampleAt(this.line, this.line.track.half, car.ground.s) - car.spec.body.width / 2 - Math.abs(car.ground.lateral) * (car.ground.lateral * out > 0 ? 1 : -1);
+      const need = (out * out) / (2 * Math.max(0.3, left));
+      want = Math.min(want, Math.sqrt(Math.max(0.3 * hold, 0.95 * hold - need) / Math.abs(k)));
+    }
     if (!racing) return want;
+    // Somebody between him and his path: he has to get round where he is.
+    const y = car.ground.lateral, aim = this.mixed(car.ground.s + v * 0.6);
+    if (this.tactics.others.some((o) => Math.abs(o.along) < o.long + 4 && (o.lateral - y) * (aim - y) > 0 && Math.abs(aim - y) > Math.abs(o.lateral - y) - o.wide))
+      want = Math.min(want, this.strip(y, s + v * 0.12) * this.pace);
     // Side by side he leans on the tyres a little harder.
     if (this.path !== LINE && this.tactics.others.some((o) => o.along > -o.long && o.along < o.long + 12)) want *= 1 + 0.025 * this.tactics.nerve;
     return Math.min(want, this.trafficLimit(car, v));
@@ -268,7 +306,9 @@ export class Autopilot implements Driver {
     // Leaning hard into a corner the tyres have little left for the brakes, and a closed throttle upsets the car.
     const use = saturate((v * Math.abs(car.angVel.y)) / (GRAVITY * car.spec.tires.front.mu * 0.92));
     if (p < 0 && use > 0.5) p = err > -0.5 ? 0.1 : Math.max(p, -Math.max(0.25, Math.sqrt(1 - use * use)));
-    if (p < 0 && v > 7 && Math.abs(car.bodySlip) > 0.2) p = Math.max(p, -0.1);
+    // The tail starts to come round: off the brakes before it does.
+    const tail = Math.abs(this.drift + this.sliding * CATCH);
+    if (p < 0 && v > 7 && tail > 0.06) p = Math.max(p, tail > 0.11 ? 0.06 : -0.25 * (1 - (tail - 0.06) / 0.05));
     // Two wheels on the grass and a full brake pedal end in a spin.
     if (p < -0.25 && car.wheels[0].surface !== car.wheels[1].surface) p = -0.25;
     // Ease off while the driven end is sliding.
