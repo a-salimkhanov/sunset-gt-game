@@ -1,9 +1,12 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D, type Material, type Texture } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, type Texture } from 'three';
 import { S, W, wheelAt, type CarState } from '../../core/carstate';
 import type { CarSpec } from '../../sim/spec';
 import { WHEEL_NAMES } from '../../sim/vehicle';
 import { ContactShadow } from './contact';
+import { LampGlow } from './glow';
 import { CarMaterials } from './materials';
+import { carGeometry, type CarGeometry } from './merge';
+import { isMetallic } from './paints';
 
 /** A stand-in body with the right dimensions, used while a model loads or is missing. */
 export function boxModel(spec: CarSpec): Group {
@@ -25,35 +28,46 @@ export function boxModel(spec: CarSpec): Group {
   return g;
 }
 
+/** Above this wheel speed, rad/s, spokes are drawn as a smear (about 40 km/h). */
+const BLUR_FROM = 38;
+
 /**
  * Places a car model from a CarState. Model contract: origin on the ground under
  * the middle of the wheelbase, +Z forward, +X left, children wheel_FL / FR / RL /
- * RR with their origin at the hub and the axle along X.
+ * RR with their origin at the hub and the axle along X; optional caliper_FL... steer
+ * and move with the wheel but do not spin.
  */
 export class CarView {
   readonly root = new Group();
   private readonly inner = new Group();
-  private readonly wheels: Object3D[];
+  private readonly hubs: Group[];
+  private readonly wheels: Mesh[];
+  private readonly shape: CarGeometry;
   private readonly radius: number;
   private readonly spots: [number, number][];
 
   readonly materials: CarMaterials;
   private readonly contact: ContactShadow;
+  private readonly glow: LampGlow;
+  private travelled = 0;
+  private dark = 0;
 
   constructor(readonly spec: CarSpec, source: Object3D, environment: Texture | null, paint = spec.paint) {
-    this.materials = new CarMaterials(paint, environment);
-    const model = source.clone(true);
-    model.traverse((o) => {
-      if (!(o instanceof Mesh)) return;
-      const name = (m: Material): string => m.name.replace(/\.\d+$/, '');
-      o.material = Array.isArray(o.material) ? o.material.map((m: Material) => this.materials.get(name(m))) : this.materials.get(name(o.material as Material));
-      o.castShadow = o.receiveShadow = true;
-    });
+    const id = spec.model.replace(/\.glb$/, '');
+    this.materials = new CarMaterials(paint, isMetallic(id, paint), environment);
+    const shape = (this.shape = carGeometry(source, id));
+    const { solid, glass } = this.materials;
     const L = spec.wheelbase;
     // The simulation tracks the centre of mass; the model hangs from it.
     this.inner.position.set(0, -spec.cgHeight, L * (1 - spec.frontWeight) - L / 2);
     this.contact = new ContactShadow(spec);
-    this.inner.add(model, this.contact.mesh);
+    this.glow = new LampGlow(shape);
+    const body = new Mesh(shape.body, solid);
+    body.castShadow = body.receiveShadow = true;
+    const panes = new Mesh(shape.glass, glass);
+    panes.receiveShadow = true;
+    panes.renderOrder = 4;
+    this.inner.add(body, panes, this.contact.mesh, this.glow.mesh);
     this.root.add(this.inner);
     this.radius = spec.wheel.radius;
     const { front, rear } = spec.suspension;
@@ -63,34 +77,57 @@ export class CarView {
       [rear.track / 2, -L / 2],
       [-rear.track / 2, -L / 2],
     ];
-    this.wheels = WHEEL_NAMES.map((n) => {
-      const w = model.getObjectByName(`wheel_${n}`);
-      if (!w) throw new Error(`Model of "${spec.id}" has no wheel_${n}`);
-      w.rotation.order = 'YXZ';
-      return w;
+    this.wheels = shape.wheels.map((w) => {
+      const m = new Mesh(w.still, solid);
+      m.castShadow = m.receiveShadow = true;
+      return m;
     });
+    this.hubs = this.wheels.map((w, i) => {
+      const hub = new Group();
+      hub.add(w);
+      const c = shape.calipers[i];
+      if (c) hub.add(new Mesh(c, solid));
+      this.inner.add(hub);
+      return hub;
+    });
+  }
+
+  /** Repaints the car in place, e.g. while the player tries colours in the garage. */
+  setPaint(color: string): void {
+    this.materials.setPaint(color, isMetallic(this.spec.model.replace(/\.glb$/, ''), color));
   }
 
   /** `ambient` 0..1 dims reflections in tunnels, `sun` 0..1 the direct light behind mountains. */
   setLight(ambient: number, sun: number): void {
     this.materials.setLight(ambient, sun);
+    this.dark = Math.min(1, (1 - ambient) * 1.2 + (1 - sun) * 0.2);
   }
 
   dispose(): void {
     this.materials.dispose();
     this.contact.dispose();
+    this.glow.dispose();
   }
 
   apply(state: CarState): void {
-    this.materials.setBrake(state[S.brake] > 0.02 ? 1 : 0);
+    const brake = state[S.brake] > 0.02;
+    this.materials.setLamps(brake, state[S.gear] < 0);
+    this.glow.set(this.dark, brake);
     this.contact.apply(state);
-    this.root.position.set(state[S.x], state[S.y], state[S.z]);
-    this.root.quaternion.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
+    const { position: p, quaternion: q } = this.root;
+    this.travelled = (this.travelled + Math.min(20, Math.hypot(state[S.x] - p.x, state[S.z] - p.z))) % 1200;
+    p.set(state[S.x], state[S.y], state[S.z]);
+    q.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
+    const fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), l = Math.hypot(fx, fz) || 1;
+    this.materials.setPlace(p.x, p.y, p.z, fx / l, fz / l, this.travelled);
     for (let i = 0; i < 4; i++) {
-      const w = this.wheels[i];
+      const hub = this.hubs[i], w = this.wheels[i];
       const [x, z] = this.spots[i];
-      w.position.set(x, this.radius + wheelAt(state, i, W.travel), z);
-      w.rotation.set(wheelAt(state, i, W.spin), wheelAt(state, i, W.steer), 0);
+      hub.position.set(x, this.radius + wheelAt(state, i, W.travel), z);
+      hub.rotation.y = wheelAt(state, i, W.steer);
+      w.rotation.x = wheelAt(state, i, W.spin);
+      const g = this.shape.wheels[i];
+      w.geometry = Math.abs(wheelAt(state, i, W.omega)) > BLUR_FROM ? g.fast : g.still;
     }
   }
 }

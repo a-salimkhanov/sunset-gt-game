@@ -1,0 +1,147 @@
+body.replaying .hud {
+  visibility: hidden;
+}
+
+.replay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  font-size: clamp(15px, 1.75vh, 24px);
+  text-shadow: 0 1px 4px #000b;
+}
+
+.replay header {
+  position: absolute;
+  left: 2.4vw;
+  top: 3vh;
+  display: flex;
+  align-items: baseline;
+  gap: 0.9em;
+}
+
+.replay em {
+  font: italic 800 2.6em/1 var(--font);
+}
+
+.replay header b {
+  font-size: 1.6em;
+  font-weight: 650;
+}
+
+.replay header span {
+  font-size: 1.35em;
+  color: var(--haze);
+}
+
+.replay .note {
+  position: absolute;
+  left: 50%;
+  bottom: 15vh;
+  translate: -50% 0;
+  font: italic 750 2.2em/1 var(--font);
+  color: var(--amber);
+}
+
+.replay footer {
+  position: absolute;
+  left: 2.4vw;
+  right: 2.4vw;
+  bottom: 3.4vh;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.7em 1em;
+}
+
+.replay footer > span {
+  font-size: 1.35em;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay .now {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.replay .bar {
+  position: relative;
+  height: 1.8em;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.replay .bar::before,
+.replay .fill {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0.72em;
+  height: 0.36em;
+  background: #fff3df59;
+}
+
+.replay .fill {
+  background: var(--amber);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--at, 0));
+}
+
+.replay .bar::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--at, 0) * 100%);
+  top: 0.3em;
+  width: 0.4em;
+  height: 1.2em;
+  margin-left: -0.2em;
+  background: var(--cream);
+}
+
+.replay .bar u {
+  position: absolute;
+  top: 0.4em;
+  width: 2px;
+  height: 1em;
+  background: var(--cream);
+  opacity: 0.7;
+}
+
+.replay .keys {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em 1.6em;
+  font-size: 1.2em;
+  color: var(--haze);
+}
+
+.replay kbd {
+  margin-right: 0.45em;
+  font: inherit;
+  font-weight: 750;
+  color: var(--cream);
+}
+
+.replay header,
+.replay footer {
+  transition: opacity 0.35s;
+}
+
+.replay.quiet header,
+.replay.quiet footer {
+  opacity: 0;
+}
+
+.replay.quiet footer .bar {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replay header,
+  .replay footer {
+    transition: none;
+  }
+}

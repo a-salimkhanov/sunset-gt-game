@@ -2,6 +2,8 @@ import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { S, type CarState } from '../core/carstate';
 import { clamp, wrapAngle } from '../core/math';
 import type { CarSpec } from '../sim/spec';
+import { hoodEye } from './eyes';
+import { shot } from './shot';
 
 export const VIEWS = ['chase', 'hood'] as const;
 export type View = (typeof VIEWS)[number];
@@ -39,6 +41,12 @@ export class CameraRig {
 
   update(state: CarState, spec: CarSpec, dt: number): void {
     const { camera } = this;
+    if (shot.take) {
+      shot.take(camera, dt);
+      camera.updateProjectionMatrix();
+      this.fresh = true;
+      return;
+    }
     q.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
     fwd.set(0, 0, 1).applyQuaternion(q);
     up.set(0, 1, 0).applyQuaternion(q);
@@ -50,7 +58,8 @@ export class CameraRig {
 
     const heading = Math.atan2(fwd.x, fwd.z);
     if (this.view === 'hood') {
-      camera.position.copy(pos).addScaledVector(up, spec.body.height * 0.8 - spec.cgHeight).addScaledVector(fwd, 0.62);
+      const [h, ahead] = hoodEye(spec);
+      camera.position.copy(pos).addScaledVector(up, h).addScaledVector(fwd, ahead);
       look.copy(camera.position).add(fwd).addScaledVector(up, -0.02);
       m.lookAt(camera.position, look, up);
       camera.quaternion.setFromRotationMatrix(m);

@@ -1,0 +1,202 @@
+import { Euler, Matrix4, Quaternion, Raycaster, Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import type { SessionContext } from '../app/module';
+import { S, type CarState } from '../core/carstate';
+import { clamp, wrapAngle } from '../core/math';
+import type { CarSpec } from '../sim/spec';
+import { makeGroundSample } from '../sim/types';
+import { Director, ON_BOARD, Operator, Scout, type Segment, type Sees, type ShotKind, type Spot } from './director';
+
+export const MODES = ['tv', 'board', 'chase'] as const;
+export type Mode = (typeof MODES)[number];
+
+/** Sight lines drawn per frame while the next shots are prepared, and at once after a jump. */
+const SCOUT_PER_FRAME = 1, SCOUT_AT_ONCE = 12;
+
+const car = new Vector3(), vel = new Vector3(), q = new Quaternion(), v = new Vector3(), w = new Vector3(), up = new Vector3(0, 1, 0), m = new Matrix4(), e = new Euler(0, 0, 0, 'YXZ');
+
+/** Holds the camera of a replay: tripods, flights and brackets on the car. */
+export class Cameraman {
+  mode: Mode = 'tv';
+  readonly director: Director;
+  private readonly scout: Scout;
+  private readonly operator = new Operator();
+  private readonly ground = makeGroundSample();
+  private readonly sees: Sees;
+  private kind: ShotKind = 'pan';
+  private segment: Segment;
+  /** Where the tripod of the running shot stands. */
+  private place: Spot | null = null;
+  private heading = 0;
+  private side = 1;
+  private readonly near: number;
+  private stale = true;
+
+  constructor(private readonly ctx: SessionContext) {
+    this.director = new Director(ctx.track);
+    this.segment = this.director.segments[0];
+    this.near = ctx.camera.near;
+    this.sees = sightLine(ctx.world.group);
+    const { sunDir } = ctx.world;
+    this.scout = new Scout(ctx.track, this.sees, sunDir.x, sunDir.z);
+  }
+
+  /** Something the audio and the effects may ask for: SessionContext.view during a replay. */
+  get view(): string {
+    if (this.mode === 'chase') return 'chase';
+    if (this.kind === 'air') return 'air';
+    return this.kind === 'pan' || this.kind === 'still' ? 'trackside' : 'onboard';
+  }
+
+  /** Start a new picture on the next frame, after a jump in time or another car. */
+  cut(): void {
+    this.director.cut();
+    this.stale = true;
+  }
+
+  dispose(): void {
+    this.ctx.camera.near = this.near;
+  }
+
+  /** Lap distance of the followed car as recorded; the live car stands somewhere else. */
+  get s(): number {
+    return this.ground.s;
+  }
+
+  /** Decides on the shot. Call once per frame after the states are filled; `hasty` while scrubbing. */
+  plan(lap: number, hasty = false): void {
+    const { ctx, director, scout, ground } = this, { state } = ctx.focus;
+    ctx.track.sample(state[S.x], state[S.z], this.stale ? NaN : ground.s, ground);
+    const { segment, kind, fresh } = director.update(ground.s, lap);
+    if (fresh || this.stale) {
+      this.stale = false;
+      this.segment = segment;
+      this.kind = this.mode === 'board' ? ON_BOARD[(segment.index >> 1) % ON_BOARD.length] : kind;
+      this.operator.cut();
+      this.side = segment.index % 2 ? 1 : -1;
+      this.heading = Math.atan2(state[S.vx], state[S.vz] || 1e-6);
+      if (this.kind === 'air' && !hasty && !this.clearSky(segment)) this.kind = 'pan';
+      this.place = this.kind === 'pan' || this.kind === 'still' ? scout.spot(segment, this.kind, hasty ? 0 : SCOUT_AT_ONCE) : null;
+    }
+    if (this.mode === 'tv')
+      for (const ahead of [1, 2]) {
+        const n = director.next(ahead);
+        // A flight that turns out to be blocked becomes a tripod shot, so prepare that one.
+        if (n.kind === 'pan' || n.kind === 'still' || n.kind === 'air') scout.want(n.segment, n.kind === 'still' ? 'still' : 'pan');
+      }
+    scout.work(SCOUT_PER_FRAME);
+  }
+
+  /** A flight needs an open sky over the whole segment. */
+  private clearSky({ from, to }: Segment): boolean {
+    const p = { x: 0, y: 0, z: 0 }, { track } = this.ctx;
+    for (const u of [0.05, 0.35, 0.65, 0.95]) {
+      const s = track.wrap(from + (to - from) * u);
+      if (track.tunnelAt(s) > 0) return false;
+      track.point(s, 0, p);
+      this.airPlace(p.x, p.y, p.z, track.yawAt(s), v);
+      if (!this.sees({ x: v.x, y: v.y, z: v.z, s, lateral: 0 }, p.x, p.y + 0.9, p.z)) return false;
+    }
+    return true;
+  }
+
+  private airPlace(x: number, y: number, z: number, yaw: number, out: Vector3): Vector3 {
+    const a = yaw + Math.PI + this.side * 0.75;
+    return out.set(x + Math.sin(a) * 20, y + 7, z + Math.cos(a) * 20);
+  }
+
+  /** Puts the camera where the shot wants it. */
+  shoot(camera: PerspectiveCamera, dt: number): void {
+    const { ctx, kind, segment, operator } = this, { state } = ctx.focus, { spec } = ctx.focus.car;
+    car.set(state[S.x], state[S.y], state[S.z]);
+    vel.set(state[S.vx], state[S.vy], state[S.vz]);
+    if (this.place) {
+      const spot = this.place;
+      camera.near = 0.5;
+      camera.position.set(spot.x, spot.y, spot.z);
+      if (kind === 'still') {
+        // The camera lies on the ground and looks up the road; only the eye of the editor follows.
+        const p = { x: 0, y: 0, z: 0 };
+        ctx.track.point(ctx.track.wrap(segment.from + (segment.to - segment.from) * 0.45), 0, p);
+        const base = Math.atan2(p.x - spot.x, p.z - spot.z);
+        const turn = clamp(wrapAngle(Math.atan2(car.x - spot.x, car.z - spot.z) - base), -0.3, 0.3);
+        const d = Math.hypot(p.x - spot.x, p.z - spot.z);
+        operator.update(Math.sin(base + turn) * d, p.y + 1.1 - spot.y, Math.cos(base + turn) * d, d * 0.66, dt);
+      } else {
+        // Aim a little ahead, which takes back the lag of the operator.
+        v.copy(car).addScaledVector(vel, 0.07).sub(camera.position);
+        operator.update(v.x, v.y - 0.05, v.z, this.frameHeight(), dt);
+      }
+      this.point(camera);
+      return;
+    }
+    if (kind === 'air') {
+      camera.near = 0.5;
+      const target = vel.lengthSq() > 9 ? Math.atan2(vel.x, vel.z) : this.heading;
+      this.heading += wrapAngle(target - this.heading) * (1 - Math.exp(-dt / 0.7));
+      this.airPlace(car.x, car.y, car.z, this.heading, camera.position);
+      v.copy(car).addScaledVector(vel, 0.12).sub(camera.position);
+      operator.update(v.x, v.y, v.z, this.frameHeight() * 1.7, dt);
+      this.point(camera);
+      return;
+    }
+    camera.near = this.near;
+    bracket(camera, kind, state, spec);
+  }
+
+  /** Metres of scene from the bottom to the top of the picture: more when others are close. */
+  private frameHeight(): number {
+    const { focus, session } = this.ctx;
+    let near = 0;
+    for (const p of session.participants) if (p !== focus && Math.hypot(p.state[S.x] - focus.state[S.x], p.state[S.z] - focus.state[S.z]) < 16) near++;
+    return 5.6 + ((this.segment.index * 7) % 5) * 0.65 + Math.min(near, 3) * 1.3;
+  }
+
+  private point(camera: PerspectiveCamera): void {
+    const { yaw, pitch, fov, sway } = this.operator;
+    // A camera looks along -Z.
+    camera.quaternion.setFromEuler(e.set(pitch + sway[1], yaw + Math.PI + sway[0], 0));
+    camera.fov = fov;
+  }
+}
+
+/** Cameras screwed to the bodywork: position and target in the frame of the car, m from the ground and the middle of the wheelbase. */
+function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { body, cgHeight, wheelbase, frontWeight }: CarSpec): void {
+  const mid = -wheelbase * (frontWeight - 0.5), half = body.width / 2, nose = body.centerZ + body.length / 2, end = body.centerZ - body.length / 2;
+  // +X is left.
+  if (kind === 'left' || kind === 'right') {
+    const side = kind === 'left' ? 1 : -1;
+    v.set(side * (half + 0.8), 0.95, end - 0.15);
+    w.set(side * (half - 0.1), 0.42, nose + 0.6);
+  } else if (kind === 'nose') {
+    v.set(0.55, 1.02, nose + 1.15);
+    w.set(0.05, body.height * 0.6, 0);
+  } else {
+    v.set(-0.35, body.height + 0.62, end - 1.9);
+    w.set(0, body.height * 0.72, nose + 4);
+  }
+  q.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
+  for (const p of [v, w]) {
+    p.y -= cgHeight;
+    p.z += mid;
+    p.applyQuaternion(q);
+  }
+  camera.position.set(state[S.x], state[S.y], state[S.z]).add(v);
+  w.add(car);
+  up.set(0, 1, 0).applyQuaternion(q);
+  camera.quaternion.setFromRotationMatrix(m.lookAt(camera.position, w, up));
+  camera.fov = kind === 'nose' ? 52 : 58;
+}
+
+/** Looks through the world as it is drawn: land, trees, rails and whatever else stands there. */
+function sightLine(world: Object3D): Sees {
+  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3();
+  return (spot, x, y, z) => {
+    from.set(spot.x, spot.y, spot.z);
+    dir.set(x, y, z).sub(from);
+    const d = dir.length();
+    ray.set(from, dir.divideScalar(d));
+    ray.near = 0.5;
+    ray.far = d - 1.2;
+    return ray.intersectObject(world, true).length === 0;
+  };
+}
