@@ -52,13 +52,15 @@ export function bodyRoll(spec: CarSpec, g = 0.7, kmh = 80): number {
 }
 
 /**
- * 0-100 km/h by a driver who has practised: tries a few throttle positions in first gear and
- * keeps the best run, so extra power never looks slower just because it spins the wheels.
+ * 0-100 km/h by a driver who has practised: tries a few throttle positions in first gear and a foot
+ * that eases off when the wheels spin, and keeps the best run. So extra power never looks slower
+ * just because it goes up in smoke.
  */
 export function sprint(spec: CarSpec): number {
   let best = Infinity;
-  for (const pedal of [1, 0.95, 0.9]) {
+  for (const [pedal, ease] of [[1, 0], [0.95, 0], [0.9, 0], [1, 0.5]]) {
     const { world, car } = rig(spec);
+    car.assists.tractionControl = ease;
     for (let t = 0; t < Math.min(best, 40); t += SIM_DT) {
       car.controls.throttle = car.gear === 1 ? pedal : 1;
       world.step();

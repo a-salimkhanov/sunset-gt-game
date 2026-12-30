@@ -16,6 +16,8 @@ export const S = {
   /** Per wheel i: wheel + i * wheelStride + one of the W offsets. */
   wheel: 16,
   wheelStride: 6,
+  /** Share of the drag that a car ahead takes away, 0..0.42. */
+  draft: 40,
 } as const;
 
 export const W = { spin: 0, steer: 1, travel: 2, slide: 3, /** Surface or -1 in the air. */ surface: 4, omega: 5 } as const;

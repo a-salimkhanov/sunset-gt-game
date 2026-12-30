@@ -50,6 +50,7 @@ export class Stage {
   private readonly send: GainNode;
   private readonly echo: ConvolverNode;
   private wet = 0;
+  private hushed = false;
 
   constructor(readonly mix: Mixdown, readonly effects: Clips, room: Promise<Clips>) {
     const { ctx } = mix;
@@ -80,9 +81,19 @@ export class Stage {
    */
   alive(now: number): void {
     const g = this.out.gain;
+    this.hushed = false;
     g.cancelScheduledValues(now);
     g.setTargetAtTime(1, now, 0.03);
     g.setTargetAtTime(0, now + 0.3, 0.08);
+  }
+
+  /** Fades out at once and stays silent until the next `alive`. */
+  hush(now: number): void {
+    if (this.hushed) return;
+    this.hushed = true;
+    const g = this.out.gain;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(0, now, 0.03);
   }
 
   hit(name: HitName, level: number, now: number, rate = 1, pan = 0): void {

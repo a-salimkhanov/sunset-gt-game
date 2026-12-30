@@ -42,13 +42,24 @@ export class Nav {
       const node = over(e);
       if (node && node !== this.current && !items.get(node)?.calm && (e.movementX || e.movementY)) this.to(node);
     });
-    host.addEventListener('click', (e) => {
-      const node = over(e);
-      if (!node) return;
+    const click = (node: HTMLElement): void => {
       const it = items.get(node);
       const first = node !== this.current;
       this.to(node);
       if (!(first && it?.calm)) it?.pick?.();
+    };
+    host.addEventListener('click', (e) => {
+      const node = over(e);
+      if (node) click(node);
+    });
+    // A screen that redraws itself between press and release takes the pressed node away, and the browser
+    // reports no click at all. The item is still there under the same key.
+    let pressed: HTMLElement | null = null;
+    host.addEventListener('pointerdown', (e) => (pressed = over(e)));
+    host.addEventListener('pointerup', (e) => {
+      const node = over(e), was = pressed;
+      pressed = null;
+      if (node && was && !was.isConnected && was.dataset.k === node.dataset.k && e.button === 0) click(node);
     });
   }
 

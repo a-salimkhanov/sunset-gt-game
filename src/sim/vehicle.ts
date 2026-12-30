@@ -53,7 +53,7 @@ export interface WheelState {
 }
 
 /** Flat snapshot layout used by replays. See writeState. */
-export const STATE_SIZE = 3 + 4 + 3 + 6 + 4 * 6;
+export const STATE_SIZE = 3 + 4 + 3 + 6 + 4 * 6 + 1;
 
 export class Vehicle {
   readonly pos: Vec3 = v3();
@@ -732,5 +732,6 @@ export class Vehicle {
       const w = this.wheels[i];
       out.set([w.spin, w.steer, w.travel, w.slide, w.contact ? w.surface : -1, w.omega], o + 16 + i * 6);
     }
+    out[o + 40] = this.draft;
   }
 }

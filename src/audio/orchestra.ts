@@ -1,5 +1,6 @@
 import type { SessionContext } from '../app/module';
 import { S } from '../core/carstate';
+import type { Impact } from '../replay/impacts';
 import { now as shown } from '../replay/now';
 import { makeGroundSample } from '../sim/types';
 import type { Bank, Clips } from './bank';
@@ -12,6 +13,10 @@ import { voiceOf } from './voices';
 /** Views in which the camera travels with the car. Anything else stands beside the road. */
 const RIDING = new Set(['chase', 'hood', 'onboard']);
 const INSIDE = new Set(['hood', 'onboard']);
+
+/** Two cars that touch report it twice, but it is one bang: it belongs to the car in view, else to the first of the two. */
+export const ownerOf = ({ car, other }: Pick<Impact, 'car' | 'other'>, focus: number): number =>
+  other === undefined ? car : other === focus || car === focus ? focus : Math.min(car, other);
 
 interface Player {
   sound: CarSound;
@@ -56,8 +61,9 @@ export class Orchestra {
     participants.forEach((p, i) => this.cars[i].sound.update(p.state, dt));
     if (!mix || !this.effects || this.gone) return;
     const stage = (this.stage ??= new Stage(mix, this.effects, this.bank.get({ kind: 'room', rate: mix.ctx.sampleRate })));
-    // A paused or racing recording is silent; the stage fades by itself when nobody keeps it alive.
+    // A paused game and a recording that is paused or wound are silent.
     if (shown.pace > 0) stage.alive(now);
+    else return stage.hush(now);
 
     const riding = RIDING.has(view), inside = INSIDE.has(view), me = focus.state;
     const e = camera.matrixWorld.elements, flat = Math.hypot(e[0], e[2]) || 1;
@@ -80,7 +86,7 @@ export class Orchestra {
       }
       if (!car.voice && car.clips) car.voice = new CarVoice(stage, car.sound, car.clips, full, now);
       let hit = null;
-      for (const k of shown.impacts) if (k.car === i && k.speed > (hit?.speed ?? 0)) hit = k;
+      for (const k of shown.impacts) if (ownerOf(k, focus.index) === i && k.speed > (hit?.speed ?? 0)) hit = k;
       const loud = car.gate.update(hit?.speed ?? 0, Math.abs(p.state[S.speed]), dt);
       if (hit && loud > 0) {
         hear(ears, hit.x, hit.y, hit.z, 0, 0, 0, heard);

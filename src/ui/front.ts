@@ -170,7 +170,6 @@ export class Front {
 
   private show(): void {
     const { top } = this;
-    this.app.devices.menu = this.open;
     // A dialog leaves the page below it in sight, anything else covers it.
     const lowest = this.stack.findLastIndex((s) => !(s instanceof Dialog));
     this.stack.forEach((s, i) => (s.root.hidden = i < lowest));

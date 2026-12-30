@@ -5,7 +5,6 @@ import type { Entry } from '../game/session';
 import type { CarSpec, DriveLayout } from '../sim/spec';
 import type { RacingLine } from '../track/line';
 import { offer, paintsOf, type Maker } from './catalog';
-import { mix, random } from './random';
 import { horsepower, tune, type Fitted } from './tune';
 
 /** What a car needs to enter a series. Missing fields do not matter. */
@@ -133,18 +132,11 @@ export function broken(limits: Limits, spec: CarSpec, model: string, turbo: bool
 
 export const hasTurbo = (model: string, fitted: Fitted): boolean => !!offer(model).turbo || (fitted.turbo ?? 0) > 0;
 
-/** The cars of a series as specs, each in its own colour. Ids differ from the player's cars, so records never mix. */
-export function fieldOf(series: Series, seed: number): CarSpec[] {
-  const r = random(mix(seed, 5));
-  return series.field.map(({ model, fitted }, i) => {
-    const base = carById(model);
-    const paints = paintsOf(base);
-    return { ...tune(base, fitted), id: `${model}~r${i}`, paint: paints[Math.floor(r() * paints.length)].color };
-  });
-}
+/** The cars of a series as specs. Ids differ from the player's cars, so records never mix. */
+export const fieldOf = (series: Series): CarSpec[] => series.field.map(({ model, fitted }, i) => ({ ...tune(carById(model), fitted), id: `${model}~r${i}` }));
 
 /** Rivals and rules for `app.start`. The same seed gives the same grid. */
 export function gridOf(series: Series, round: Round, player: CarSpec, line: RacingLine, seed: number): { rivals: Entry[]; rules: RaceRules } {
-  const rivals = createRivals({ line, player, pool: fieldOf(series, seed), count: round.rivals, difficulty: round.difficulty, seed });
+  const rivals = createRivals({ line, player, pool: fieldOf(series), count: round.rivals, difficulty: round.difficulty, seed, paints: (spec) => paintsOf(spec).map((p) => p.color) });
   return { rivals, rules: { laps: round.laps, countdown: 3 } };
 }

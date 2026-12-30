@@ -39,7 +39,7 @@ export class RaceDrive implements Job {
   }
 
   /** Surname of a rival. The same people meet in every round of a series. */
-  driver(index: number): string {
+  private driver(index: number): string {
     return T.drivers[(this.series.id.charCodeAt(0) + this.series.id.length * 3 + index) % T.drivers.length];
   }
 
@@ -49,11 +49,9 @@ export class RaceDrive implements Job {
     const career = front.career!;
     const spec = career.spec(career.car!);
     const { rivals, rules } = gridOf(this.series, this.round, spec, app.line, this.seed);
-    this.pay = this.results = null;
-    const ctx = await app.start(spec, undefined, rivals, rules);
-    if (!ctx) return;
+    const ctx = await app.start(spec, undefined, rivals.map((r, i) => ({ ...r, name: this.driver(i + 1) })), rules);
     front.module.job = this;
-    app.hud.race(ctx.session, (i) => (i === 0 ? T.results.you : this.driver(i)));
+    app.hud.race(ctx.session, T.results.you);
   }
 
   onStep(ctx: SessionContext, _events: readonly SimEvent[]): void {
@@ -78,8 +76,8 @@ export class RaceDrive implements Job {
       music.play('results');
       this.front.reset(this.results);
       this.wait = TABLE_EVERY;
-    } else if (ctx.session.race!.standings.some((st) => st.finish === null)) {
-      this.results.refresh();
+    } else {
+      this.results.update(ctx.session.race!);
       this.wait = TABLE_EVERY;
     }
   }
@@ -92,8 +90,10 @@ export class RaceDrive implements Job {
     return true;
   }
 
+  /** The same race from the grid. After the flag it is a new one: another prize, another field. */
   again(): void {
-    void new RaceDrive(this.front, this.series, this.round).begin();
+    if (this.pay) void new RaceDrive(this.front, this.series, this.round).begin();
+    else this.front.app.restart();
   }
 
   leave(): void {
@@ -130,10 +130,9 @@ export class TestDrive implements Job {
     const { front } = this;
     const { app } = front;
     const ctx = await app.start(schoolCar(this.test));
-    if (!ctx) return;
     front.module.job = this;
     this.markers = new TestMarkers(ctx.scene, app.track, this.test);
-    this.place();
+    this.again();
   }
 
   onStep({ focus }: SessionContext, events: readonly SimEvent[]): void {
@@ -158,8 +157,7 @@ export class TestDrive implements Job {
   }
 
   onAction(_ctx: SessionContext, a: Action): boolean {
-    if (a === 'restart') this.place();
-    else if (a === 'reset') this.again();
+    if (a === 'restart' || a === 'reset') this.again();
     else if (a === 'menu') {
       if (!this.run.done) this.front.reset(new PauseScreen(this.front, this, false));
     } else return a === 'replay';
@@ -171,13 +169,8 @@ export class TestDrive implements Job {
     this.markers = null;
   }
 
-  /** Another attempt. It goes through the modules, so the replay starts a new recording. */
+  /** Another attempt: back to the start line in the same frame, without loading anything. */
   again(): void {
-    this.front.app.send('restart');
-  }
-
-  /** Back to the start line in the same frame, without loading anything. */
-  private place(): void {
     const { front, test } = this;
     front.reset();
     this.run = this.fresh();

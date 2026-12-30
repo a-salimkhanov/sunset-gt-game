@@ -116,7 +116,7 @@ describe('series limits', () => {
 
   it('hold for every rival as well', () => {
     for (const s of SERIES)
-      fieldOf(s, 1).forEach((spec, i) => {
+      fieldOf(s).forEach((spec, i) => {
         const { model, fitted = {} } = s.field[i];
         expect(broken(s.limits, spec, model, hasTurbo(model, fitted)), `${s.id}: ${model} ${horsepower(spec).toFixed(0)} hp`).toEqual([]);
         // The grid is drawn from this list, so there must be a car for every slot or a repeat.

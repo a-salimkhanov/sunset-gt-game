@@ -113,8 +113,10 @@ export class CarSound {
     this.kerb = Math.sqrt(kerb) * saturate(v / 14) * 0.7;
     this.kerbRate = clamp(v / KERB_SPEED, 0.3, 3);
     this.road = ground * Math.pow(saturate(v / 55), 1.3) * 0.32;
-    this.wind = Math.pow(saturate(v / 65), 2) * 0.42;
-    this.windRate = 0.75 + saturate(v / 65) * 0.55;
+    // Behind another car the air goes quiet and dull: that is how a slipstream is felt.
+    const calm = state[S.draft];
+    this.wind = Math.pow(saturate(v / 65), 2) * 0.42 * (1 - 1.5 * calm);
+    this.windRate = (0.75 + saturate(v / 65) * 0.55) * (1 - 0.5 * calm);
   }
 }
 

@@ -2,6 +2,7 @@ import type { Payout, TestOutcome } from '../../career/career';
 import { medalFor, medalTimes, type LicenceTest, type TestFail } from '../../career/licences';
 import { carById } from '../../data/cars';
 import { formatTime } from '../../game/laps';
+import type { Race } from '../../game/race';
 import { el } from '../dom';
 import type { RaceDrive, TestDrive } from '../drive';
 import { Screen } from '../front';
@@ -42,25 +43,34 @@ export class PauseScreen extends Screen {
 
 /** Table and money after the flag, over the cars that are still racing. */
 export class ResultsScreen extends Screen {
+  private readonly table = el('tbody');
+  /** Everybody was in when the table was last drawn. */
+  private settled = false;
+
   constructor(front: Screen['front'], private readonly drive: RaceDrive, private readonly pay: Payout) {
     super(front, 'results');
     this.cursor = 'next';
+  }
+
+  /** Only the table changes while the others come in: a button redrawn under the mouse would lose its click. */
+  update(race: Race): void {
+    if (this.settled) return;
+    this.settled = race.complete;
+    const { participants } = this.front.app.ctx!.session;
+    this.table.replaceChildren(...race.results().map((r) => {
+      const { spec, paint } = participants[r.index].entry;
+      const time = !r.finished ? T.results.racing : r.position === 1 ? formatTime(r.time) : `+${r.gap.toFixed(3).replace('.', ',')}`;
+      return el(`tr${r.index === 0 ? '.me' : ''}${r.finished ? '' : '.racing'}` as 'tr', {},
+        el('td', {}, String(r.position)), el('td', {}, r.name || T.results.you),
+        el('td', {}, chip(paint ?? spec.paint), spec.name), el('td', {}, time), el('td', {}, formatTime(r.bestLap)));
+    }));
   }
 
   render(): (Node | string)[] {
     const { drive, pay, front } = this;
     const race = front.app.ctx?.session.race;
     if (!race) return [];
-    const winner = race.standings[0]?.finish ?? null;
-    const rows = race.standings.map((st) => {
-      const p = front.app.ctx!.session.participants[st.index];
-      const me = st.index === 0;
-      const { spec } = p.entry;
-      const time = st.finish === null ? T.results.racing : st.position === 1 || winner === null ? formatTime(st.finish) : `+${(st.finish - winner).toFixed(3).replace('.', ',')}`;
-      return el(`tr${me ? '.me' : ''}` as 'tr', {},
-        el('td', {}, String(st.position)), el('td', {}, me ? T.results.you : drive.driver(st.index)),
-        el('td', {}, chip(p.entry.paint ?? spec.paint), spec.name), el('td', {}, time), el('td', {}, formatTime(st.bestLap)));
-    });
+    this.update(race);
     const line = (label: string, value: string, cls = ''): HTMLElement => el(`div${cls && `.${cls}`}` as 'div', {}, el('span', {}, label), el('b', {}, value));
     const sums = el('div.sums', {}, pay.prize ? line(drive.repeat ? T.results.repeat : T.results.prize, `+${money(pay.prize)}`) : line(T.results.nothing, ''));
     if (pay.bonus) sums.append(line(T.results.bonus, `+${money(pay.bonus)}`, 'gold'));
@@ -69,7 +79,7 @@ export class ResultsScreen extends Screen {
     return [
       el('section.sheet', {},
         el(`h2${pay.place === 1 ? '.win' : ''}` as 'h2', {}, T.results.place(pay.place), el('small', {}, drive.title)),
-        el('table', {}, el('thead', {}, el('tr', {}, ...T.results.cols.map((c) => el('th', {}, c)))), el('tbody', {}, ...rows)),
+        el('table', {}, el('thead', {}, el('tr', {}, ...T.results.cols.map((c) => el('th', {}, c)))), this.table),
         sums,
         el('div.row', {},
           button('next', T.results.next, () => drive.leave()),
@@ -124,5 +134,9 @@ export class TestResultScreen extends Screen {
 
   override restart(): void {
     this.drive.again();
+  }
+
+  override replay(): void {
+    this.front.replay();
   }
 }

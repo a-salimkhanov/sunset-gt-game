@@ -137,8 +137,8 @@ export class Hud {
     this.raceBox.hidden = this.testBox.hidden = this.lamps.hidden = this.aim.hidden = true;
   }
 
-  /** Switches the overlay to a race. Call after `attach`; `name` gives the driver of a participant. */
-  race(session: Session, name: (index: number) => string): void {
+  /** Switches the overlay to a race. Call after `attach`; `me` stands for the player in the order. */
+  race(session: Session, me: string): void {
     if (!session.race) return;
     const rows = session.participants.map(() => {
       const row = { root: el('div'), chip: chip('#000'), name: el('span'), gap: el('b') };
@@ -148,7 +148,7 @@ export class Hud {
     this.order.replaceChildren(...rows.map((r) => r.root));
     const dots = session.participants.slice(1).map((p) => el('i.rival', { style: `--c:${p.entry.paint ?? p.entry.spec.paint}` }));
     this.dot.before(...dots);
-    this.raceBlock = { session, rows, names: session.participants.map((p) => name(p.index)), dots, lastLap: false };
+    this.raceBlock = { session, rows, names: session.participants.map((p) => p.entry.name ?? me), dots, lastLap: false };
     setText(this.field, T.hud.of(session.participants.length));
     this.times.classList.add('short');
     this.raceBox.hidden = this.lamps.hidden = false;
@@ -160,6 +160,11 @@ export class Hud {
     const race = session.race!;
     const at = race.standings.findIndex((st) => st.index === 0);
     const me = race.standings[at];
+    // Gaps are from the player: that is what matters while driving. They add up from car to car, so the
+    // neighbours show the time that lies between them and the player right now.
+    const gaps = race.standings.map(() => 0);
+    for (let i = at - 1; i >= 0; i--) gaps[i] = gaps[i + 1] - race.standings[i + 1].interval;
+    for (let i = at + 1; i < gaps.length; i++) gaps[i] = gaps[i - 1] + race.standings[i].interval;
     setText(this.place, String(me.position));
     setText(this.raceLap, `${me.lap}/${race.rules.laps}`);
     race.standings.forEach((st, i) => {
@@ -168,9 +173,8 @@ export class Hud {
       row.chip.style.setProperty('--c', entry.paint ?? entry.spec.paint);
       row.root.className = st.index === 0 ? 'me' : '';
       setText(row.name, names[st.index]);
-      // Gaps are from the player: that is what matters while driving. Behind the wheel a tenth is exact enough.
-      const gap = st.finish !== null && me.finish !== null ? st.finish - me.finish : st.gap - me.gap;
-      setText(row.gap, st.index === 0 || race.phase === 'grid' ? '' : `${gap < 0 ? '−' : '+'}${Math.abs(gap).toFixed(1).replace('.', ',')}`);
+      // Behind the wheel a tenth is exact enough.
+      setText(row.gap, i === at || race.phase === 'grid' ? '' : `${i < at ? '−' : '+'}${Math.abs(gaps[i]).toFixed(1).replace('.', ',')}`);
     });
     dots.forEach((dot, i) => {
       const { state } = session.participants[i + 1];
@@ -182,10 +186,9 @@ export class Hud {
     this.lamps.classList.toggle('green', green);
     [...this.lamps.children].forEach((lamp, i) => lamp.classList.toggle('on', green || race.countdown <= race.rules.countdown - i * (race.rules.countdown / 3) - 0.01));
     if (green && race.time < 0.1) this.say(T.hud.go, GREEN);
-    if (!block.lastLap && race.rules.laps > 1 && me.lap === race.rules.laps) {
-      block.lastLap = true;
-      this.say(T.hud.finalLap, 2.5);
-    }
+    const lastLap = race.rules.laps > 1 && me.lap === race.rules.laps;
+    if (lastLap && !block.lastLap) this.say(T.hud.finalLap, 2.5);
+    block.lastLap = lastLap;
   }
 
   /** Switches the overlay to a licence test: its name and the times of gold, silver and bronze. */

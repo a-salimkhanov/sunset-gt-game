@@ -153,10 +153,22 @@ export class App {
     if (this.ctx) Object.assign(this.ctx.focus.car.assists, { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl });
   }
 
-  /** The player's car drives itself from here, e.g. on the lap after the flag. */
+  /** Everybody back to the grid, and the same run once more. Modules see it by `session.runs`. */
+  restart(): void {
+    const { ctx, player } = this;
+    if (!ctx) return;
+    ctx.session.restart();
+    player?.reset();
+    this.rig.cut();
+  }
+
+  /** The player's car drives itself from here on, slower and slower like after the flag. */
   autopilot(): void {
     const { ctx } = this;
-    if (ctx) ctx.focus.entry.driver = new Autopilot(this.line, ctx.focus.car.spec);
+    if (!ctx) return;
+    const pilot = new Autopilot(this.line, ctx.focus.car.spec);
+    pilot.finish();
+    ctx.focus.entry.driver = pilot;
   }
 
   /** The player lets go of everything and the car rolls to a stop. */
@@ -164,17 +176,16 @@ export class App {
     if (this.player) this.player.enabled = false;
   }
 
-  /** Puts the player at rest on the racing line, with the wheel in hand and a fresh lap clock. */
+  /** A new attempt from any point of the lap: the player at rest on the racing line, with the wheel in hand and a fresh clock. */
   placePlayer(s: number): void {
     const { ctx, player } = this;
     if (!ctx || !player) return;
     const { focus, session } = ctx;
     focus.entry.driver = player;
     player.enabled = true;
-    player.reset();
+    this.restart();
     session.placeAt(focus.index, s, this.line.offsetAt(s));
     focus.laps.reset();
-    this.rig.cut();
   }
 
   private endSession(): void {
@@ -220,9 +231,7 @@ export class App {
         this.rig.cut();
         break;
       case 'restart':
-        session.toGrid(focus.index);
-        this.player?.reset();
-        this.rig.cut();
+        this.restart();
         break;
       case 'menu':
         this.leave();
@@ -249,6 +258,8 @@ export class App {
 
   /** One rendered frame that covers `dt` seconds. The debug hook calls it directly. */
   frame(dt: number): void {
+    // Directions repeat while held in menus, but not in a replay that covers them.
+    this.devices.menu = this.front.open && !this.ctx?.playback;
     this.devices.poll();
     const { ctx } = this;
     if (!ctx) {

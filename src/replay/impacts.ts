@@ -11,6 +11,8 @@ export interface Impact {
   /** m/s into the obstacle. */
   speed: number;
   with: 'barrier' | 'ground' | 'car';
+  /** The other car of a contact between two. Each of them reports it. */
+  other?: number;
 }
 
 /** Contacts are recorded at most this often per car, s: a scrape reports one every step. */
@@ -29,7 +31,7 @@ export class ImpactLog {
     const hard = e.speed > 3;
     if (!hard && time - (this.last.get(e.car) ?? -Infinity) < EVERY) return null;
     this.last.set(e.car, time);
-    const hit: Impact = { time, car: e.car, x: e.x, y: e.y, z: e.z, speed: e.speed, with: e.with };
+    const hit: Impact = { time, car: e.car, x: e.x, y: e.y, z: e.z, speed: e.speed, with: e.with, other: e.other };
     this.list.push(hit);
     if (this.list.length > KEEP) this.list.splice(0, KEEP / 10);
     return hit;

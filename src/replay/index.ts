@@ -19,7 +19,6 @@ const HANDOVER = 1.1;
 
 /** Held keys: the game reports only presses, which already jump. Physical codes, like all controls. */
 const REWIND: Record<string, -1 | 1> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
-const SPEED: Record<string, 'slower' | 'faster'> = { ArrowDown: 'slower', KeyS: 'slower', ArrowUp: 'faster', KeyW: 'faster' };
 
 /** Everything that exists only while a replay is on the screen. */
 class Show {
@@ -53,11 +52,9 @@ class Show {
   private readonly onKey = (e: KeyboardEvent): void => {
     const down = e.type === 'keydown';
     if (e.repeat || this.leaving) return;
-    if (REWIND[e.code]) {
-      if (down) this.playback.hold(REWIND[e.code]);
-      else this.playback.release();
-    }
-    if (down && SPEED[e.code]) this.playback[SPEED[e.code]]();
+    if (!REWIND[e.code]) return;
+    if (down) this.playback.hold(REWIND[e.code]);
+    else this.playback.release();
   };
 
   private readonly onBlur = (): void => this.playback.release();
@@ -101,6 +98,8 @@ class Show {
     if (a === 'replay' || a === 'menu') this.leave();
     else if (a === 'confirm') playback.paused = !playback.paused;
     else if (a === 'left' || a === 'right') playback.tap(a === 'left' ? -1 : 1);
+    else if (a === 'up') playback.faster();
+    else if (a === 'down') playback.slower();
     else if (a === 'camera') {
       man.mode = MODES[(MODES.indexOf(man.mode) + 1) % MODES.length];
       man.cut();
@@ -158,21 +157,33 @@ export function createReplay(): GameModule {
   /** Simulation time of the newest frame and of every line crossing of the player, s. */
   let newest = 0;
   let laps: number[] = [];
+  /** The run being recorded, and whether a new recording has begun since the last frame. */
+  let run = 0;
+  let anew = false;
 
   const forget = (): void => {
     recorder?.clear();
     log = new ImpactLog();
     laps = [];
+    fresh.length = 0;
+    anew = true;
+  };
+  /** The session went back to the grid: its clock starts over, and so does the recording. */
+  const follow = ({ session }: SessionContext): void => {
+    if (session.runs !== run) forget();
+    run = session.runs;
   };
 
   return {
     name: 'replay',
     onSessionStart({ session }) {
       recorder = new StateRecorder(session.participants.length, KEEP);
+      run = session.runs;
       forget();
     },
-    onStep({ session, focus }, events) {
-      const { tick } = session.world;
+    onStep(ctx, events) {
+      follow(ctx);
+      const { session, focus } = ctx, { tick } = session.world;
       if (recorder && tick % recorder.every === 0) {
         newest = tick * SIM_DT;
         recorder.record(tick, (i, out, offset) => session.participants[i].car.writeState(out, offset));
@@ -185,10 +196,13 @@ export function createReplay(): GameModule {
     },
     onFrame(ctx, dt) {
       if (ctx.playback) return;
-      now.cut = show !== null;
+      follow(ctx);
+      now.cut = show !== null || anew;
+      anew = false;
       show = null;
       now.dt = dt;
-      now.pace = 1;
+      // The game on hold: nothing moves and nothing sounds.
+      now.pace = dt > 0 ? 1 : 0;
       now.impacts.length = 0;
       now.impacts.push(...fresh);
       fresh.length = 0;
@@ -198,8 +212,7 @@ export function createReplay(): GameModule {
         show.action(action);
         return true;
       }
-      // A new attempt from the grid is a new recording.
-      if (action === 'restart') forget();
+      follow(ctx);
       if (action !== 'replay' || !recorder || recorder.duration < 1) return false;
       const origin = newest - recorder.duration;
       show = new Show(ctx, recorder, log, laps, origin, startOf(ctx, laps, origin, recorder.duration));

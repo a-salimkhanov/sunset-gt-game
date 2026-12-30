@@ -61,6 +61,7 @@ export class Devices {
   private readonly down = new Set<string>();
   /** Held buttons and stick directions, with the time of their next repeat. */
   private readonly padDown = new Map<string, number>();
+  private padSteers = false;
   /** Set while a menu is open: directions repeat, and the left stick moves the cursor. */
   menu = false;
   private readonly listeners = new Set<(a: Action) => void>();
@@ -110,7 +111,10 @@ export class Devices {
     if (!pad) return r;
     const x = pad.axes[0] ?? 0;
     const stick = Math.abs(x) < DEADZONE ? 0 : (Math.sign(x) * (Math.abs(x) - DEADZONE)) / (1 - DEADZONE);
-    if (stick !== 0 || keySteer === 0) {
+    // Whoever steered last: a pad that only lies on the desk must not change how the keys feel.
+    if (stick !== 0) this.padSteers = true;
+    else if (keySteer !== 0) this.padSteers = false;
+    if (this.padSteers) {
       r.steer = -stick;
       r.digitalSteer = false;
     }
