@@ -1,4 +1,4 @@
-import { ShaderChunk, Vector3, type Material } from 'three';
+import { ShaderChunk, Vector3, type Material, type Texture } from 'three';
 
 /**
  * Changes to three's built-in shaders, applied once at start-up:
@@ -100,9 +100,10 @@ export interface WorldShaderOptions {
   sway?: number;
   /**
    * Road surface: the `wet` attribute (0..1) makes puddles of polished tarmac that mirror
-   * the sky at low angles, `sky` (0..1) is how much open sky the spot can see.
+   * the sky at low angles, `sky` (0..1) is how much open sky the spot can see. For a
+   * Lambert material: the shine below costs a third of a MeshStandardMaterial.
    */
-  gloss?: boolean;
+  gloss?: { mask: Texture; mirror: Texture };
   /** Cloth on a pole: object space, the pole at x = 0. Instanced. */
   flag?: boolean;
   /** People atlas: figures jump to the cheering row at times. Phase in `gloss.x`. */
@@ -115,28 +116,57 @@ export interface WorldShaderOptions {
  * only has to cover what is close to the car.
  */
 export function withBakedSun<T extends Material>(material: T, options: WorldShaderOptions = {}): T {
-  const { sway = 0, gloss = false, flag = false, crowd = false } = options;
+  const { sway = 0, gloss, flag = false, crowd = false } = options;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = TIME;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float sunVis;\nvarying float vSunVis;\nuniform float uTime;${gloss || crowd ? '\nattribute vec2 gloss;' : ''}${gloss ? '\nvarying vec2 vGloss;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvSunVis = sunVis;${gloss ? '\n\tvGloss = gloss;' : ''}${sway ? swayChunk(sway) : ''}${flag ? FLAG : ''}${crowd ? CROWD : ''}`);
     shader.fragmentShader = sunMultiplier(shader.fragmentShader, `varying float vSunVis;${gloss ? '\nvarying vec2 vGloss;' : ''}`, 'vSunVis');
-    if (gloss)
+    if (gloss) {
+      shader.uniforms.glossMask = { value: gloss.mask };
+      shader.uniforms.mirror = { value: gloss.mirror };
       shader.fragmentShader = shader.fragmentShader
-        // The mask lives in the red channel; the wetter the spot, the more of the mask is under water.
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `float glossMask = texture2D( roughnessMap, vRoughnessMapUv ).r;
-	float wet = smoothstep( 1.0 - vGloss.x, 1.25 - vGloss.x, glossMask + 0.25 * vGloss.x );
-	float roughnessFactor = mix( roughness * ( 0.82 + 0.36 * glossMask ), 0.13, wet );
-	diffuseColor.rgb *= 1.0 - 0.42 * wet;`,
-        )
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.indirectSpecular *= vGloss.y * ( 1.0 + 0.9 * wet );\n\treflectedLight.indirectSpecular /= 1.0 + 0.85 * reflectedLight.indirectSpecular.r;');
+        .replace('#include <common>', `#include <common>\nuniform sampler2D glossMask;\nuniform samplerCube mirror;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>${WET}`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${ROAD_SHINE}`);
+    }
   };
-  material.customProgramCacheKey = () => `baked-sun ${sway} ${gloss} ${flag} ${crowd}`;
+  material.customProgramCacheKey = () => `baked-sun ${sway} ${!!gloss} ${flag} ${crowd}`;
   return material;
 }
+
+/** The mask lives in the red channel; the wetter the spot, the more of the mask is under water. */
+const WET = /* glsl */ `
+	float mask = texture2D( glossMask, vMapUv / vRetroW * vec2( 1.3, 0.24 ) ).r;
+	float wet = smoothstep( 1.0 - vGloss.x, 1.25 - vGloss.x, mask + 0.25 * vGloss.x );
+	float rough = mix( 0.61 + 0.27 * mask, 0.13, wet );
+	diffuseColor.rgb *= 1.0 - 0.42 * wet;`;
+
+/** GGX highlight of the sun and one blurred look into the sky, on top of Lambert. */
+const ROAD_SHINE = /* glsl */ `
+	{
+		vec3 toEye = normalize( vViewPosition );
+		float nv = max( dot( normal, toEye ), 0.001 );
+		#if NUM_DIR_LIGHTS > 0
+			// After the loop directLight still holds the sun with its shadow.
+			vec3 h = normalize( directLight.direction + toEye );
+			float nl = max( dot( normal, directLight.direction ), 0.0 ), nh = max( dot( normal, h ), 0.0 );
+			float a2 = pow4( rough ), d = nh * nh * ( a2 - 1.0 ) + 1.0;
+			float v = 0.5 / max( nl * sqrt( a2 + ( 1.0 - a2 ) * nv * nv ) + nv * sqrt( a2 + ( 1.0 - a2 ) * nl * nl ), 1e-4 );
+			float g = 1.0 - max( dot( toEye, h ), 0.0 ), f = 0.04 + 0.96 * pow4( g ) * g;
+			reflectedLight.directDiffuse += directLight.color * ( nl * RECIPROCAL_PI * a2 / ( d * d ) * v * f );
+		#endif
+		// Share of the sky mirrored at this angle: Karis, "Physically based shading on mobile".
+		vec4 r = rough * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );
+		float a004 = min( r.x * r.x, exp2( - 9.28 * nv ) ) * r.x + r.y;
+		float share = 0.04 * ( - 1.04 * a004 + r.z ) + 1.04 * a004 + r.w;
+		vec3 ray = inverseTransformDirection( reflect( - toEye, normal ), viewMatrix );
+		vec3 seen = textureLod( mirror, ray, mix( 5.0, 1.2, wet ) ).rgb * share * mix( 0.85, 1.7, wet );
+		// The glow of the whole sky on flat ground, on top of the hemisphere light.
+		vec3 glow = vec3( 0.62, 0.50, 0.86 ) * BRDF_Lambert( diffuseColor.rgb );
+		reflectedLight.indirectDiffuse += ( seen / ( 1.0 + 0.85 * seen.r ) + glow ) * vGloss.y;
+	}`;
 
 /** Trees bend with height; the phase comes from the instance position, gusts travel across the land. */
 const swayChunk = (amount: number): string => /* glsl */ `

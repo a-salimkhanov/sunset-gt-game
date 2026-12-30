@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, Color, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight, Mesh, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Scene, Vector3,
+  BufferAttribute, Color, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight, Mesh, MeshLambertMaterial, PlaneGeometry, Scene, Vector3,
   type PerspectiveCamera, type ShaderMaterial, type Texture, type WebGLRenderer,
 } from 'three';
 import type { RacingLine } from '../../track/line';
@@ -13,7 +13,7 @@ import { buildRoad, type Bake } from './road';
 import { buildScatter } from './scatter';
 import { buildScenery } from './scenery';
 import { buildSigns } from './signs';
-import { makeEnvironment, makeSky } from './sky';
+import { makeEnvironment, makeMirror, makeSky } from './sky';
 import { HeightGrid, Terrain, noise2 } from './terrain';
 import { asphaltTexture, glossTexture, kerbTexture, vergeTexture } from './textures';
 import { LAMP_COLOUR, lampLight } from './tunnel';
@@ -94,14 +94,13 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
   };
 
   const gloss = glossTexture();
-  gloss.repeat.set(1.3, 0.24);
   const openSun = (x: number, y: number, z: number): number => grid.sunVisibility(x, y, z, sunDir);
   const scatter = buildScatter(track, terrain, openSun);
   const scenery = buildScenery(track, terrain, openSun);
   const life = buildLife(track);
   group.add(
     buildRoad(track, line, {
-      asphalt: withBakedSun(new MeshStandardMaterial({ map: asphaltTexture(), roughnessMap: gloss, vertexColors: true, roughness: 0.74, envMap: environment, envMapIntensity: 0.42 }), { gloss: true }),
+      asphalt: withBakedSun(new MeshLambertMaterial({ map: asphaltTexture(), vertexColors: true }), { gloss: { mask: gloss, mirror: makeMirror(renderer, sunDir) } }),
       kerb: withBakedSun(new MeshLambertMaterial({ map: kerbTexture(), vertexColors: true })),
       verge: withBakedSun(new MeshLambertMaterial({ map: vergeTexture(), vertexColors: true })),
     }, bake, skyAhead),

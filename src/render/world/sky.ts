@@ -1,5 +1,5 @@
 import {
-  BackSide, CubeCamera, HalfFloatType, LessEqualDepth, LinearFilter, Matrix3, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, UnsignedByteType, Vector3, WebGLCubeRenderTarget,
+  BackSide, CubeCamera, HalfFloatType, LessEqualDepth, LinearFilter, LinearMipmapLinearFilter, Matrix3, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, UnsignedByteType, Vector3, WebGLCubeRenderTarget,
   type Texture, type TextureDataType, type WebGLRenderer,
 } from 'three';
 import { FOG, TIME } from './materials';
@@ -21,28 +21,33 @@ const cloudColour = /* glsl */ `
     return mix( col, mix( body, lit, cloud.y ), cloud.x * 0.88 );
   }`;
 
+/** Renders a painted sky into a cube map once and throws the painting away. */
+function bakeCube(renderer: WebGLRenderer, size: number, type: TextureDataType, painted: Mesh, blurred = false): Texture {
+  const target = new WebGLCubeRenderTarget(size, { type, minFilter: blurred ? LinearMipmapLinearFilter : LinearFilter, magFilter: LinearFilter, generateMipmaps: blurred });
+  const scene = new Scene();
+  scene.add(painted);
+  new CubeCamera(0.1, 50, target).update(renderer, scene);
+  painted.geometry.dispose();
+  (painted.material as ShaderMaterial).dispose();
+  return target.texture;
+}
+
+/** The sky as the road mirrors it. Smaller mip levels stand for rougher tarmac. */
+export const makeMirror = (renderer: WebGLRenderer, sunDir: Vector3): Texture => bakeCube(renderer, 128, HalfFloatType, paintedSky(sunDir, 'all'), true);
+
 /**
  * The sky as drawn every frame: gradient and glow baked into one cube map, clouds into
  * a second one that turns slowly, and a sharp sun disc on top. Drawn after everything
  * opaque, so hidden sky costs nothing.
  */
 export function makeSky(renderer: WebGLRenderer, sunDir: Vector3): Mesh {
-  const bake = (size: number, type: TextureDataType, painted: Mesh): Texture => {
-    const target = new WebGLCubeRenderTarget(size, { type, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false });
-    const scene = new Scene();
-    scene.add(painted);
-    new CubeCamera(0.1, 50, target).update(renderer, scene);
-    painted.geometry.dispose();
-    (painted.material as ShaderMaterial).dispose();
-    return target.texture;
-  };
   const material = new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
     depthFunc: LessEqualDepth,
     uniforms: {
-      map: { value: bake(256, HalfFloatType, paintedSky(sunDir, 'air')) },
-      clouds: { value: bake(768, UnsignedByteType, paintedSky(sunDir, 'clouds')) },
+      map: { value: bakeCube(renderer, 256, HalfFloatType, paintedSky(sunDir, 'air')) },
+      clouds: { value: bakeCube(renderer, 768, UnsignedByteType, paintedSky(sunDir, 'clouds')) },
       sunDir: { value: sunDir },
       drift: { value: new Matrix3() },
     },
