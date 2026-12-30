@@ -25,18 +25,24 @@ export interface TrackFrame {
   /** 0..1 presence of a kerb on each side. */
   kerbLeft: number;
   kerbRight: number;
+  /** Width of the paved run-off beyond the asphalt edge on each side, m. */
+  pavedLeft: number;
+  pavedRight: number;
   /** 0 outside, 1 inside a tunnel. */
   tunnel: number;
 }
 
 export const makeFrame = (): TrackFrame => ({
   s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0,
-  half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, tunnel: 0,
+  half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, pavedLeft: 0, pavedRight: 0, tunnel: 0,
 });
 
 const KERB_HEIGHT = 0.045;
 /** Beyond the kerb the ground flattens out over this distance. */
 const VERGE_BLEND = 2.5;
+
+/** Paved run-off reaches its full width over this distance along the road. */
+const RUNOFF_TAPER = 22;
 
 /** Kerb cross-section: a ramp up from the asphalt, a flat top, and a drop to the verge. */
 const kerbProfile = (t: number): number => (t < 0.4 ? t / 0.4 : t < 0.75 ? 1 : (1 - t) / 0.25);
@@ -63,6 +69,8 @@ export class Track implements GroundQuery {
   readonly barrierR: Float64Array;
   readonly kerbL: Float64Array;
   readonly kerbR: Float64Array;
+  readonly pavedL: Float64Array;
+  readonly pavedR: Float64Array;
 
   private readonly f = makeFrame();
 
@@ -110,6 +118,8 @@ export class Track implements GroundQuery {
     this.barrierR = arr();
     this.kerbL = arr();
     this.kerbR = arr();
+    this.pavedL = arr();
+    this.pavedR = arr();
 
     let k = 0;
     for (let i = 0; i < N; i++) {
@@ -178,6 +188,14 @@ export class Track implements GroundQuery {
       this.kerbL[i] = Math.max(this.kerbL[i], sl[i]);
       this.kerbR[i] = Math.max(this.kerbR[i], sr[i]);
     }
+    for (const r of data.runoffs ?? []) {
+      const len = this.wrap(r.to - r.from);
+      const out = r.side === 'left' ? this.pavedL : this.pavedR;
+      for (let i = 0; i < N; i++) {
+        const d = this.wrap(i * this.ds - r.from);
+        if (d < len) out[i] = Math.max(out[i], r.width * smoothstep(0, RUNOFF_TAPER, Math.min(d, len - d)));
+      }
+    }
   }
 
   wrap(s: number): number {
@@ -233,6 +251,8 @@ export class Track implements GroundQuery {
     out.barrierRight = lerp(this.barrierR[i], this.barrierR[j], t);
     out.kerbLeft = lerp(this.kerbL[i], this.kerbL[j], t);
     out.kerbRight = lerp(this.kerbR[i], this.kerbR[j], t);
+    out.pavedLeft = lerp(this.pavedL[i], this.pavedL[j], t);
+    out.pavedRight = lerp(this.pavedR[i], this.pavedR[j], t);
     return out;
   }
 
@@ -282,7 +302,7 @@ export class Track implements GroundQuery {
         if (t < 0.4) slope += (side * kh) / (0.4 * kw);
         else if (t > 0.75) slope -= (side * kh) / (0.25 * kw);
       } else {
-        surface = Surface.Grass;
+        if (a - f.half > (side > 0 ? f.pavedLeft : f.pavedRight)) surface = Surface.Grass;
         // The verge keeps the bank next to the road and flattens towards the barrier.
         const d = a - f.half;
         const e = Math.min(d, VERGE_BLEND);
