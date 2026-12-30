@@ -1,0 +1,34 @@
+import type { PerspectiveCamera, Scene } from 'three';
+import type { Participant, Session } from '../game/session';
+import type { SimEvent } from '../sim/types';
+import type { WorldView } from '../render/world';
+import type { Track } from '../track/track';
+
+/** What a feature module can see while a session runs. */
+export interface SessionContext {
+  session: Session;
+  track: Track;
+  scene: Scene;
+  camera: PerspectiveCamera;
+  world: WorldView;
+  /** The car the camera follows. */
+  focus: Participant;
+  /** 'chase' or 'hood': audio and effects may differ inside the car. */
+  view: string;
+}
+
+/**
+ * A self-contained feature (audio, tyre smoke, replay recorder...). The app calls
+ * the hooks; a module never calls the app. Register it in src/app/modules.ts.
+ */
+export interface GameModule {
+  readonly name: string;
+  onSessionStart?(ctx: SessionContext): void;
+  /** After every simulation step; `events` are the events of that step only. */
+  onStep?(ctx: SessionContext, events: readonly SimEvent[]): void;
+  /** Before every rendered frame; participants' `state` is already interpolated. */
+  onFrame?(ctx: SessionContext, dt: number): void;
+  onSessionEnd?(ctx: SessionContext): void;
+  /** Called from a user gesture: the place to resume an AudioContext. */
+  onUserGesture?(): void;
+}

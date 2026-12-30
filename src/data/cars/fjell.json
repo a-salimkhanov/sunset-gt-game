@@ -1,0 +1,44 @@
+{
+  "id": "fjell",
+  "maker": "Halden",
+  "name": "Fjell 28Q",
+  "year": 1998,
+  "layout": "AWD",
+  "model": "fjell.glb",
+  "paint": "#1f4fa3",
+  "mass": 1400,
+  "frontWeight": 0.58,
+  "wheelbase": 2.57,
+  "cgHeight": 0.5,
+  "inertia": { "pitch": 2080, "yaw": 2260, "roll": 540 },
+  "body": { "length": 4.42, "width": 1.74, "height": 1.42, "clearance": 0.15, "centerZ": 0.02 },
+  "suspension": {
+    "front": { "track": 1.49, "springRate": 34000, "bump": 2600, "rebound": 4100, "antiRoll": 17000, "bumpTravel": 0.08 },
+    "rear": { "track": 1.49, "springRate": 31000, "bump": 2300, "rebound": 3800, "antiRoll": 21000, "bumpTravel": 0.085 }
+  },
+  "wheel": { "radius": 0.315, "width": 0.225, "inertia": 1.1 },
+  "tires": {
+    "front": { "mu": 1.09, "longGrip": 1.03, "loadSensitivity": 0.11, "peakSlipRatio": 0.11, "peakSlipAngle": 0.142, "shape": 1.34, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.013 },
+    "rear": { "mu": 1.09, "longGrip": 1.03, "loadSensitivity": 0.11, "peakSlipRatio": 0.11, "peakSlipAngle": 0.142, "shape": 1.32, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.013 }
+  },
+  "engine": {
+    "torque": [[900, 130], [2000, 215], [2800, 310], [3400, 352], [4400, 358], [5200, 342], [5900, 326], [6500, 300], [7000, 250], [7500, 150]],
+    "idleRpm": 850,
+    "redlineRpm": 6700,
+    "limiterRpm": 7100,
+    "inertia": 0.18,
+    "brakingBase": 20,
+    "brakingSlope": 7,
+    "turboLag": 0.24
+  },
+  "gearbox": { "ratios": [3.25, 1.9, 1.32, 1.0, 0.78], "reverse": 3.4, "final": 4.05, "shiftTime": 0.2, "efficiency": 0.9, "clutchTorque": 560, "launchRpm": 3400 },
+  "differential": {
+    "front": { "preload": 30, "lockPower": 0.08, "lockCoast": 0.05 },
+    "rear": { "preload": 60, "lockPower": 0.25, "lockCoast": 0.15 },
+    "centerFront": 0.42,
+    "center": { "preload": 60, "lockPower": 0.2, "lockCoast": 0.15 }
+  },
+  "brakes": { "maxTorque": 6100, "frontBias": 0.68, "handbrakeTorque": 3200, "abs": true },
+  "steering": { "maxAngle": 0.61, "ackermann": 0.5 },
+  "aero": { "cdA": 0.71, "clAFront": 0.03, "clARear": 0.01 }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "vela",
+  "maker": "Tessaro",
+  "name": "Vela R25",
+  "year": 1999,
+  "layout": "RWD",
+  "model": "vela.glb",
+  "paint": "#c8102e",
+  "mass": 1250,
+  "frontWeight": 0.54,
+  "wheelbase": 2.53,
+  "cgHeight": 0.47,
+  "inertia": { "pitch": 1750, "yaw": 1920, "roll": 460 },
+  "body": { "length": 4.44, "width": 1.74, "height": 1.27, "clearance": 0.13, "centerZ": 0.0 },
+  "suspension": {
+    "front": { "track": 1.48, "springRate": 31000, "bump": 2300, "rebound": 3700, "antiRoll": 19000, "bumpTravel": 0.075 },
+    "rear": { "track": 1.49, "springRate": 28000, "bump": 2100, "rebound": 3400, "antiRoll": 9000, "bumpTravel": 0.08 }
+  },
+  "wheel": { "radius": 0.312, "width": 0.225, "inertia": 1.1 },
+  "tires": {
+    "front": { "mu": 1.06, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.105, "peakSlipAngle": 0.14, "shape": 1.32, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 },
+    "rear": { "mu": 1.09, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.115, "peakSlipAngle": 0.145, "shape": 1.28, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 }
+  },
+  "engine": {
+    "torque": [[900, 125], [2000, 195], [3000, 250], [4000, 278], [4800, 285], [5600, 281], [6400, 270], [6900, 256], [7300, 222], [7800, 130]],
+    "idleRpm": 900,
+    "redlineRpm": 7000,
+    "limiterRpm": 7400,
+    "inertia": 0.17,
+    "brakingBase": 18,
+    "brakingSlope": 7,
+    "turboLag": 0.16
+  },
+  "gearbox": { "ratios": [3.32, 1.97, 1.38, 1.06, 0.86, 0.72], "reverse": 3.3, "final": 3.9, "shiftTime": 0.22, "efficiency": 0.92, "clutchTorque": 470, "launchRpm": 2300 },
+  "differential": {
+    "front": { "preload": 0, "lockPower": 0, "lockCoast": 0 },
+    "rear": { "preload": 70, "lockPower": 0.32, "lockCoast": 0.18 },
+    "centerFront": 0,
+    "center": { "preload": 0, "lockPower": 0, "lockCoast": 0 }
+  },
+  "brakes": { "maxTorque": 5600, "frontBias": 0.66, "handbrakeTorque": 3000, "abs": true },
+  "steering": { "maxAngle": 0.66, "ackermann": 0.5 },
+  "aero": { "cdA": 0.68, "clAFront": 0.04, "clARear": 0.02 }
+}

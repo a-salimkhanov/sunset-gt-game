@@ -1,0 +1,122 @@
+import { makeCarState, lerpState, type CarState } from '../core/carstate';
+import type { Driver } from '../core/driver';
+import type { CarSpec } from '../sim/spec';
+import { SIM_DT, type Assists, type SimEvent } from '../sim/types';
+import type { Vehicle } from '../sim/vehicle';
+import { World } from '../sim/world';
+import type { RacingLine } from '../track/line';
+import type { Track } from '../track/track';
+import { LapTimer, type LapEvent } from './laps';
+
+export interface Entry {
+  spec: CarSpec;
+  driver: Driver;
+  assists?: Partial<Assists>;
+  /** Paint override, #rrggbb. */
+  paint?: string;
+  bestLap?: number | null;
+}
+
+/** One car in a session with everything the game knows about it. */
+export interface Participant {
+  readonly index: number;
+  readonly car: Vehicle;
+  readonly entry: Entry;
+  readonly laps: LapTimer;
+  /** Interpolated state for this frame. Read-only for consumers. */
+  readonly state: CarState;
+  /** Set for the step in which a lap was completed. */
+  lapEvent: LapEvent | null;
+}
+
+/** Distance of the first grid slot before the line, and between slots. */
+const GRID_FIRST = 14;
+const GRID_GAP = 9;
+
+/**
+ * A run on a track: free practice now, races later. Owns the simulation, the
+ * drivers and the lap timers. Knows nothing about rendering or the DOM.
+ */
+export class Session {
+  readonly world: World;
+  readonly participants: Participant[] = [];
+  private readonly prev: CarState[] = [];
+  private readonly curr: CarState[] = [];
+  private acc = 0;
+
+  constructor(readonly track: Track, readonly line: RacingLine, entries: Entry[]) {
+    this.world = new World(track);
+    entries.forEach((entry, index) => {
+      const car = this.world.addCar(entry.spec, entry.assists);
+      this.participants.push({
+        index, car, entry,
+        laps: new LapTimer(track, entry.bestLap ?? null),
+        state: makeCarState(),
+        lapEvent: null,
+      });
+      this.prev.push(makeCarState());
+      this.curr.push(makeCarState());
+      this.toGrid(index);
+    });
+  }
+
+  get events(): readonly SimEvent[] {
+    return this.world.events;
+  }
+
+  /** Places a car on its grid slot and voids its lap. */
+  toGrid(index: number): void {
+    const s = this.track.wrap(-GRID_FIRST - index * GRID_GAP);
+    this.placeAt(index, s, index % 2 === 0 ? 2.1 : -2.1);
+    this.participants[index].laps.reset();
+  }
+
+  /** Puts a car at rest on the road at (s, lateral), facing along the lap. */
+  placeAt(index: number, s: number, lateral = 0): void {
+    const { car, laps } = this.participants[index];
+    const p = { x: 0, y: 0, z: 0 };
+    this.track.point(s, lateral, p);
+    car.place(this.track, p.x, p.z, this.track.yawAt(s), s);
+    laps.relocate(this.track.wrap(s));
+    this.snap(index);
+  }
+
+  /** Reset key: back onto the road at the nearest point, lap clock keeps running. */
+  recover(index: number): void {
+    this.placeAt(index, this.participants[index].car.ground.s, 0);
+  }
+
+  /** Call after teleporting a car so the renderer does not blend across the jump. */
+  snap(index: number): void {
+    const { car, state } = this.participants[index];
+    car.writeState(this.prev[index]);
+    car.writeState(this.curr[index]);
+    car.writeState(state);
+  }
+
+  /** Exactly one simulation step. */
+  step(): void {
+    for (const p of this.participants) p.entry.driver.drive(p.car, SIM_DT);
+    this.world.step();
+    for (const p of this.participants) {
+      this.prev[p.index].set(this.curr[p.index]);
+      p.car.writeState(this.curr[p.index]);
+      p.lapEvent = p.laps.step(p.car.ground.s);
+    }
+  }
+
+  /** Runs the steps that fit into `dt` of real time, then blends states for rendering. */
+  advance(dt: number, onStep: () => void): void {
+    this.acc += Math.min(dt, 0.1);
+    while (this.acc >= SIM_DT) {
+      this.acc -= SIM_DT;
+      this.step();
+      onStep();
+    }
+    this.blend(this.acc / SIM_DT);
+  }
+
+  blend(alpha: number): void {
+    for (const p of this.participants) lerpState(this.prev[p.index], this.curr[p.index], alpha, p.state);
+  }
+}

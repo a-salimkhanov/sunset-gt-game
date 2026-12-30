@@ -1,0 +1,401 @@
+:root {
+  --ink: #17121f;
+  --ink-soft: #17121fb8;
+  --cream: #fff3df;
+  --haze: #d9c3ae;
+  --amber: #ffb03a;
+  --ember: #ff5a36;
+  --font: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--cream);
+  font-family: var(--font);
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-size: clamp(15px, 1.75vh, 24px);
+}
+
+.loading {
+  position: absolute;
+  left: 6vw;
+  bottom: 8vh;
+  display: grid;
+  gap: 0.2em;
+}
+
+.loading strong {
+  font: italic 800 5em/0.9 var(--font);
+}
+
+.loading span {
+  font-size: 1.6em;
+  color: var(--haze);
+}
+
+/* ---------------------------------------------------------------- car choice */
+
+.select {
+  position: absolute;
+  inset: 0;
+  padding: 5vh 4.5vw;
+}
+
+.select header {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+}
+
+.select header strong {
+  font: italic 800 3.2em/1 var(--font);
+  letter-spacing: -0.01em;
+}
+
+.select header span {
+  font-size: 1.5em;
+  color: var(--haze);
+}
+
+.card {
+  position: absolute;
+  left: 4.5vw;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 25em;
+}
+
+.card p {
+  margin: 0;
+}
+
+.maker,
+.layout {
+  font-size: 1.55em;
+  color: var(--haze);
+}
+
+.card h1 {
+  margin: 0.02em 0 0.06em -0.04em;
+  font: italic 850 6.4em/0.88 var(--font);
+  letter-spacing: -0.015em;
+}
+
+.layout {
+  color: var(--amber);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1em 1.4em;
+  margin: 1.8em 0 1.4em;
+}
+
+.fact b {
+  font: 700 3em/0.9 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.fact span {
+  margin-left: 0.3em;
+  font-size: 1.35em;
+}
+
+.fact i {
+  display: block;
+  font: 400 1.2em/1.2 var(--font);
+  color: var(--haze);
+}
+
+.record {
+  font-size: 1.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.go {
+  pointer-events: auto;
+  margin-top: 1em;
+  padding: 0.42em 1.5em 0.5em;
+  border: 0;
+  background: var(--ember);
+  color: #fff;
+  font: italic 750 2.1em/1 var(--font);
+  cursor: pointer;
+  clip-path: polygon(0.42em 0, 100% 0, calc(100% - 0.42em) 100%, 0 100%);
+}
+
+.go:hover {
+  background: #ff7250;
+}
+
+.tabs {
+  position: absolute;
+  right: 4.5vw;
+  bottom: 6vh;
+  display: flex;
+  gap: 0.4em;
+}
+
+.tab {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.5em 0.9em;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: var(--ink-soft);
+  color: var(--haze);
+  font: 600 1.45em/1 var(--font);
+  cursor: pointer;
+}
+
+.tab i {
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--cream);
+  border-color: var(--amber);
+}
+
+.tab:focus-visible,
+.go:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
+.help {
+  position: absolute;
+  right: 4.5vw;
+  top: 5vh;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.12em 0.8em;
+  margin: 0;
+  font-size: 1.25em;
+}
+
+.help dt {
+  text-align: right;
+}
+
+.help dd {
+  margin: 0;
+  color: var(--haze);
+}
+
+/* ---------------------------------------------------------------------- hud */
+
+.hud {
+  position: absolute;
+  inset: 0;
+  text-shadow: 0 1px 3px #0009;
+}
+
+.times {
+  position: absolute;
+  left: 2.6vw;
+  top: 3.4vh;
+  display: grid;
+  gap: 0.1em;
+}
+
+.times .row {
+  display: grid;
+  grid-template-columns: 4.6em auto;
+  align-items: baseline;
+  font-size: 1.35em;
+}
+
+.times span {
+  color: var(--cream);
+  opacity: 0.82;
+}
+
+.times b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.times .now b {
+  font: italic 750 1.9em/1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.times .best b {
+  color: var(--amber);
+}
+
+.map {
+  position: absolute;
+  right: 2.4vw;
+  top: 3vh;
+  width: 13em;
+}
+
+.map svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.map path {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.map .halo {
+  stroke: #17121f99;
+  stroke-width: 40;
+}
+
+.map .road {
+  stroke: var(--cream);
+  stroke-width: 15;
+}
+
+.map .line {
+  stroke: var(--ember);
+  stroke-width: 12;
+}
+
+.map .me {
+  fill: var(--ember);
+  stroke: #fff;
+  stroke-width: 9;
+  r: 25px;
+}
+
+.message {
+  position: absolute;
+  left: 50%;
+  top: 19vh;
+  transform: translateX(-50%);
+  font: italic 750 2.6em/1 var(--font);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.message.on {
+  opacity: 1;
+}
+
+.cluster {
+  position: absolute;
+  right: 2.4vw;
+  bottom: 3vh;
+  width: 14.5em;
+  height: 14.5em;
+}
+
+.dial svg {
+  width: 100%;
+  height: 100%;
+}
+
+.dial .face {
+  fill: #17121f9e;
+}
+
+.dial .scale {
+  fill: none;
+  stroke: var(--cream);
+  stroke-width: 1.6;
+}
+
+.dial .red {
+  fill: none;
+  stroke: var(--ember);
+  stroke-width: 6;
+}
+
+.dial .tick {
+  stroke: var(--cream);
+  stroke-width: 1.4;
+}
+
+.dial .tick.major {
+  stroke-width: 2.6;
+}
+
+.dial .tick.hot {
+  stroke: var(--ember);
+}
+
+.dial text {
+  fill: var(--cream);
+  font: 650 17px/1 var(--font);
+  text-anchor: middle;
+}
+
+.dial text.hot {
+  fill: var(--ember);
+}
+
+.dial .needle {
+  fill: var(--amber);
+}
+
+.dial.shift .face {
+  fill: #7a2416c9;
+}
+
+.readout {
+  position: absolute;
+  right: 0.9em;
+  bottom: 0.35em;
+  text-align: right;
+  line-height: 0.8;
+}
+
+.speed {
+  font: italic 800 4.3em/0.8 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  display: block;
+  margin-top: 0.35em;
+  font-size: 1.15em;
+}
+
+.gearbox {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+
+.gear {
+  display: block;
+  font: 800 2.7em/0.9 var(--font);
+}
+
+.mode {
+  font-size: 0.95em;
+  white-space: nowrap;
+}

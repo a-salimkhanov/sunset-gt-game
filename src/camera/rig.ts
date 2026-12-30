@@ -1,0 +1,84 @@
+import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { S, type CarState } from '../core/carstate';
+import { clamp, wrapAngle } from '../core/math';
+import type { CarSpec } from '../sim/spec';
+
+export const VIEWS = ['chase', 'hood'] as const;
+export type View = (typeof VIEWS)[number];
+
+const q = new Quaternion();
+const fwd = new Vector3();
+const up = new Vector3();
+const pos = new Vector3();
+const look = new Vector3();
+const m = new Matrix4();
+const WORLD_UP = new Vector3(0, 1, 0);
+
+/** Follows a CarState, so it works the same for a live car and for a replay. */
+export class CameraRig {
+  view: View = 'chase';
+  private yaw = 0;
+  private pitch = 0;
+  private height = 0;
+  private lastSpeed = 0;
+  private pull = 0;
+  private fresh = true;
+
+  constructor(readonly camera: PerspectiveCamera) {}
+
+  cycle(): View {
+    this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length];
+    this.fresh = true;
+    return this.view;
+  }
+
+  /** Skip smoothing on the next update, e.g. after a reset. */
+  cut(): void {
+    this.fresh = true;
+  }
+
+  update(state: CarState, spec: CarSpec, dt: number): void {
+    const { camera } = this;
+    q.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
+    fwd.set(0, 0, 1).applyQuaternion(q);
+    up.set(0, 1, 0).applyQuaternion(q);
+    pos.set(state[S.x], state[S.y], state[S.z]);
+    const speed = state[S.speed];
+    const accel = dt > 0 ? (speed - this.lastSpeed) / dt : 0;
+    this.lastSpeed = speed;
+    this.pull += (clamp(accel, -10, 7) - this.pull) * Math.min(1, dt * 4);
+
+    const heading = Math.atan2(fwd.x, fwd.z);
+    if (this.view === 'hood') {
+      camera.position.copy(pos).addScaledVector(up, spec.body.height * 0.76 - spec.cgHeight).addScaledVector(fwd, 0.42);
+      look.copy(camera.position).add(fwd).addScaledVector(up, -0.045);
+      m.lookAt(camera.position, look, up);
+      camera.quaternion.setFromRotationMatrix(m);
+      camera.fov = 66 + clamp(speed * 0.12, 0, 7);
+    } else {
+      // Look between where the car points and where it goes, so slides are visible.
+      const hs = Math.hypot(state[S.vx], state[S.vz]);
+      let target = heading;
+      if (hs > 4 && speed > 0) target += wrapAngle(Math.atan2(state[S.vx], state[S.vz]) - heading) * 0.55;
+      const slope = Math.asin(clamp(fwd.y, -1, 1));
+      if (this.fresh) {
+        this.yaw = target;
+        this.pitch = slope;
+        this.height = pos.y;
+      }
+      this.yaw += wrapAngle(target - this.yaw) * (1 - Math.exp(-dt * 7.5));
+      this.pitch += (slope - this.pitch) * (1 - Math.exp(-dt * 4));
+      this.height += (pos.y - this.height) * (1 - Math.exp(-dt * 18));
+      const dist = 5.1 + clamp(speed * 0.012, 0, 0.8) + this.pull * 0.045;
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+      const base = this.height - spec.cgHeight;
+      camera.position.set(pos.x - sy * dist, base + 1.72 - Math.sin(this.pitch) * dist, pos.z - cy * dist);
+      look.set(pos.x + sy * 4, base + 0.86 + Math.sin(this.pitch) * 4, pos.z + cy * 4);
+      m.lookAt(camera.position, look, WORLD_UP);
+      camera.quaternion.setFromRotationMatrix(m);
+      camera.fov = 52 + clamp(speed * 0.2, 0, 13);
+    }
+    this.fresh = false;
+    camera.updateProjectionMatrix();
+  }
+}
