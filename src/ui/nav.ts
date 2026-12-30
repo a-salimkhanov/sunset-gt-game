@@ -105,7 +105,9 @@ export class Nav {
       return true;
     }
     const next = this.nearest(a);
-    if (next) this.to(next);
+    // A list whose choice changes the page is entered at its choice, or a way back to it would choose something else.
+    const chosen = next && items.get(next)?.calm && !items.get(this.current)?.calm ? next.parentElement?.querySelector<HTMLElement>(':scope > .on[data-k]') : null;
+    if (next) this.to(chosen ?? next);
     return true;
   }
 

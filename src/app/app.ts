@@ -31,7 +31,7 @@ import { createModules } from './modules';
 import { Venue } from './venue';
 
 export interface Settings {
-  /** Car of the last free drive. */
+  /** Car of the quick race and the free drive. */
   car: string;
   automatic: boolean;
   tractionControl: number;

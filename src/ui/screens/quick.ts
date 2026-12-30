@@ -35,7 +35,7 @@ export class QuickScreen extends Screen {
   }
 
   override enter(): void {
-    this.front.app.showroom.pose({ y: 0.06 });
+    this.front.app.showroom.pose({ x: -0.07, y: 0.04, dist: 13 });
     this.present();
   }
 
@@ -48,6 +48,7 @@ export class QuickScreen extends Screen {
   private pick(i: number): void {
     if (i === this.index) return;
     this.index = i;
+    this.front.app.change({ car: CARS[i].id });
     this.present();
     this.refresh();
   }
@@ -71,9 +72,18 @@ export class QuickScreen extends Screen {
     const q = T.quick;
     const { track } = front.app.venueOf(setup.track);
     const shape = trackShape(track, 60);
+    /** A value between two arrows. The row itself goes forward, so only the left one needs a click of its own. */
+    const arrows = (value: string, change: (dir: number) => void): HTMLElement => {
+      const less = el('i', {}, '‹');
+      less.addEventListener('click', (e) => {
+        e.stopPropagation();
+        change(-1);
+      });
+      return el('b', {}, less, value, el('i', {}, '›'));
+    };
     const place = (dir: number): void => this.change({ track: turn(TRACKS.map((t) => t.id), setup.track, dir) });
     const choice = (key: string, label: string, value: string, change: ((dir: number) => void) | null): HTMLElement => {
-      const node = el(`button.choice${change ? '' : '.mute'}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, label), el('b', {}, value));
+      const node = el(`button.choice${change ? '' : '.mute'}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, label), change ? arrows(value, change) : el('b', {}, value));
       return change ? item(node, { key, pick: () => change(1), slide: change }) : node;
     };
     const only = (change: (dir: number) => void): ((dir: number) => void) | null => (setup.race ? change : null);
@@ -81,7 +91,7 @@ export class QuickScreen extends Screen {
     return el('section.sheet.setup', {},
       item(el('button.place', { type: 'button', tabindex: '-1' },
         svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}` }, svg('path', { d: shape.d, class: 'casing' }), svg('path', { d: shape.d, class: 'road' })),
-        el('b', {}, track.data.name),
+        arrows(track.data.name, place),
         el('span', {}, `${T.tracks[setup.track]}, ${T.school.distance(track.length)}`)),
       { key: 'track', pick: () => place(1), slide: place }),
       el('div.choices', {},

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { LEVELS } from '../../src/career/arcade';
 import { MAKERS } from '../../src/career/catalog';
 import { allTests } from '../../src/career/licences';
 import { SERIES } from '../../src/career/series';
 import { SLIDERS, SLOTS, stagesOf } from '../../src/career/tune';
 import { CARS } from '../../src/data/cars';
+import { TRACKS } from '../../src/data/tracks';
 import { T, money, plural, stop } from '../../src/ui/strings';
 
 // A missing text would only show as "undefined" on a screen nobody opened.
@@ -25,6 +27,12 @@ describe('Texts', () => {
   it('describe every series and licence test', () => {
     for (const s of SERIES) expect(T.races.series[s.id], s.id).toHaveLength(2);
     for (const t of allTests()) expect(T.school.tests[t.id], t.id).toHaveLength(2);
+  });
+
+  it('describe every track and level, and every series is announced with its licence', () => {
+    for (const t of TRACKS) expect(T.tracks[t.id], t.id).toBeTruthy();
+    expect(T.quick.levels).toHaveLength(LEVELS.length);
+    for (const s of SERIES) if (s.licence) expect(T.school.opens[s.licence - 1], s.id).toContain(T.races.series[s.id][0]);
   });
 
   it('count in Russian and end sentences once', () => {

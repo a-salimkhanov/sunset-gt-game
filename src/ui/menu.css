@@ -752,22 +752,15 @@
     font-size: 1.6em;
   }
 
-  .setup .choice:not(.mute) b::before,
-  .setup .choice:not(.mute) b::after,
-  .place b::before,
-  .place b::after {
-    content: '‹';
+  .setup b i {
     display: inline-block;
-    width: 0.8em;
+    width: 1.1em;
+    margin: -0.3em 0;
+    padding: 0.3em 0;
     font-weight: 700;
     font-style: normal;
+    text-align: center;
     color: var(--ember);
-  }
-
-  .setup .choice:not(.mute) b::after,
-  .place b::after {
-    content: '›';
-    text-align: right;
   }
 
   .setup .choice.mute {
@@ -776,7 +769,7 @@
   }
 
   .setup .choice.mute b {
-    padding: 0 0.8em;
+    padding: 0 1.1em;
   }
 
   .setup .btn {
@@ -1345,7 +1338,7 @@
     vertical-align: -0.08em;
   }
 
-  .sheet .big {
+  .sheet p.big {
     font: italic 800 2.1em/1.1 var(--font);
     color: #b8401f;
   }
@@ -1456,7 +1449,7 @@
   .stage.cur span,
   .stage.cur em,
   .stage.cur strong,
-  .group.cur span,
+  .group.cur span:not(.plate),
   .choice.cur b {
     color: var(--amber);
   }

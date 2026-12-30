@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Career, openCareer, startCareer } from '../../src/career/career';
-import { offer } from '../../src/career/catalog';
+import { offer, paintsOf } from '../../src/career/catalog';
 import { simulate } from '../../src/career/economy';
 import { LICENCES, medalTimes } from '../../src/career/licences';
 import { market, sellPrice } from '../../src/career/market';
@@ -8,6 +8,7 @@ import { SERIES, broken, fieldOf, hasTurbo, prizeFor } from '../../src/career/se
 import { START_CREDITS, newCareer, restore, type OwnedCar } from '../../src/career/state';
 import { horsepower, tune } from '../../src/career/tune';
 import { CARS, carById } from '../../src/data/cars';
+import { TRACKS } from '../../src/data/tracks';
 import { lineOf } from '../helpers';
 
 const owned = (model: string, extra: Partial<OwnedCar> = {}): OwnedCar => ({
@@ -256,6 +257,18 @@ describe('saved game', () => {
     expect(again.career!.spec(again.career!.car!)).toEqual(c.spec(c.car!));
   });
 
+  it('opens a career from before the night series: everything won is still there, and the new series wait', () => {
+    const night = ['lights', 'midnight'];
+    const old = newCareer(3);
+    const won = SERIES.filter((s) => !night.includes(s.id)).flatMap((s) => s.rounds.map((r) => r.id));
+    const state = { ...old, credits: 4321, cars: [owned('vela', { uid: 'c1' })], current: 'c1', nextCar: 2, rounds: Object.fromEntries(won.map((id) => [id, { best: 1, runs: 2 }])), bonuses: ['sunday', 'big'] };
+    store.set('sunset-gt.career', JSON.stringify(state));
+    const { career, damaged } = openCareer();
+    expect(damaged).toBe(false);
+    expect(career!.state).toEqual(state);
+    for (const s of SERIES) expect(career!.won(s), s.id).toBe(night.includes(s.id) ? 0 : s.rounds.length);
+  });
+
   it('starts clean when there is nothing', () => {
     expect(openCareer()).toEqual({ career: null, damaged: false });
   });
@@ -291,6 +304,19 @@ describe('saved game', () => {
     expect(state.tests).toEqual({});
     expect(state.rounds).toEqual({ 'sunday.1': { best: 1, runs: 2 } });
     expect(() => new Career(state).spec(state.cars[1])).not.toThrow();
+  });
+});
+
+describe('the night series', () => {
+  const night = SERIES.filter((s) => s.rounds.some((r) => r.track));
+
+  it('one opens with licence B, one with A, every round in the city', () => {
+    expect(night.map((s) => [s.id, s.licence])).toEqual([['lights', 1], ['midnight', 2]]);
+    for (const s of night) for (const r of s.rounds) expect(TRACKS.map((t) => t.id)).toContain(r.track);
+  });
+
+  it('the prize car comes in a colour nobody sells', () => {
+    for (const s of night) if (s.prizeCar) expect(paintsOf(carById(s.prizeCar.model)).map((p) => p.color)).not.toContain(s.prizeCar.paint);
   });
 });
 
