@@ -188,12 +188,12 @@ describe('director', () => {
 });
 
 it('no tripod stands with a sign in front of the lens, even one the sight line just misses', () => {
-  const look = (name: string, aside: number, ahead: number): boolean => {
+  const look = (name: string, aside: number, ahead: number, up = 1.6): boolean => {
     const world = new Group(), sign = new Mesh(new PlaneGeometry(1.24, 1.24), new MeshBasicMaterial({ side: DoubleSide }));
     sign.name = name;
     // Seen from behind.
     sign.rotation.y = 0.2;
-    sign.position.set(aside, 1.6, ahead);
+    sign.position.set(aside, up, ahead);
     world.add(sign);
     world.updateMatrixWorld(true);
     return sightLine(world)({ x: 0, y: 1.7, z: 0, s: 0, lateral: 0 }, 0, 0.9, 60);
@@ -203,9 +203,16 @@ it('no tripod stands with a sign in front of the lens, even one the sight line j
   // 14 m from a long lens a sign takes a quarter of the picture.
   expect(look('plates', -1.7, 14)).toBe(false);
   expect(look('plates', 1.7, 14)).toBe(false);
+  // With others around the car the picture is twice as wide, and the car keeps to one side of the road.
+  expect(look('plates', -3.2, 14)).toBe(false);
+  expect(look('plates', 3.2, 14)).toBe(false);
+  // Above the line to the car or below it, but still in the picture.
+  expect(look('plates', 3.2, 22, 2.4)).toBe(false);
+  expect(look('plates', 3.2, 22, -0.4)).toBe(false);
+  expect(look('plates', 3.2, 22, 5)).toBe(true);
   // Outside of the picture, or so far away that it is small.
   expect(look('plates', 1.4, 2)).toBe(true);
-  expect(look('plates', -3, 14)).toBe(true);
+  expect(look('plates', -5.4, 14)).toBe(true);
   expect(look('plates', 2, 40)).toBe(true);
   expect(look('rail', 0.9, 14)).toBe(true);
 });
