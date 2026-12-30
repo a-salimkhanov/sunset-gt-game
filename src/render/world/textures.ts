@@ -4,9 +4,9 @@ import { makeRng } from '../../core/math';
 const FONT = '"Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif';
 
 /** Small textures painted in code at start-up. Nothing is loaded from the network. */
-type Paint = (c: CanvasRenderingContext2D, w: number, h: number, rng: () => number) => void;
+export type Paint = (c: CanvasRenderingContext2D, w: number, h: number, rng: () => number) => void;
 
-function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
+export function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -22,7 +22,7 @@ function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 
 }
 
 /** Same, for textures with lettering: painted again once the web font has arrived. */
-function lettered(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
+export function lettered(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
   const t = texture(w, h, seed, paint, anisotropy);
   // The "1999" look halves most textures again and again; letters have to stay readable.
   t.userData.retroTexels = 512;
@@ -36,7 +36,7 @@ function lettered(w: number, h: number, seed: number, paint: Paint, anisotropy =
 }
 
 /** Tileable speckle: `n` dots of `size` px with brightness spread around a base colour. */
-function speckle(c: CanvasRenderingContext2D, w: number, h: number, rng: () => number, n: number, size: number, base: [number, number, number], spread: number): void {
+export function speckle(c: CanvasRenderingContext2D, w: number, h: number, rng: () => number, n: number, size: number, base: [number, number, number], spread: number): void {
   for (let i = 0; i < n; i++) {
     const k = 1 + (rng() - 0.5) * spread;
     c.fillStyle = `rgb(${base.map((v) => Math.max(0, Math.min(255, v * k))).join(',')})`;
