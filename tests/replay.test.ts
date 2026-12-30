@@ -1,12 +1,15 @@
 import { DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { S, makeCarState } from '../src/core/carstate';
+import { carById } from '../src/data/cars';
 import { trackById } from '../src/data/tracks';
 import { sightLine } from '../src/replay/cameraman';
 import { Director, Operator, Scout, kindOf, onTripod, scenesOf, spotsFor, type ShotKind } from '../src/replay/director';
 import { ImpactLog, type Impact } from '../src/replay/impacts';
 import { PACES, Playback, SCRUB, TAP } from '../src/replay/playback';
 import { StateRecorder } from '../src/replay/recorder';
+import { gravelKit } from '../src/sim/gravel';
+import { World } from '../src/sim/world';
 import { Track, makeFrame } from '../src/track/track';
 
 const track = new Track(trackById('amber-pass'));
@@ -299,6 +302,28 @@ describe('recording', () => {
     for (const u of [2.1, 2.4, 2.6, 2.9]) expect([2, 300]).toContain(r.sample(0, u / 30, out)[S.x]);
   });
 
+  it('keeps the dirt a car had at every moment, and a real car gets it on gravel only', () => {
+    const track = new Track(trackById('birch-hollow')), sim = new World(track), car = sim.addCar(gravelKit(carById('fjell'))), p = { x: 0, y: 0, z: 0 };
+    const r = new StateRecorder(1, 30), out = makeCarState(), seen: number[] = [], tarmac = trackById('birch-hollow').tarmac![0];
+    const drive = (from: number, ticks: number, at: number): void => {
+      track.point(from, 0, p);
+      car.place(track, p.x, p.z, track.yawAt(from), from);
+      for (let i = 0; i < ticks; i++) {
+        car.controls.throttle = 1;
+        sim.step();
+        r.record(at + i, (_, data, offset) => car.writeState(data, offset));
+        seen.push(car.dirt);
+      }
+    };
+    drive(480, 600, 0);
+    const after = car.dirt;
+    expect(after).toBeGreaterThan(0.005);
+    expect(r.sample(0, 0, out)[S.dirt]).toBeLessThan(after * 0.1);
+    expect(r.sample(0, 596 / 120, out)[S.dirt]).toBeCloseTo(seen[596], 6);
+    expect(r.sample(0, 300 / 120, out)[S.dirt]).toBeCloseTo(seen[300], 6);
+    drive((tarmac.from + tarmac.to) / 2, 120, 600);
+    expect(car.dirt).toBeCloseTo(after, 5);
+  });
   it('keeps contacts in order and finds those of one frame', () => {
     const log = new ImpactLog(), out: Impact[] = [];
     const hit = (time: number, speed: number, car = 0): void => void log.add({ type: 'impact', car, x: 0, y: 0, z: 0, impulse: 1, speed, with: 'barrier' }, time);
