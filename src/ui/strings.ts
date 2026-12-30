@@ -94,7 +94,7 @@ export const T = {
     laps: 'Круги',
     go: 'На старт',
     goFree: 'На трассу',
-    change: 'Сменить машину',
+    change: 'Другой заезд',
     best: (name: string): string => `Лучший круг на ${name}`,
   },
 
@@ -413,6 +413,8 @@ export const T = {
     toFinish: 'До финиша',
     inZone: 'Стой здесь!',
     ready: 'Жми газ, время пойдёт само',
+    keys: 'Газ W или ↑, руль A и D',
+    stuck: 'R вернёт на трассу',
   },
 
   results: {

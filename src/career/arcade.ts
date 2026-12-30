@@ -46,7 +46,8 @@ export function readSetup(raw: unknown): QuickSetup {
   return {
     track: TRACKS.some((t) => t.id === r.track) ? (r.track as string) : HOME_TRACK,
     race: r.race !== false,
-    level: LEVELS[r.level as number] ? (r.level as number) : 1,
+    // Whoever opens it for the first time starts on easy: a first race lost by a mile is the last one.
+    level: LEVELS[r.level as number] ? (r.level as number) : 0,
     rivals: Number.isInteger(r.rivals) ? Math.min(MAX_RIVALS, Math.max(1, r.rivals as number)) : MAX_RIVALS,
     laps: LAPS.includes(r.laps as number) ? (r.laps as number) : 2,
     paints,

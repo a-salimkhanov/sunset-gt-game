@@ -7,6 +7,7 @@ import { LICENCES, TestRun, medalTimes, schoolCar, type LicenceTest } from '../c
 import { TestMarkers } from '../career/markers';
 import { mix } from '../career/random';
 import { gridOf, type Round, type Series } from '../career/series';
+import { save } from '../core/storage';
 import { HOME_TRACK, trackById } from '../data/tracks';
 import type { RaceRules } from '../game/race';
 import type { Entry } from '../game/session';
@@ -60,6 +61,8 @@ export abstract class RaceJob implements Job {
     if (this.outcome || race?.phase !== 'finished') return;
     this.outcome = this.flag(ctx, race.standings.find((st) => st.index === 0)!.position);
     this.wait = FLAG_PAUSE;
+    // From now on the grid no longer explains the keys.
+    save('raced', true);
   }
 
   onFrame(ctx: SessionContext, dt: number): void {

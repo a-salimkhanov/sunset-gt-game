@@ -1,4 +1,5 @@
 import { S } from '../core/carstate';
+import { load } from '../core/storage';
 import { formatTime } from '../game/laps';
 import { hundredths, type TestRun } from '../career/licences';
 import type { Participant, Session } from '../game/session';
@@ -27,6 +28,9 @@ const TEXT_PERIOD = 0.045;
 
 /** Seconds the green lamps stay after the start. */
 const GREEN = 1.3;
+
+/** Whoever stands still for this long, s, does not know what to press. */
+const IDLE = 4;
 
 interface RaceBlock {
   session: Session;
@@ -72,6 +76,8 @@ export class Hud {
   private aimText = '';
   private clockAt = -1;
   private raceBlock: RaceBlock | null = null;
+  /** Seconds the player has been standing still. */
+  private idle = 0;
 
   constructor() {
     const row = (label: string, value: HTMLElement, cls = ''): HTMLElement => el(`div.row${cls}` as 'div', {}, el('span', {}, label), value);
@@ -132,6 +138,7 @@ export class Hud {
     this.message.classList.remove('on');
     this.messageLeft = 0;
     this.raceBlock = null;
+    this.idle = 0;
     this.times.hidden = false;
     this.times.classList.remove('short');
     this.raceBox.hidden = this.testBox.hidden = this.lamps.hidden = this.aim.hidden = true;
@@ -153,6 +160,7 @@ export class Hud {
     this.times.classList.add('short');
     this.raceBox.hidden = this.lamps.hidden = false;
     this.updateRace(this.raceBlock);
+    if (!load('raced', false)) this.say(T.hud.keys, session.race.rules.countdown);
   }
 
   private updateRace(block: RaceBlock): void {
@@ -228,6 +236,16 @@ export class Hud {
     this.messageLeft = seconds;
   }
 
+  /** Tells whoever stands still on the road what to press: the keys, or the way out if the gas does not help. A test says it by itself. */
+  private watchIdle({ state, car }: Participant, dt: number): void {
+    const race = this.raceBlock?.session.race;
+    const waits = !this.testBox.hidden || (race && race.phase !== 'racing');
+    this.idle = waits || Math.abs(state[S.speed]) > 0.5 ? 0 : this.idle + dt;
+    if (this.idle < IDLE) return;
+    this.idle = 0;
+    this.say(car.controls.throttle > 0.3 ? T.hud.stuck : T.hud.keys, IDLE - 1);
+  }
+
   update(me: Participant, dt: number): void {
     const { state, laps, car } = me;
     const deg = DIAL_FROM + (Math.min(state[S.rpm], this.maxRpm) / this.maxRpm) * DIAL_SPAN;
@@ -235,6 +253,7 @@ export class Hud {
     const [mx, my] = this.toMap(state[S.x], state[S.z]);
     this.dot.style.transform = `translate(${mx.toFixed(2)}cqw, ${my.toFixed(2)}cqw)`;
     if (this.messageLeft > 0 && (this.messageLeft -= dt) <= 0) this.message.classList.remove('on');
+    this.watchIdle(me, dt);
     if ((this.textIn -= dt) > 0) return;
     this.textIn = TEXT_PERIOD;
     if (this.raceBlock) this.updateRace(this.raceBlock);

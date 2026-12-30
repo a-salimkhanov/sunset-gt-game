@@ -52,6 +52,8 @@ describe('the last choice', () => {
 
   it('comes back as it was', () => expect(readSetup(JSON.parse(JSON.stringify(choice)))).toEqual(choice));
 
+  it('the first race ever is on easy', () => expect(readSetup(null).level).toBe(0));
+
   it.each([null, 7, 'x', [], { track: 'moon', race: 'yes', level: 9, rivals: -4, laps: 1e9, paints: { vela: 'url(x)', kart: '#fff' } }, { level: '1', rivals: 2.5, paints: null }])('makes sense of %j', (raw) => {
     const s = readSetup(raw);
     expect(s.track).toBe(HOME_TRACK);
