@@ -206,7 +206,8 @@ export class Tactics {
       for (const o of near) {
         const ahead = o.s[k] - s;
         if (ahead > o.long + gap || ahead < -o.long - 3) continue;
-        const need = o.wide + room;
+        // Ahead of him: a way too narrow for his own brakes (`trafficLimit`) would leave him standing there.
+        const need = o.wide + (o.along > o.long * 0.7 ? Math.max(room, 0.25) : room);
         const side = Math.max(o.lo[k] - y, y - o.hi[k], 0);
         if (side >= need) continue;
         const bite = (need - side) / need;

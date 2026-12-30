@@ -56,10 +56,11 @@ export const distanceOf = (test: LicenceTest, track: Track): number => test.leng
 /** Times of gold, silver and bronze, s. Written by `npm run medals`. */
 export const medalTimes = (id: string): readonly [number, number, number] => (MEDALS as unknown as Record<string, [number, number, number]>)[id] ?? [0, 0, 0];
 
-/** 3 gold, 2 silver, 1 bronze, 0 too slow. */
+/** 3 gold, 2 silver, 1 bronze, 0 too slow. Judged by hundredths, as the clock shows them. */
 export function medalFor(id: string, time: number): number {
   const [gold, silver, bronze] = medalTimes(id);
-  return time <= gold ? 3 : time <= silver ? 2 : time <= bronze ? 1 : 0;
+  const shown = Math.round(time * 100) / 100;
+  return shown <= gold ? 3 : shown <= silver ? 2 : shown <= bronze ? 1 : 0;
 }
 
 /** The school's own car: stock, with an id of its own so that it leaves the player's records alone. */

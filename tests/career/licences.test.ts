@@ -18,6 +18,8 @@ describe.each(allTests().map((t) => [t.id, t] as const))('test %s', (id, test) =
     expect(medalFor(id, silver)).toBe(2);
     expect(medalFor(id, bronze)).toBe(1);
     expect(medalFor(id, bronze + 0.01)).toBe(0);
+    // The clock would show the time of the medal.
+    expect(medalFor(id, gold + 0.004)).toBe(3);
   });
 });
 

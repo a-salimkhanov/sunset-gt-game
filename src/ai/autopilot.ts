@@ -266,7 +266,7 @@ export class Autopilot implements Driver {
     const v = Math.max(0, car.speed);
     this.stumble(car, dt);
     const s = car.ground.s - (this.slip === 'late' ? this.slipSize : 0);
-    let want = Math.min(this.planned(s + v * 0.12), this.planned(s + v * 0.3) + 1.5) * (racing ? this.pace : 1);
+    let want = Math.min(this.planned(s + v * 0.12), this.planned(s + v * 0.3) + 1.5) * (racing || this.cooling > 0 ? this.pace : 1);
     let loose = 0;
     for (const w of car.wheels) if (w.surface === Surface.Grass) loose++;
     if (loose > 2) want = Math.min(want, Math.max(12, want * (1 - 0.07 * loose)));

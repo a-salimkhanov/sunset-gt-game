@@ -49,6 +49,26 @@ it('a car standing at any angle anywhere on the road is seen for what it is', ()
   expect(hits).toBeLessThan(8);
 });
 
+it('the pushiest rival gets past a car that stands anywhere across the width', () => {
+  const spec = carById('nori');
+  for (const [s0, lateral] of [[150, -1.57], [150, 0.39], [3270, -3.46], [3270, -2.48], [4300, -1.57], [4300, 1.44]]) {
+    const s = new Session(track, line, [
+      { spec, driver: { drive: (car) => void (car.controls.brake = 1) } },
+      { spec, driver: new Autopilot(line, spec, 0.85, { aggression: 1, errors: 0, room: 0.1, reaction: 0.1, waver: 0 }) },
+    ]);
+    s.placeAt(0, track.wrap(s0), lateral);
+    s.placeAt(1, track.wrap(s0 - 120), line.offsetAt(s0 - 120));
+    const [parked, rival] = s.participants.map((p) => p.car);
+    rival.launchAt(20);
+    let t = 0;
+    while (t < 20 && track.delta(parked.ground.s, rival.ground.s) < 5) {
+      s.step();
+      t += 1 / 120;
+    }
+    expect(t, `s ${s0} lateral ${lateral}`).toBeLessThan(20);
+  }
+});
+
 it('a player parked across the road does not stop the race', () => {
   const player = carById('fjell');
   const rivals = createRivals({ line, player, pool: CARS, count: 5, difficulty: 0.5, seed: 3 });

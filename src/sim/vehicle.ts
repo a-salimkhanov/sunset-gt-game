@@ -212,10 +212,16 @@ export class Vehicle {
     this.speed = speed;
     this.holding = false;
     for (const w of this.wheels) w.omega = speed / this.spec.wheel.radius;
-    const { ratios } = this.spec.gearbox;
-    this.gear = 1;
-    while (this.gear < ratios.length && this.drivelineRpm(this.gear) > this.spec.engine.redlineRpm * 0.85) this.gear++;
+    this.gear = this.fittingGear();
     this.engineOmega = Math.max(this.drivelineRpm(this.gear), this.spec.engine.idleRpm) * RPM_TO_RAD;
+  }
+
+  /** Lowest forward gear the engine can take at this speed. */
+  private fittingGear(): number {
+    const { ratios } = this.spec.gearbox;
+    let gear = 1;
+    while (gear < ratios.length && this.drivelineRpm(gear) > this.spec.engine.redlineRpm * 0.85) gear++;
+    return gear;
   }
 
   /** Total ratio crank : wheel. */
@@ -269,8 +275,13 @@ export class Vehicle {
       return;
     }
 
-    if (this.gear <= 0) {
+    if (this.gear < 0) {
       if (c.shiftUp && slow) this.shift(1);
+      return;
+    }
+    // Neutral is left over from the manual box. An automatic would never get out of it.
+    if (this.gear === 0) {
+      this.shift(this.fittingGear());
       return;
     }
     if (c.shiftDown && slow) {

@@ -198,6 +198,19 @@ it('manual gearbox: shifts on request, refuses an over-rev, reaches reverse', ()
   expect(car.speed).toBeLessThan(-2);
 });
 
+it('an automatic gearbox gets out of the neutral the manual one was left in', () => {
+  for (const speed of [0, 40]) {
+    const { world, car } = rig(carById('vela'), undefined, { automatic: false });
+    car.launchAt(speed);
+    car.gear = 0;
+    car.assists.automatic = true;
+    car.controls.throttle = 1;
+    for (let i = 0; i < 360; i++) world.step();
+    expect(car.speed).toBeGreaterThan(speed + 4);
+    expect(car.drivelineRpm(car.gear)).toBeLessThan(car.spec.engine.limiterRpm * 1.02);
+  }
+});
+
 it('emits shift, skid and surface events', () => {
   const { world, car } = rig(carById('vela'), new PlaneGround(0, (_x, z) => (z > 30 ? Surface.Grass : Surface.Asphalt)));
   const seen = new Set<string>();
