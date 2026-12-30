@@ -12,6 +12,8 @@ export enum Surface {
   Asphalt = 0,
   Kerb = 1,
   Grass = 2,
+  /** Road of a dirt track: loose stones on hard ground. */
+  Gravel = 3,
 }
 
 /** Filled by GroundQuery.sample. Reused, so copy what you need to keep. */

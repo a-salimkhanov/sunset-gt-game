@@ -3,7 +3,7 @@ import {
   type Quat, type Vec3,
 } from '../core/math';
 import type { AxleSpec, CarSpec, TireSpec } from './spec';
-import { SURFACES, pacejka, pacejkaB } from './tire';
+import { SURFACES, gripOn, pacejka, pacejkaB } from './tire';
 import {
   AIR_DENSITY, GRAVITY, SIM_DT, SUBSTEPS, Surface, makeControls, makeGroundSample,
   type Assists, type CarControls, type EmitEvent, type GroundQuery, type GroundSample,
@@ -52,8 +52,11 @@ export interface WheelState {
   skidding: boolean;
 }
 
+/** A clean car is two thirds as dirty as it gets after this many metres of gravel. */
+const DIRT_LENGTH = 4000;
+
 /** Flat snapshot layout used by replays. See writeState. */
-export const STATE_SIZE = 3 + 4 + 3 + 6 + 4 * 6 + 1;
+export const STATE_SIZE = 3 + 4 + 3 + 6 + 4 * 6 + 2;
 
 export class Vehicle {
   readonly pos: Vec3 = v3();
@@ -95,6 +98,8 @@ export class Vehicle {
   holding = false;
   /** Share of the oncoming air taken away by a car in front, 0 in clean air. World sets it every step. */
   draft = 0;
+  /** How dirty the car is, 0..1. Looks only. It comes off when a session starts anew, not when the car is put back on the road. */
+  dirt = 0;
 
   private readonly wheelGround: GroundSample[] = [0, 1, 2, 3].map(makeGroundSample);
   private readonly driveShare: number[];
@@ -251,6 +256,9 @@ export class Vehicle {
     this.accelLat += (ax * this.left.x + ay * this.left.y + az * this.left.z - this.accelLat) * k;
     this.accelLong += (ax * this.fwd.x + ay * this.fwd.y + az * this.fwd.z - this.accelLong) * k;
     this.updateSkids();
+    let loose = 0;
+    for (const w of this.wheels) if (w.contact && w.surface >= Surface.Grass) loose++;
+    this.dirt += ((1 - this.dirt) * loose * Math.abs(this.speed) * SIM_DT) / (4 * DIRT_LENGTH);
   }
 
   // ------------------------------------------------------------------ gearbox
@@ -541,7 +549,7 @@ export class Vehicle {
     const sy = (w.slipY + 0.08 * vsy * fade) / py;
     const rho = Math.sqrt(sx * sx + sy * sy);
 
-    const mu = t.mu * surf.grip * Math.max(0.4, 1 - t.loadSensitivity * (w.load / this.nominalLoad - 1));
+    const mu = t.mu * gripOn(w.surface, t) * Math.max(0.4, 1 - t.loadSensitivity * (w.load / this.nominalLoad - 1));
     const k = rho > 1e-6 ? (mu * w.load * pacejka(rho, t.shape, b)) / rho : 0;
     w.fx = k * sx * t.longGrip;
     w.fy = k * sy;
@@ -744,5 +752,6 @@ export class Vehicle {
       out.set([w.spin, w.steer, w.travel, w.slide, w.contact ? w.surface : -1, w.omega], o + 16 + i * 6);
     }
     out[o + 40] = this.draft;
+    out[o + 41] = this.dirt;
   }
 }

@@ -1,6 +1,7 @@
 import { clamp, lerp, makeRng, saturate, smoothstep, wrapAngle } from '../core/math';
 import type { Driver, Surroundings } from '../core/driver';
 import type { CarSpec } from '../sim/spec';
+import { gripOn } from '../sim/tire';
 import { GRAVITY, Surface } from '../sim/types';
 import type { Vehicle } from '../sim/vehicle';
 import type { RacingLine } from '../track/line';
@@ -149,7 +150,12 @@ export class Autopilot implements Driver {
 
   /** Cornering force the front tyres hold at this speed, m/s². A racing car is pressed to the road by the air as well, less so in the wake of another. */
   private hold(car: Vehicle, draft = car.draft): number {
-    return (GRAVITY + this.press * (1 - 0.4 * draft) * car.speed * car.speed) * car.spec.tires.front.mu;
+    return (GRAVITY + this.press * (1 - 0.4 * draft) * car.speed * car.speed) * car.spec.tires.front.mu * this.footing(car);
+  }
+
+  /** Grip of the road he is on as a share of dry asphalt. Grass does not count: he is on his way off it. */
+  private footing(car: Vehicle): number {
+    return car.wheels.some((w) => w.surface === Surface.Gravel) ? gripOn(Surface.Gravel, car.spec.tires.front) : 1;
   }
 
   // ------------------------------------------------------------------ choosing a way

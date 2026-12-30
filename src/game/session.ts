@@ -91,6 +91,7 @@ export class Session {
   /** Runs the same race again from the grid, or voids the lap in free practice. Best laps stay. */
   restart(): void {
     for (const p of this.participants) {
+      p.car.dirt = 0;
       this.toGrid(p.index);
       p.laps.restart();
       p.lapEvent = null;

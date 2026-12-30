@@ -36,6 +36,8 @@ export interface TireSpec {
   relaxLong: number;
   relaxLat: number;
   rollingResistance: number;
+  /** Grip on gravel relative to a road tyre, 1 when left out. */
+  gravel?: number;
 }
 
 export interface DifferentialSpec {
@@ -56,6 +58,10 @@ export interface CarSpec {
   /** GLB under public/models, and the default paint, #rrggbb. */
   model: string;
   paint: string;
+  /** Set up for a dirt track by `gravelKit`: other tyres and springs, more ground clearance. */
+  kit?: 'gravel';
+  /** How much higher than from the factory the body stands, m. Physics has it in `cgHeight` and `clearance` already; the view needs it to raise the body. */
+  lift?: number;
 
   /** Kerb mass with driver, kg. */
   mass: number;

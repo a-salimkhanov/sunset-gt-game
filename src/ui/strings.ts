@@ -87,6 +87,7 @@ export const T = {
   tracks: {
     'amber-pass': 'Горная дорога на закате',
     'neon-bay': 'Ночной город у воды',
+    'birch-hollow': 'Гравий в осеннем лесу',
   } as Record<string, string>,
 
   quick: {

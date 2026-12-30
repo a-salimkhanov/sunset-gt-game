@@ -25,6 +25,10 @@ export interface TrackData {
   maxBank: number;
   /** Ranges in metres of lap distance. `to` below `from` wraps over the line. */
   tunnels: { from: number; to: number }[];
+  /** What the road is made of, asphalt when left out. A gravel road has no kerbs, and its `runoffs` are gravel as well. */
+  road?: 'gravel';
+  /** Stretches of asphalt on a gravel road. */
+  tarmac?: { from: number; to: number }[];
   /** Paved run-off beyond the edge of the road: `width` metres of asphalt, tapered at both ends. */
   runoffs?: { from: number; to: number; side: 'left' | 'right'; width: number }[];
   /** Distance of the start line from the spline origin, m. */

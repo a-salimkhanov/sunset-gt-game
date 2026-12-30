@@ -1,5 +1,6 @@
 import type { CarSpec } from '../sim/spec';
-import { AIR_DENSITY, GRAVITY } from '../sim/types';
+import { gripOn } from '../sim/tire';
+import { AIR_DENSITY, GRAVITY, Surface } from '../sim/types';
 import type { Path } from '../track/line';
 
 const MAX_SPEED = 95;
@@ -51,7 +52,9 @@ export class SpeedPlan {
   constructor(readonly path: Path, spec: CarSpec, skill = 0.88) {
     const { track } = path;
     const N = track.count;
-    const mu = Math.min(spec.tires.front.mu, spec.tires.rear.mu) * skill * 0.93;
+    const dry = Math.min(spec.tires.front.mu, spec.tires.rear.mu) * skill * 0.93;
+    const gravel = dry * Math.min(gripOn(Surface.Gravel, spec.tires.front), gripOn(Surface.Gravel, spec.tires.rear));
+    const mus = Float64Array.from(track.gravel, (g) => (g > 0.5 ? gravel : dry));
     const v = new Float64Array(N);
     const power = wheelPower(spec);
     const traction = spec.layout === 'AWD' ? 0.62 : 0.42;
@@ -62,24 +65,24 @@ export class SpeedPlan {
       const k = Math.abs(path.curvature[i]);
       // Bank helps when the road leans into the corner.
       const lean = -track.bank[i] * Math.sign(path.curvature[i]);
-      const hold = Math.max(k - mu * press, 1e-5);
-      v[i] = Math.min(MAX_SPEED, Math.sqrt(((mu + lean) * GRAVITY) / hold));
+      const hold = Math.max(k - mus[i] * press, 1e-5);
+      v[i] = Math.min(MAX_SPEED, Math.sqrt(((mus[i] + lean) * GRAVITY) / hold));
     }
-    const grip = (speed: number): number => mu * (GRAVITY + press * speed * speed);
+    const grip = (i: number, speed: number): number => mus[i] * (GRAVITY + press * speed * speed);
     const spare = (i: number, speed: number): number => {
-      const lat = (speed * speed * Math.abs(path.curvature[i])) / grip(speed);
+      const lat = (speed * speed * Math.abs(path.curvature[i])) / grip(i, speed);
       return Math.sqrt(Math.max(0, 1 - lat * lat));
     };
     for (let lap = 0; lap < 2; lap++) {
       for (let i = N - 1; i >= 0; i--) {
         const j = (i + 1) % N;
-        const a = grip(v[j]) * 0.86 * spare(j, v[j]) + GRAVITY * track.grade[i];
+        const a = grip(j, v[j]) * 0.86 * spare(j, v[j]) + GRAVITY * track.grade[i];
         v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * Math.max(a, 0.5) * track.ds * path.stretch[i]));
       }
       for (let i = 0; i < N; i++) {
         const j = (i + 1) % N;
         const drag = (0.5 * AIR_DENSITY * spec.aero.cdA * v[i] * v[i]) / spec.mass;
-        const drive = Math.min(power / (spec.mass * Math.max(v[i], 4)), mu * GRAVITY * traction) * Math.max(0.25, spare(i, v[i]));
+        const drive = Math.min(power / (spec.mass * Math.max(v[i], 4)), mus[i] * GRAVITY * traction) * Math.max(0.25, spare(i, v[i]));
         const a = drive - drag - GRAVITY * track.grade[i];
         v[j] = Math.min(v[j], Math.sqrt(Math.max(16, v[i] * v[i] + 2 * a * track.ds * path.stretch[i])));
       }

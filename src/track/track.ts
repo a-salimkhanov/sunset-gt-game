@@ -30,11 +30,13 @@ export interface TrackFrame {
   pavedRight: number;
   /** 0 outside, 1 inside a tunnel. */
   tunnel: number;
+  /** 1 on gravel, 0 on asphalt. In between for a few metres where one becomes the other: for looks, the physics switches in the middle. */
+  gravel: number;
 }
 
 export const makeFrame = (): TrackFrame => ({
   s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0,
-  half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, pavedLeft: 0, pavedRight: 0, tunnel: 0,
+  half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, pavedLeft: 0, pavedRight: 0, tunnel: 0, gravel: 0,
 });
 
 const KERB_HEIGHT = 0.045;
@@ -71,6 +73,7 @@ export class Track implements GroundQuery {
   readonly kerbR: Float64Array;
   readonly pavedL: Float64Array;
   readonly pavedR: Float64Array;
+  readonly gravel: Float64Array;
 
   private readonly f = makeFrame();
 
@@ -120,6 +123,7 @@ export class Track implements GroundQuery {
     this.kerbR = arr();
     this.pavedL = arr();
     this.pavedR = arr();
+    this.gravel = arr();
 
     let k = 0;
     for (let i = 0; i < N; i++) {
@@ -188,6 +192,14 @@ export class Track implements GroundQuery {
       this.kerbL[i] = Math.max(this.kerbL[i], sl[i]);
       this.kerbR[i] = Math.max(this.kerbR[i], sr[i]);
     }
+    if (data.road === 'gravel') {
+      this.gravel.fill(1);
+      for (const r of data.tarmac ?? []) {
+        const len = this.wrap(r.to - r.from);
+        for (let i = 0; i < N; i++) if (this.wrap(i * this.ds - r.from) < len) this.gravel[i] = 0;
+      }
+      for (let i = 0; i < N; i++) if (this.gravel[i]) this.kerbL[i] = this.kerbR[i] = 0;
+    }
     for (const r of data.runoffs ?? []) {
       const len = this.wrap(r.to - r.from);
       const out = r.side === 'left' ? this.pavedL : this.pavedR;
@@ -253,6 +265,7 @@ export class Track implements GroundQuery {
     out.kerbRight = lerp(this.kerbR[i], this.kerbR[j], t);
     out.pavedLeft = lerp(this.pavedL[i], this.pavedL[j], t);
     out.pavedRight = lerp(this.pavedR[i], this.pavedR[j], t);
+    out.gravel = lerp(this.gravel[i], this.gravel[j], t);
     return out;
   }
 
@@ -291,7 +304,7 @@ export class Track implements GroundQuery {
     const kw = this.data.kerbWidth;
     let h = lateral * f.bank;
     let slope = f.bank;
-    let surface = Surface.Asphalt;
+    let surface = f.gravel > 0.5 ? Surface.Gravel : Surface.Asphalt;
     if (a > f.half) {
       const kerb = side > 0 ? f.kerbLeft : f.kerbRight;
       const t = (a - f.half) / kw;

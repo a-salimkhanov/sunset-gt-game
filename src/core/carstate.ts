@@ -18,6 +18,8 @@ export const S = {
   wheelStride: 6,
   /** Share of the drag that a car ahead takes away, 0..0.42. */
   draft: 40,
+  /** How dirty the car is, 0..1. */
+  dirt: 41,
 } as const;
 
 export const W = { spin: 0, steer: 1, travel: 2, slide: 3, /** Surface or -1 in the air. */ surface: 4, omega: 5 } as const;

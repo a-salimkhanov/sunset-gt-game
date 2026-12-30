@@ -12,6 +12,8 @@ export type { WorldView } from './stage';
 const WORLDS: Record<string, WorldBuilder> = {
   'amber-pass': buildPass,
   'neon-bay': buildCity,
+  // A draft: the pass stands in until the dirt track has a world of its own.
+  'birch-hollow': buildPass,
 };
 
 /** Builds what stands around a track. It stays out of sight until `enter`. */
