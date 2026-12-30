@@ -1,6 +1,7 @@
 import type { WebGLRenderer } from 'three';
 import type { RacingLine } from '../../track/line';
 import type { Track } from '../../track/track';
+import { buildBirch } from './birch';
 import { buildCity } from './city';
 import { patchShaders } from './materials';
 import { buildPass } from './pass';
@@ -12,8 +13,7 @@ export type { WorldView } from './stage';
 const WORLDS: Record<string, WorldBuilder> = {
   'amber-pass': buildPass,
   'neon-bay': buildCity,
-  // A draft: the pass stands in until the dirt track has a world of its own.
-  'birch-hollow': buildPass,
+  'birch-hollow': buildBirch,
 };
 
 /** Builds what stands around a track. It stays out of sight until `enter`. */

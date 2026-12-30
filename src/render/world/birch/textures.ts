@@ -59,22 +59,23 @@ export const gravelTexture = (sun: { x: number; z: number }): Texture =>
     const stone = (r: number): void => {
       const x = rng() * w, y = rng() * h, flat = 0.62 + rng() * 0.3, turn = rng() * 3.2, tone = tones[Math.floor(rng() * tones.length)];
       wrapped(c, x, y, r * 3, w, h, () => {
-        c.fillStyle = 'rgba(58,46,40,0.55)';
+        c.fillStyle = 'rgba(72,58,48,0.42)';
         c.beginPath();
-        c.ellipse(-d.x * r * 1.05, -d.y * r * 1.05, r * 1.55, r * 0.85, Math.atan2(d.y, d.x), 0, 7);
+        c.ellipse(-d.x * r * 0.75, -d.y * r * 0.75, r * 1.25, r * 0.85, Math.atan2(d.y, d.x), 0, 7);
         c.fill();
-        c.fillStyle = css(tone, 0.86);
+        c.fillStyle = css(tone, 0.94);
         c.beginPath();
         c.ellipse(0, 0, r, r * flat, turn, 0, 7);
         c.fill();
-        c.fillStyle = css(tone, 1.2, 0.85);
+        c.fillStyle = css(tone, 1.24, 0.9);
         c.beginPath();
         c.ellipse(d.x * r * 0.3, d.y * r * 0.3, r * 0.62, r * flat * 0.55, turn, 0, 7);
         c.fill();
       });
     };
-    for (let i = 0; i < 4200; i++) stone(1.1 + rng() * 1.6);
-    for (let i = 0; i < 620; i++) stone(2.6 + rng() * rng() * 5.5);
+    for (let i = 0; i < 9000; i++) stone(0.9 + rng() * 1.5);
+    for (let i = 0; i < 1500; i++) stone(2 + rng() * 1.8);
+    for (let i = 0; i < 170; i++) stone(3.4 + rng() * rng() * 4);
   }, 8);
 
 /** Autumn grass, wet with dew, a few leaves blown over it. */
