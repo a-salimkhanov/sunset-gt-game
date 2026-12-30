@@ -18,6 +18,7 @@ import { Crowd, planLandmarks } from './landmarks';
 import { ROADSIDE } from './layout';
 import { buildLines, buildPoles, placeLamps } from './lighting';
 import { WetMirror } from './mirror';
+import type { Around } from './lamps';
 import { HAZE, makeEnvironment, makeMirror, makeSky } from './sky';
 import { strollers } from './people';
 import { Site } from './site';
@@ -67,7 +68,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   // A soft light from everywhere times the colour baked into the corners, and one lamp whose shadow moves around the car.
   const lamp = followingSun('#ffffff', 1);
   group.add(sky, lamp, lamp.target, new HemisphereLight('#ffffff', '#ffffff', Math.PI));
-  const here = { r: 0, g: 0, b: 0, share: 0, lamp: null as (typeof lamps.all)[number] | null };
+  const here: Around = { r: 0, g: 0, b: 0, share: 0, lamp: null, row: null };
   const onRoad: Bake = (x, y, z) => {
     lamps.ground(x, y, z, here);
     const sun = 0.85 * here.share, k = 1 / (1 + LAMP_SHARE * sun);
@@ -118,17 +119,37 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   // ------------------------------------------------------------------ cars
 
-  let cars: CarAtNight[] = [];
+  /** Cars of the frame being put together, and of the one before: that is who shines on whom. */
+  let cars: CarAtNight[] = [], before: CarAtNight[] = [];
   const street: Street = {
     meet(car, out: StreetLight) {
       cars.push({ ...car });
       lamps.around(car.x, car.y + 0.6, car.z, here);
-      const { lamp: l, share } = here, k = 0.34 * (1 - 0.7 * share);
-      out.around = [here.r * k, here.g * k, here.b * k];
-      const e = l ? share * (here.r + here.g + here.b) * 0.24 : 0;
-      out.lamp = l ? [e * l.colour[0], e * l.colour[1], e * l.colour[2]] : [0, 0, 0];
-      out.row = [8, 6, 31, 1];
-      out.rowColour = l ? [...l.colour] : [1, 0.7, 0.4];
+      const { lamp: l, row, share } = here, k = 0.34 * (1 - 0.7 * share), e = l ? share * (here.r + here.g + here.b) * 0.24 : 0;
+      let beam = 0;
+      for (const o of before) {
+        const dx = car.x - o.x, dz = car.z - o.z, d = Math.hypot(dx, dz);
+        if (d < 2 || d > 45) continue;
+        const facing = (dx * o.dirX + dz * o.dirZ) / d;
+        if (facing > 0.93) beam += ((facing - 0.93) / 0.07) * Math.exp(-d / 14);
+      }
+      beam = Math.min(0.5, beam * 0.55);
+      out.around[0] = here.r * k + beam;
+      out.around[1] = here.g * k + beam * 0.89;
+      out.around[2] = here.b * k + beam * 0.72;
+      for (let c = 0; c < 3; c++) {
+        out.lamp[c] = l ? e * l.colour[c] : 0;
+        out.rowColour[c] = row ? row.colour[c] : 0;
+      }
+      // The paint mirrors the row of lamps the car passes, each one at the moment it is overhead.
+      if (row) {
+        const dx = row.x - car.x, dz = row.z - car.z, step = row.step ?? 30;
+        out.row[0] = Math.max(2, row.y - car.y - 1);
+        out.row[1] = Math.min(11, Math.max(1.5, Math.abs(dx * car.dirZ - dz * car.dirX)));
+        out.row[2] = step;
+        out.phase = step / 2 - (dx * car.dirX + dz * car.dirZ);
+      }
+      out.row[3] = 1;
     },
   };
   environment.userData.street = street;
@@ -149,6 +170,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     lamp.intensity = (Math.PI * LAMP_SHARE) / lampDir.y;
   };
 
+  const smoke: [number, number, number] = [0, 0, 0];
   const stage = stageOf(renderer, group, air), ahead = new Vector3();
   const eye = new Eye(track, () => 0, ({ s }) => 1.12 - 0.12 * track.tunnelAt(s));
   const reflect = (camera: Camera, width: number, height: number): void => {
@@ -159,6 +181,14 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     group, air, sunDir: glowDir, sky, environment,
     lightAt: () => 0.4,
     sunAt: () => 0,
+    lampsAt(x, y, z) {
+      lamps.around(x, y, z, here);
+      smoke[0] = Math.min(1.1, here.r * 0.4);
+      smoke[1] = Math.min(1.1, here.g * 0.4);
+      smoke[2] = Math.min(1.1, here.b * 0.4);
+      return smoke;
+    },
+    solidAt: (x, y, z, room) => site.blocked(x, y, z, room),
     enter(scene) {
       stage.enter(scene);
       scene.userData.before = reflect;
@@ -178,7 +208,8 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       aim(focus, ahead);
       beams.aim(cars, focus, ahead);
       wet.aim(cars);
-      cars = [];
+      [before, cars] = [cars, before];
+      cars.length = 0;
     },
   };
 }

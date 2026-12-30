@@ -23,6 +23,10 @@ export interface WorldView {
   lightAt(s: number): number;
   /** 0..1 visibility of the sun at a point: 0 behind a mountain or in a tunnel. */
   sunAt(x: number, y: number, z: number, s: number): number;
+  /** Light of the lamps around a point, linear, for smoke. A world without it has only `lightAt` and the sun. */
+  lampsAt?(x: number, y: number, z: number): readonly [number, number, number];
+  /** True where a camera must not fly: inside of a building or closer than `room` to one. */
+  solidAt?(x: number, y: number, z: number, room: number): boolean;
 }
 
 export type WorldBuilder = (track: Track, line: RacingLine, renderer: WebGLRenderer) => WorldView;

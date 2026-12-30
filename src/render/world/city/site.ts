@@ -21,7 +21,7 @@ export class Site {
   readonly rng = makeRng(1999);
   readonly f: TrackFrame = makeFrame();
   /** Nothing that moves or watches may be inside of these: world x, z of a corner, two edges, bottom and top. */
-  readonly hulls: { x: number; z: number; cos: number; sin: number; w: number; d: number; y0: number; y1: number }[] = [];
+  readonly hulls: Hull[] = [];
   private readonly heights = new Float32Array(NX * NZ);
   private readonly rough: number[] = [];
 
@@ -144,7 +144,8 @@ export class Site {
   /** All hulls as one unseen mesh: whoever looks for a clear line of sight meets these and not a hundred thousand corners. */
   screens(): Mesh {
     const pos: number[] = [], idx: number[] = [];
-    for (const { x, z, cos, sin, w, d, y0, y1 } of this.hulls) {
+    for (const { x, z, cos, sin, w, d, y0, y1, thin } of this.hulls) {
+      if (thin) continue;
       const n = pos.length / 3;
       for (const y of [y0, y1]) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pos.push(x + (i * w * cos) / 2 + (j * d * sin) / 2, y, z - (i * w * sin) / 2 + (j * d * cos) / 2);
       for (let k = 0; k < 4; k++) {
@@ -161,6 +162,19 @@ export class Site {
     m.name = 'screens';
     return m;
   }
+}
+
+/** Upright box that nothing else may stand in. `thin`: cables and masts, which hide nothing but are in the way of a camera. */
+export interface Hull {
+  x: number;
+  z: number;
+  cos: number;
+  sin: number;
+  w: number;
+  d: number;
+  y0: number;
+  y1: number;
+  thin?: boolean;
 }
 
 /** Every so many points of the lap are looked at first when the nearest one is wanted. */

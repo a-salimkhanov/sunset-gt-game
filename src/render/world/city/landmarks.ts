@@ -211,15 +211,17 @@ const liner: Plan = (site) => {
 const port: Plan = (site) => {
   const { track, rng, range, glows, lamps, f } = site;
   const stacks: { x: number; y: number; z: number; yaw: number; high: number; s: number }[] = [];
-  const stack = (s: number, side: 1 | -1, back: number, along: boolean): void => {
-    const b = site.beside(s, side, back + (along ? 1.3 : 6.2)), yaw = b.yaw + (along ? 0 : Math.PI / 2), high = 1 + Math.floor(rng() * 3.4);
+  const stack = (s: number, side: 1 | -1, back: number, most: number): void => {
+    const b = site.beside(s, side, back + 1.3), { yaw } = b, high = Math.min(most, 1 + Math.floor(rng() * 3.4));
     if (site.claim(b.x, b.z, yaw, 2.5, 12.3, b.y - 1, b.y + high * 2.6, 2.6, 0.12)) stacks.push({ x: b.x, y: site.beside(s, side, 3).y, z: b.z, yaw, high, s });
   };
   for (const side of [1, -1] as const)
     for (let s = 1412; s < 1762; s += 6.4) {
       // Room behind the tyres of the hairpin.
       const free = side < 0 && s > 1420 && s < 1530 ? 7 : side > 0 && s < 1530 ? 5 : 3.4;
-      for (let r = 0; r < 4; r++) stack(s, side, free + r * 2.75 + (r > 1 ? 7 : 0), true);
+      // Low on the inside of both bends: a driver has to see what waits behind them.
+      const inner = side > 0 ? s < 1560 : s > 1550 && s < 1745;
+      for (let r = 0; r < 4; r++) stack(s, side, free + r * 2.75 + (r > 1 ? 7 : 0), inner && r < 2 ? 1 : 4);
     }
   for (let n = 0; n < 200; n++) {
     const x = range(800, 996), z = range(-150, 60), yaw = 0.2, y = site.ground(x, z);
@@ -301,6 +303,8 @@ const bridge: Plan = (site) => {
       const lat = side * ((side > 0 ? f.barrierLeft : -f.barrierRight) + 3.6);
       glows.add(f.x + f.lx * lat * 0.45, f.y + 48, f.z + f.lz * lat * 0.45, 3.6, RED, 1.2, 0);
       lamps.add(f.x + f.lx * lat * 0.9, f.y + 7, f.z + f.lz * lat * 0.9, CYAN, 70, 34);
+      const yaw = Math.atan2(f.tx, f.tz), hull = { x: f.x + f.lx * lat * 0.86, z: f.z + f.lz * lat * 0.86, cos: Math.cos(yaw), sin: Math.sin(yaw) };
+      site.hulls.push({ ...hull, w: 6, d: 3, y0: 0, y1: f.y + 30, thin: true }, { ...hull, w: 6, d: 216, y0: f.y + 2, y1: f.y + 46, thin: true });
     }
   }
   return () => {

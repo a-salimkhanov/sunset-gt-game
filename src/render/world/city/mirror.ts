@@ -4,7 +4,7 @@ import { Pass } from '../../post/pass';
 import type { CarAtNight } from '../../street';
 
 /** Lines of the reflected picture. Wet tarmac is rough: nobody can tell more of them. */
-const LINES = 256;
+const LINES = 360;
 const MOST = 12;
 
 export interface WetUniforms extends Record<string, IUniform> {
@@ -115,10 +115,10 @@ export class WetMirror {
     renderer.render(this.scene, camera);
     const { smear, soft } = this, step = smear.uniforms.step.value as Vector2;
     smear.uniforms.map.value = this.sharp.texture;
-    step.set(0.0006, 1.6 / h);
+    step.set(0.0006, 1.6 / 256);
     smear.render(renderer, soft[0]);
     smear.uniforms.map.value = soft[0].texture;
-    step.set(-0.0009, 5.2 / h);
+    step.set(-0.0009, 5.2 / 256);
     smear.render(renderer, soft[1]);
     renderer.setClearColor(colour, alpha);
     renderer.toneMapping = tone;

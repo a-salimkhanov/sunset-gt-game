@@ -1,6 +1,6 @@
 import type { Track } from '../../../track/track';
 import type { RGB } from '../materials';
-import { within, type Range, type Roadside, type Stretch } from '../roadside';
+import { type Range, type Roadside, type Stretch } from '../roadside';
 
 /**
  * What stands where in Neon Bay. Distances are metres of lap distance; `side` is +1 left, -1 right.
@@ -153,5 +153,3 @@ export const LINES: (Stretch & { colour: RGB })[] = [
   { from: 3540, to: 150, side: -1, colour: [1.0, 0.62, 0.22] },
   { from: 2712, to: 2812, side: 1, colour: [1.0, 0.16, 0.1] },
 ];
-
-export const near = within;

@@ -67,13 +67,13 @@ export function placeLamps(site: Site): Pole[] {
           // Five paper lanterns on a wire across the street.
           for (const u of STRING) {
             const [x, y, z] = lanternAt(site, p, u);
-            lamps.add(x, y, z, u === 0 || Math.abs(u) > 0.7 ? PAPER : [1, 0.5, 0.2], row.power, 24);
+            lamps.add(x, y, z, u === 0 || Math.abs(u) > 0.7 ? PAPER : [1, 0.5, 0.2], row.power, 24, row.step);
             glows.add(x, y, z, 1.5, u === 0 || Math.abs(u) > 0.7 ? PAPER : [1, 0.5, 0.2], 0.9, b.y);
           }
           continue;
         }
         const x = b.x + b.inX * row.arm, z = b.z + b.inZ * row.arm, y = b.y + row.height;
-        lamps.add(x, y - 0.1, z, row.colour, row.power, row.kind === 'mast' ? 92 : undefined);
+        lamps.add(x, y - 0.1, z, row.colour, row.power, row.kind === 'mast' ? 92 : undefined, row.step);
         glows.add(x, y - 0.12, z, row.kind === 'mast' ? 5 : row.kind === 'globe' ? 1.5 : row.kind === 'lantern' ? 1.6 : 2.3, row.colour, row.kind === 'mast' ? 1.2 : row.kind === 'globe' ? 0.7 : 0.8, b.y);
       }
     }

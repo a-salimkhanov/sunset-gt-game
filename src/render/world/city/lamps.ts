@@ -9,6 +9,18 @@ export interface Lamp {
   power: number;
   /** Nothing is lit farther away than this, m. */
   reach: number;
+  /** Lamps that stand in a row: distance from one to the next, m. */
+  step?: number;
+}
+
+export interface Around {
+  r: number;
+  g: number;
+  b: number;
+  /** Part of the light that comes from `lamp`. */
+  share: number;
+  lamp: Lamp | null;
+  row: Lamp | null;
 }
 
 const CELL = 32;
@@ -26,8 +38,8 @@ export class Lamps {
   private readonly cells = new Map<number, Lamp[]>();
   private readonly out: [number, number, number] = [0, 0, 0];
 
-  add(x: number, y: number, z: number, colour: RGB, power: number, reach = Math.min(52, 9 + Math.sqrt(power) * 4)): void {
-    const l = { x, y, z, colour, power, reach };
+  add(x: number, y: number, z: number, colour: RGB, power: number, reach = Math.min(52, 9 + Math.sqrt(power) * 4), step?: number): void {
+    const l: Lamp = { x, y, z, colour, power, reach, step };
     this.all.push(l);
     for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++)
       for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
@@ -79,13 +91,13 @@ export class Lamps {
     out.share = sum > 0 ? best / (sum + 0.25) : 0;
   }
 
-  /** Light around a point from all sides, for cars and smoke, and the one lamp that shines most. */
-  around(x: number, y: number, z: number, out: { r: number; g: number; b: number; share: number; lamp: Lamp | null }): void {
-    let best = 0, sum = 0;
+  /** Light around a point from all sides, for cars and smoke, the one lamp that shines most, and the nearest one of a row. */
+  around(x: number, y: number, z: number, out: Around): void {
+    let best = 0, sum = 0, near = Infinity;
     out.r = DUSK[0];
     out.g = DUSK[1];
     out.b = DUSK[2];
-    out.lamp = null;
+    out.lamp = out.row = null;
     for (const l of this.near(x, z)) {
       const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, r2 = l.reach * l.reach;
       if (d2 >= r2) continue;
@@ -98,6 +110,10 @@ export class Lamps {
       if (dy > 2 && e > best) {
         best = e;
         out.lamp = l;
+      }
+      if (l.step && d2 < near) {
+        near = d2;
+        out.row = l;
       }
     }
     out.share = sum > 0 ? best / (sum + 0.25) : 0;
