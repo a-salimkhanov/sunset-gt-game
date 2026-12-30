@@ -3,7 +3,7 @@ import type { Vec3 } from '../core/math';
 
 /** Pieces of rubber on the road at once; the oldest disappears first. About 900 m of marks. */
 export const PIECES = 2400;
-/** Length of one piece, m. */
+/** Length of one piece, m, unless told otherwise. */
 const STEP = 0.4;
 /** Height above the road, m. The road mesh is a little flatter than the surface the tyres feel. */
 const LIFT = 0.014;
@@ -30,7 +30,7 @@ interface Trail {
   soil: number;
 }
 
-/** Tyre marks in one mesh: a ring of quads, of which only the ones being written are sent to the card. */
+/** Marks of tyres in one mesh: a ring of quads, of which only the ones being written are sent to the card. */
 export class Skids {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly pos: BufferAttribute;
@@ -40,13 +40,13 @@ export class Skids {
   /** Pieces ever written; the draw range grows until the ring is full. */
   used = 0;
 
-  constructor(material: ShaderMaterial) {
+  constructor(material: ShaderMaterial, private readonly pieces = PIECES, private readonly step = STEP) {
     const g = new BufferGeometry();
-    this.pos = new BufferAttribute(new Float32Array(PIECES * 12), 3).setUsage(DynamicDrawUsage) as BufferAttribute;
+    this.pos = new BufferAttribute(new Float32Array(pieces * 12), 3).setUsage(DynamicDrawUsage) as BufferAttribute;
     // Opacity, and 1 for torn-up earth instead of rubber.
-    this.tone = new BufferAttribute(new Float32Array(PIECES * 8), 2).setUsage(DynamicDrawUsage) as BufferAttribute;
-    const index = new Uint32Array(PIECES * 6);
-    for (let i = 0; i < PIECES; i++) index.set([i * 4, i * 4 + 1, i * 4 + 3, i * 4, i * 4 + 3, i * 4 + 2], i * 6);
+    this.tone = new BufferAttribute(new Float32Array(pieces * 8), 2).setUsage(DynamicDrawUsage) as BufferAttribute;
+    const index = new Uint32Array(pieces * 6);
+    for (let i = 0; i < pieces; i++) index.set([i * 4, i * 4 + 1, i * 4 + 3, i * 4, i * 4 + 3, i * 4 + 2], i * 6);
     g.setAttribute('position', this.pos);
     g.setAttribute('tone', this.tone);
     g.setIndex(new BufferAttribute(index, 1));
@@ -86,12 +86,12 @@ export class Skids {
     t.from ??= { lx: end.lx - dx, ly: end.ly - y + t.y, lz: end.lz - dz, rx: end.rx - dx, ry: end.ry - y + t.y, rz: end.rz - dz, a: 0 };
     if (t.piece < 0) {
       t.piece = this.next;
-      this.next = (this.next + 1) % PIECES;
-      this.used = Math.min(this.used + 1, PIECES);
+      this.next = (this.next + 1) % this.pieces;
+      this.used = Math.min(this.used + 1, this.pieces);
       this.mesh.geometry.setDrawRange(0, this.used * 6);
     }
     this.write(t.piece, t.from, end, kind);
-    if (d >= STEP) {
+    if (d >= this.step) {
       t.piece = -1;
       t.from = end;
       t.x = x;

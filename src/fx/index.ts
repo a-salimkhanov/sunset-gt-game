@@ -4,6 +4,7 @@ import { makeRng, saturate } from '../core/math';
 import { now } from '../replay/now';
 import { Surface, makeGroundSample } from '../sim/types';
 import { Tap, dustRate, footOf, markOf, slideOf, smokeRate, sparksOf, surfaceOf } from './emit';
+import { GravelRoad, type Foot } from './gravel';
 import { Puffs, type Puff } from './puffs';
 import { Skids, skidMaterial } from './skids';
 import { Sparks } from './sparks';
@@ -22,6 +23,9 @@ class Effects {
   private readonly taps: { smoke: Tap; dust: Tap }[];
   private readonly ground = makeGroundSample();
   private readonly foot = { x: 0, y: 0, z: 0 };
+  /** Null on the tracks where every road is paved. */
+  private readonly gravel: GravelRoad | null;
+  private readonly step: Foot;
   private readonly rng = makeRng(4);
   private readonly puff: Puff = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size: 1, grown: 1, r: 1, g: 1, b: 1, alpha: 1, sun: 1 };
 
@@ -29,6 +33,9 @@ class Effects {
     this.puffs = new Puffs(ctx.world.sunDir);
     this.taps = ctx.session.participants.flatMap(() => [0, 1, 2, 3].map(() => ({ smoke: new Tap(), dust: new Tap() })));
     ctx.scene.add(this.live.mesh, this.shown.mesh, this.puffs.mesh, this.sparks.mesh);
+    this.gravel = ctx.track.data.road === 'gravel' ? new GravelRoad(ctx) : null;
+    const { state, car: { spec } } = ctx.focus;
+    this.step = { car: 0, wheel: 0, state, spec, slide: 0, surface: 0, x: 0, y: 0, z: 0, ground: this.ground };
   }
 
   frame(): void {
@@ -44,12 +51,14 @@ class Effects {
     const dt = Math.min(now.dt, 0.1);
     puffs.update(dt);
     sparks.update(dt);
+    this.gravel?.begin(dt, replay, now.cut);
     if (dt <= 0) return;
     const { x, y, z } = ctx.camera.position;
     ctx.session.participants.forEach((p, i) => {
       const { state } = p, near = Math.hypot(state[S.x] - x, state[S.y] - y, state[S.z] - z) < FAR;
       // Rivals share the pool: each of them gets less, so the car in view never runs dry.
       this.wheels(i, state, p.car.spec, marks, near ? (p === ctx.focus ? 1 : 0.5) : 0, dt, p.car.ground.s);
+      if (this.gravel) this.loose(this.gravel, i, state, p.car.spec, dt, p.car.ground.s, replay);
     });
     for (const hit of now.impacts) if (hit.with !== 'ground') this.splinter(hit.x, hit.y, hit.z, hit.speed, ctx.session.participants[hit.car].state);
   }
@@ -60,7 +69,7 @@ class Effects {
       const slide = slideOf(state, w), surface = surfaceOf(state, w), key = car * 4 + w;
       const dark = markOf(slide, surface) * (surface === Surface.Grass ? saturate(Math.abs(speed) / 3) : 1);
       const smoke = this.taps[key].smoke.take(smokeRate(slide, surface) * share, dt);
-      const dust = this.taps[key].dust.take(dustRate(slide, surface, speed) * share, dt);
+      const dust = this.gravel ? 0 : this.taps[key].dust.take(dustRate(slide, surface, speed) * share, dt);
       if (dark <= 0 && !smoke && !dust) {
         marks.draw(key, 0, 0, 0, ground.normal, 0, 0, false);
         continue;
@@ -95,6 +104,18 @@ class Effects {
     }
   }
 
+  /** The same wheels on a dirt track: its road answers for everything but smoke and rubber. */
+  private loose(gravel: GravelRoad, car: number, state: Float32Array, spec: Foot['spec'], dt: number, s: number, replay: boolean): void {
+    const { ctx, ground, step } = this;
+    for (let w = 0; w < 4; w++) {
+      Object.assign(step, { car, wheel: w, state, spec, slide: slideOf(state, w), surface: surfaceOf(state, w) });
+      footOf(state, spec, w, step);
+      ctx.track.sample(step.x, step.z, s, ground);
+      step.y = ground.height;
+      gravel.wheel(step, dt, replay);
+    }
+  }
+
   private splinter(x: number, y: number, z: number, speed: number, state: Float32Array): void {
     const { rng } = this;
     // The contact is reported at half height of the body; sparks fly where the rail is.
@@ -111,6 +132,7 @@ class Effects {
     this.ctx.scene.remove(...all.map((e) => e.mesh));
     all.forEach((e) => e.dispose());
     this.rubber.dispose();
+    this.gravel?.dispose();
   }
 }
 

@@ -30,6 +30,8 @@ export interface WorldView {
   sunAt(x: number, y: number, z: number, s: number): number;
   /** Light of the lamps around a point, linear, for smoke. A world without it has only `lightAt` and the sun. */
   lampsAt?(x: number, y: number, z: number): readonly [number, number, number];
+  /** 0..1 how wet the road is at a point: 0 dust, 1 a puddle. Wheels throw up spray instead of dust there. A world without it is dry. */
+  dampAt?(x: number, z: number, s: number): number;
   /** True where a camera must not fly: inside of a building or closer than `room` to one. */
   solidAt?(x: number, y: number, z: number, room: number): boolean;
 }
