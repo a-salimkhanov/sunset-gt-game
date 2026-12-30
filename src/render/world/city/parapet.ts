@@ -1,7 +1,7 @@
 import { setBack } from '../barriers';
 import { Panel, Skin } from './atlas';
 import { Fabric, type Look, type P3 } from './fabric';
-import { ROADSIDE, WALLS } from './layout';
+import { ROADSIDE, TUNNEL, WALLS, inside } from './layout';
 import type { Site } from './site';
 
 /** Length of one cast part, half of the picture of a wall. */
@@ -19,9 +19,10 @@ export function buildParapet(site: Site): Fabric[] {
   const { track } = site, parts = site.parts.map(() => new Fabric(site.lamps));
   for (const { from, to, side, style } of WALLS) {
     const len = track.wrap(to - from), n = Math.round(len / PART);
+    const [starts, ends] = [from, to].map((s) => !inside(track, s, TUNNEL, 1));
     // The first and the last part reach a little further, to meet the rail that ends there.
     const at = (k: number, back: number, up: number): P3 => {
-      const s = track.wrap(from + (k * len) / n + (k === 0 ? -1.5 : k === n ? 1.5 : 0) * (track.tunnelAt(from + (k * len) / n) > 0 ? 0 : 1));
+      const s = track.wrap(from + (k * len) / n + (k === 0 && starts ? -1.5 : k === n && ends ? 1.5 : 0));
       const b = site.beside(s, side, back + setBack(track, ROADSIDE, s, side));
       return [b.x, b.y + up, b.z];
     };
@@ -44,7 +45,7 @@ export function buildParapet(site: Site): Fabric[] {
       f.sheet(at(a, 0.08, TOP - 0.07), at(b, 0.08, TOP - 0.07), at(b, 0.13, TOP), at(a, 0.13, TOP), edge);
       f.sheet(at(a, 0.13, TOP), at(b, 0.13, TOP), at(b, 0.38, TOP), at(a, 0.38, TOP), edge);
       f.sheet(at(b, 0.42, -0.3), at(a, 0.42, -0.3), at(a, 0.38, TOP), at(b, 0.38, TOP), rear);
-      if (k === 0 && track.tunnelAt(from) === 0) {
+      if (k === 0 && starts) {
         // The end that faces the cars, in red and white.
         const v = 1 - Panel.Hazard / 8 - 0.004, look: Look = { skin: Skin.Panels, emit: 0.6, uv: [0.01, v - 0.117, 0.13, v] };
         const near = at(0, 0, -0.05), far = at(0, 0.42, -0.05), nearTop = at(0, 0.12, TOP), farTop = at(0, 0.38, TOP);

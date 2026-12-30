@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, FrontSide, Mesh, ShaderMaterial, Sphere, Uint32BufferAttribute, UniformsLib, UniformsUtils, Vector3, type IUniform } from 'three';
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, FrontSide, Mesh, ShaderMaterial, Sphere, UniformsLib, UniformsUtils, Vector3, type IUniform } from 'three';
 import { AIR, TIME, type RGB } from '../materials';
 import { FIRST_LETTERED, ROOM_SHEETS, SPAN, Skin, type CityAtlas } from './atlas';
 import { BEAM_LIGHT, type BeamUniforms } from './beams';
@@ -26,17 +26,28 @@ export interface Look {
   worn?: number;
 }
 
+/** Corners a fabric has room for at first. */
+const ROOM = 256;
+const longer = (from: Float32Array<ArrayBuffer>, n: number): Float32Array<ArrayBuffer> => {
+  const to = new Float32Array(n);
+  to.set(from);
+  return to;
+};
+
 /**
  * Collects walls, signs and solids of one part of the city into one geometry. Everything is one
  * material; what a surface looks like comes from its corners: skin, own light, light of the lamps.
  * `ground` is the height of the wet road or water below: the mirror image hangs down from there.
  */
 export class Fabric {
-  private readonly pos: number[] = [];
-  private readonly uv: number[] = [];
-  private readonly light: number[] = [];
-  private readonly look: number[] = [];
-  private readonly idx: number[] = [];
+  // Rows of numbers that double when they are full: the city has a hundred thousand corners.
+  private pos = new Float32Array(3 * ROOM);
+  private uv = new Float32Array(2 * ROOM);
+  private light = new Float32Array(3 * ROOM);
+  private look = new Float32Array(4 * ROOM);
+  private idx = new Uint32Array(6 * ROOM);
+  private corners = 0;
+  private indices = 0;
   ground = 0;
   private ox = 0;
   private oy = 0;
@@ -47,7 +58,22 @@ export class Fabric {
   constructor(private readonly lamps: Lamps) {}
 
   get empty(): boolean {
-    return this.idx.length === 0;
+    return this.indices === 0;
+  }
+
+  private grow(corners: number, indices: number): void {
+    if (this.corners + corners > this.pos.length / 3) {
+      const n = Math.max(this.corners + corners, (this.pos.length / 3) * 2);
+      this.pos = longer(this.pos, 3 * n);
+      this.uv = longer(this.uv, 2 * n);
+      this.light = longer(this.light, 3 * n);
+      this.look = longer(this.look, 4 * n);
+    }
+    if (this.indices + indices > this.idx.length) {
+      const idx = new Uint32Array(Math.max(this.indices + indices, this.idx.length * 2));
+      idx.set(this.idx);
+      this.idx = idx;
+    }
   }
 
   /** Local frame of the shapes that follow: +Z along the heading `yaw`, +X to its left, Y up. */
@@ -72,7 +98,10 @@ export class Fabric {
 
   /** The same in world coordinates. */
   sheet(a: P3, b: P3, c: P3, d: P3, { skin = Skin.Plain, emit = 0, tint = WHITE, uv = FULL, cuts = [1, 1], flat, worn = 0 }: Look = {}): this {
-    const { pos, light } = this, [nu, nv] = cuts, first = pos.length / 3;
+    const [nu, nv] = cuts, first = this.corners;
+    this.grow((nu + 1) * (nv + 1), nu * nv * 6);
+    const { pos, light, idx, ground } = this, tiles = this.uv, looks = this.look;
+    let v = first, n = this.indices;
     let nx = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), nz = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l;
@@ -84,22 +113,34 @@ export class Fabric {
       // Closer together near the street, where the lamps are.
       const t = nv > 1 ? (j / nv) ** 1.6 : j;
       for (let i = 0; i <= nu; i++) {
-        const s = i / nu, k = [(1 - s) * (1 - t), s * (1 - t), s * t, (1 - s) * t];
-        const x = a[0] * k[0] + b[0] * k[1] + c[0] * k[2] + d[0] * k[3], y = a[1] * k[0] + b[1] * k[1] + c[1] * k[2] + d[1] * k[3], z = a[2] * k[0] + b[2] * k[1] + c[2] * k[2] + d[2] * k[3];
-        pos.push(x, y, z);
-        this.uv.push(uv[0] + (uv[2] - uv[0]) * s, uv[1] + (uv[3] - uv[1]) * t);
-        if (flat === undefined) {
-          const e = this.lamps.on(x + nx * 0.1, y, z + nz * 0.1, nx, ny, nz);
-          light.push(e[0] * tint[0], e[1] * tint[1], e[2] * tint[2]);
-        } else light.push(flat * tint[0], flat * tint[1], flat * tint[2]);
-        this.look.push(skin, emit, this.ground, extra);
+        const s = i / nu, ka = (1 - s) * (1 - t), kb = s * (1 - t), kc = s * t, kd = (1 - s) * t;
+        const x = a[0] * ka + b[0] * kb + c[0] * kc + d[0] * kd, y = a[1] * ka + b[1] * kb + c[1] * kc + d[1] * kd, z = a[2] * ka + b[2] * kb + c[2] * kc + d[2] * kd;
+        pos[3 * v] = x;
+        pos[3 * v + 1] = y;
+        pos[3 * v + 2] = z;
+        tiles[2 * v] = uv[0] + (uv[2] - uv[0]) * s;
+        tiles[2 * v + 1] = uv[1] + (uv[3] - uv[1]) * t;
+        const e = flat === undefined ? this.lamps.on(x + nx * 0.1, y, z + nz * 0.1, nx, ny, nz) : null;
+        for (let c = 0; c < 3; c++) light[3 * v + c] = (e ? e[c] : flat!) * tint[c];
+        looks[4 * v] = skin;
+        looks[4 * v + 1] = emit;
+        looks[4 * v + 2] = ground;
+        looks[4 * v + 3] = extra;
+        v++;
       }
     }
     for (let j = 0; j < nv; j++)
       for (let i = 0; i < nu; i++) {
         const p = first + j * (nu + 1) + i, q = p + nu + 1;
-        this.idx.push(p, p + 1, q + 1, p, q + 1, q);
+        idx[n++] = p;
+        idx[n++] = p + 1;
+        idx[n++] = q + 1;
+        idx[n++] = p;
+        idx[n++] = q + 1;
+        idx[n++] = q;
       }
+    this.corners = v;
+    this.indices = n;
     return this;
   }
 
@@ -169,11 +210,12 @@ export class Fabric {
 
   build(): BufferGeometry {
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
-    g.setAttribute('light', new BufferAttribute(new Float32Array(this.light), 3));
-    g.setAttribute('look', new BufferAttribute(new Float32Array(this.look), 4));
-    g.setIndex(new Uint32BufferAttribute(this.idx, 1));
+    const n = this.corners;
+    g.setAttribute('position', new BufferAttribute(this.pos.slice(0, 3 * n), 3));
+    g.setAttribute('uv', new BufferAttribute(this.uv.slice(0, 2 * n), 2));
+    g.setAttribute('light', new BufferAttribute(this.light.slice(0, 3 * n), 3));
+    g.setAttribute('look', new BufferAttribute(this.look.slice(0, 4 * n), 4));
+    g.setIndex(new BufferAttribute(this.idx.slice(0, this.indices), 1));
     g.computeBoundingSphere();
     return g;
   }

@@ -58,13 +58,21 @@ export function southShore(track: Track): P2[] {
 }
 const frame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0, half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, pavedLeft: 0, pavedRight: 0, tunnel: 0 };
 
-const contains = (poly: readonly P2[], x: number, z: number): boolean => {
-  let odd = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [ax, az] = poly[i], [bx, bz] = poly[j];
-    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
-  }
-  return odd;
+/** Is a point inside? The corners lie in a row of numbers: the whole map asks this for every house and every cell of land. */
+const area = (poly: readonly P2[]): ((x: number, z: number) => boolean) => {
+  const n = poly.length, p = Float64Array.from(poly.flat()), zs = poly.map((q) => q[1]), xs = poly.map((q) => q[0]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  return (x, z) => {
+    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+    let odd = false, bx = p[2 * n - 2], bz = p[2 * n - 1];
+    for (let i = 0; i < n; i++) {
+      const ax = p[2 * i], az = p[2 * i + 1];
+      if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
+      bx = ax;
+      bz = az;
+    }
+    return odd;
+  };
 };
 
 export interface Coast {
@@ -74,9 +82,9 @@ export interface Coast {
 }
 
 export function coastOf(track: Track): Coast {
-  const south = southShore(track), poly: P2[] = [...south, [4200, 150], [4200, 4200], [-4200, 4200]];
+  const south = southShore(track), bay = area([...south, [4200, 150], [4200, 4200], [-4200, 4200]]), harbour = area(HARBOUR);
   return {
-    sea: (x, z) => contains(poly, x, z) || contains(HARBOUR, x, z),
+    sea: (x, z) => bay(x, z) || harbour(x, z),
     quays: [south, HARBOUR.slice(1, 14)],
   };
 }
