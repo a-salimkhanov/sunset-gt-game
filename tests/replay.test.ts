@@ -5,7 +5,7 @@ import { Director, Operator, Scout, kindOf, spotsFor, type ShotKind } from '../s
 import { ImpactLog, type Impact } from '../src/replay/impacts';
 import { PACES, Playback, SCRUB, TAP } from '../src/replay/playback';
 import { StateRecorder } from '../src/replay/recorder';
-import { Track } from '../src/track/track';
+import { Track, makeFrame } from '../src/track/track';
 
 const track = new Track(trackById('amber-pass'));
 
@@ -112,12 +112,11 @@ describe('director', () => {
     for (const seg of segments)
       for (const kind of ['pan', 'still'] as const)
         for (const p of spotsFor(track, seg, kind)) {
-          const { half, barrierLeft, barrierRight } = track.frameAt(p.s, { ...frame });
+          const { half, barrierLeft, barrierRight } = track.frameAt(p.s, makeFrame());
           expect(Math.abs(p.lateral)).toBeGreaterThan(half);
           expect(Math.abs(p.lateral)).toBeLessThan(Math.max(barrierLeft, -barrierRight) + 0.5);
         }
   });
-  const frame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0, half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, tunnel: 0 };
 
   it('looks for a place that sees the road, a few sight lines at a time', () => {
     const seg = segments[4], places = spotsFor(track, seg, 'pan');
