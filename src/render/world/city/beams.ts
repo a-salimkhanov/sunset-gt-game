@@ -7,6 +7,8 @@ import type { CarAtNight } from '../../street';
 /** Side of the square of road that car lamps can light, m, and its picture in pixels. */
 const SIDE = 176, PIXELS = 256;
 const MOST = 12;
+/** Share of the headlights that is lost to an eye behind them. */
+const AWAY = 0.6;
 
 export interface BeamUniforms extends Record<string, IUniform> {
   beams: IUniform;
@@ -22,9 +24,11 @@ export const BEAM_LIGHT = /* glsl */ `
     float edge = max( abs( q.x ), abs( q.y ) );
     if ( edge > 0.5 ) return vec3( 0.0 );
     // Out at the edge of the picture the light fades instead of ending in a line.
-    return texture2D( beams, q + 0.5 ).rgb * ( beamBox.w * ( 1.0 - smoothstep( 0.46, 0.5, edge ) ) );
+    vec3 b = texture2D( beams, q + 0.5 ).rgb * ( beamBox.w * ( 1.0 - smoothstep( 0.46, 0.5, edge ) ) );
+    // Lamps of five cars on the same spot: light grey tarmac, not a white hole.
+    return b / ( 1.0 + 0.12 * max( b.r, b.g ) );
   }
-  // Tarmac needs all of it. A pale wall right in front of the lamps would only turn into a white hole.
+  // A pale wall right in front of the lamps needs less than tarmac does.
   vec3 beamOnWall( vec2 p ) {
     vec3 b = beamAt( p );
     return b / ( 1.0 + 0.3 * max( b.r, b.g ) );
@@ -41,7 +45,8 @@ export class Beams {
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera();
   private readonly place: InstancedBufferAttribute;
-  private readonly tail: InstancedBufferAttribute;
+  /** Strength of the tail lamps and of the headlights. */
+  private readonly power: InstancedBufferAttribute;
   private readonly quads: InstancedBufferGeometry;
 
   constructor() {
@@ -51,8 +56,8 @@ export class Beams {
     const rect = (x: number, y0: number, y1: number, k: number): number[] => [-x, y0, k, x, y0, k, x, y1, k, -x, y0, k, x, y1, k, -x, y1, k];
     g.setAttribute('position', new BufferAttribute(new Float32Array([...rect(17, 1.2, 64, 0), ...rect(4.5, -13, -1.2, 1)]), 3));
     this.place = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
-    this.tail = new InstancedBufferAttribute(new Float32Array(MOST), 1);
-    for (const [name, a] of [['place', this.place], ['tail', this.tail]] as const) {
+    this.power = new InstancedBufferAttribute(new Float32Array(MOST * 2), 2);
+    for (const [name, a] of [['place', this.place], ['power', this.power]] as const) {
       a.setUsage(DynamicDrawUsage);
       g.setAttribute(name, a);
     }
@@ -62,19 +67,19 @@ export class Beams {
       uniforms: { beamBox: this.uniforms.beamBox },
       vertexShader: /* glsl */ `
         attribute vec4 place;
-        attribute float tail;
+        attribute vec2 power;
         uniform vec4 beamBox;
         varying vec3 vSpot;
-        varying float vTail;
+        varying vec2 vPower;
         void main() {
           vSpot = position;
-          vTail = tail;
+          vPower = power;
           vec2 p = place.xy + place.zw * position.y + vec2( place.w, - place.z ) * position.x;
           gl_Position = vec4( ( p - beamBox.xy ) * beamBox.z * 2.0, 0.0, 1.0 );
         }`,
       fragmentShader: /* glsl */ `
         varying vec3 vSpot;
-        varying float vTail;
+        varying vec2 vPower;
         void main() {
           vec3 c;
           if ( vSpot.z < 0.5 ) {
@@ -88,11 +93,11 @@ export class Beams {
               float reach = 0.17 * exp( - a * a * 70.0 ) * smoothstep( 6.0, 20.0, r ) * smoothstep( 62.0, 26.0, r );
               e += pool + spill + reach;
             }
-            c = vec3( 1.0, 0.89, 0.70 ) * e;
+            c = vec3( 1.0, 0.89, 0.70 ) * e * vPower.y;
           } else {
             vec2 d = vec2( abs( vSpot.x ) - 0.55, vSpot.y + 2.3 );
             float e = exp( - dot( d, d ) * 0.42 ) + 0.35 * exp( - d.x * d.x * 0.3 - d.y * d.y * 0.045 );
-            c = vec3( 1.0, 0.035, 0.012 ) * e * vTail;
+            c = vec3( 1.0, 0.035, 0.012 ) * e * vPower.x;
           }
           gl_FragColor = vec4( c * smoothstep( 17.0, 12.0, abs( vSpot.x ) ), 1.0 );
         }`,
@@ -103,7 +108,7 @@ export class Beams {
 
   /** Takes the cars of the coming frame and where the picture should be. */
   aim(cars: readonly CarAtNight[], focus: Vector3, ahead: Vector3): void {
-    const { place, tail } = this, n = Math.min(MOST, cars.length), step = SIDE / PIXELS;
+    const { place, power } = this, n = Math.min(MOST, cars.length), step = SIDE / PIXELS;
     const { value: box } = this.uniforms.beamBox;
     // Half of the way ahead is where the camera looks, the other half where the watched car shines: a camera in front of it looks the other way.
     let near = Infinity, dirX = ahead.x, dirZ = ahead.z;
@@ -120,9 +125,11 @@ export class Beams {
     for (let i = 0; i < n; i++) {
       const c = cars[i];
       place.setXYZW(i, c.x, c.z, c.dirX, c.dirZ);
-      tail.setX(i, c.brake ? 0.15 : 0.035);
+      // Wet tarmac throws light on, not back: lamps that shine the way the camera looks show little on the road, those that come towards it a lot.
+      const along = ahead.x * c.dirX + ahead.z * c.dirZ;
+      power.setXY(i, c.brake ? 0.15 : 0.035, 1 - AWAY * (0.5 + 0.5 * along));
     }
-    place.needsUpdate = tail.needsUpdate = true;
+    place.needsUpdate = power.needsUpdate = true;
     this.quads.instanceCount = n;
   }
 

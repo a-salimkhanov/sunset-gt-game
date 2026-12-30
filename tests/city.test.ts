@@ -1,10 +1,11 @@
-import { Group, MeshBasicMaterial, Scene, type Mesh, type ShaderMaterial } from 'three';
+import { Group, MeshBasicMaterial, Scene, Vector3, type Mesh, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Autopilot } from '../src/ai/autopilot';
 import { createRivals } from '../src/ai/rivals';
 import { CARS, carById } from '../src/data/cars';
 import { TRACKS } from '../src/data/tracks';
 import { Session } from '../src/game/session';
+import { Beams } from '../src/render/world/city/beams';
 import { APART, planHouses } from '../src/render/world/city/houses';
 import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
 import { TUNNEL, inside } from '../src/render/world/city/layout';
@@ -109,6 +110,15 @@ describe('Neon Bay', () => {
     expect(count()).toEqual([18, 8]);
     fabric.box(30, 5, 0, 0.3, 0.3, 0.3, { emit: 1 });
     expect(count()).toEqual([28, 18]);
+  });
+
+  it('headlights of the cars behind do not bleach the road, those that come towards the camera shine', () => {
+    const beams = new Beams(), car = (x: number, dirX: number) => ({ x, y: 0, z: 0, dirX, dirZ: 0, brake: false, width: 1.8, length: 4.4, height: 1.3 });
+    beams.aim([car(0, 1), car(-12, 1), car(40, -1)], new Vector3(), new Vector3(1, 0, 0));
+    const strength = (i: number): number => beams['power'].getY(i);
+    expect(strength(1)).toBeLessThan(0.5);
+    expect(strength(0)).toBe(strength(1));
+    expect(strength(2)).toBeCloseTo(1);
   });
 
   it('the echo of the engine is on where the tunnel stands', () => {
