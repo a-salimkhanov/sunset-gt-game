@@ -119,7 +119,9 @@ export class Stage {
 }
 
 const EFFECTS = ['whistle', 'whine', 'squealF', 'squealR', 'scrub', 'grass', 'kerb', 'road', 'wind', 'scrape'] as const;
-const SOURCE: Record<(typeof EFFECTS)[number], LoopName> = { whistle: 'whistle', whine: 'whistle', squealF: 'squeal', squealR: 'squeal', scrub: 'scrub', grass: 'grass', kerb: 'kerb', road: 'road', wind: 'wind', scrape: 'scrape' };
+/** Only for cars with the gravel kit: on asphalt tracks there is nothing more to play than before. */
+const GRAVEL = ['gravel', 'plough', 'stones', 'lugs'] as const;
+const SOURCE: Record<(typeof EFFECTS)[number] | (typeof GRAVEL)[number], LoopName> = { gravel: 'gravel', plough: 'plough', stones: 'stones', lugs: 'lugs', whistle: 'whistle', whine: 'whistle', squealF: 'squeal', squealR: 'squeal', scrub: 'scrub', grass: 'grass', kerb: 'kerb', road: 'road', wind: 'wind', scrape: 'scrape' };
 
 /**
  * One car on stage. The car of the player has every sound; rivals have half the engine
@@ -146,7 +148,8 @@ export class CarVoice {
       if (!open && !full) continue;
       this.layers.push({ loop: new Loop(ctx, buffer, this.out, at, sound.rpm / rpm, true), rpm, index: Number(key.slice(4)), open });
     }
-    for (const name of full ? EFFECTS : (['squealR'] as const)) this.extra.set(name, stage.loop(SOURCE[name], this.out, at + 0.1 * this.extra.size));
+    const kit = sound.spec.kit === 'gravel', names: readonly (keyof typeof SOURCE)[] = full ? (kit ? [...EFFECTS, ...GRAVEL] : EFFECTS) : kit ? ['squealR', 'gravel'] : ['squealR'];
+    for (const name of names) this.extra.set(name, stage.loop(SOURCE[name], this.out, at + 0.1 * (this.extra.size % EFFECTS.length)));
   }
 
   /** `ears` null: the camera rides with this car. `scrape` is 0..1, `pace` below 1 is slow motion. */
@@ -164,6 +167,8 @@ export class CarVoice {
     const set = (name: string, level: number, rate = 1): void => this.extra.get(name)?.set(level, rate * pitch, now);
     if (!this.full) {
       set('squealR', Math.max(m.squeal[0], m.squeal[1]) * 0.8, m.squealRate[1]);
+      // One loop for all the gravel under a rival.
+      set('gravel', Math.min(0.75, m.gravel + m.plough * 0.8), m.gravelRate - 0.15 * m.plough);
       return;
     }
     // Wind and road belong to the ears of the driver, not to the car seen from the roadside.
@@ -178,6 +183,13 @@ export class CarVoice {
     set('road', m.road * ride);
     set('wind', m.wind * ride, m.windRate);
     set('scrape', scrape);
+    // Seen from the bonnet, stones knock on the floor under the driver.
+    set('gravel', m.gravel * (ears ? 1 : 0.9), m.gravelRate);
+    set('plough', m.plough, m.ploughRate);
+    set('stones', m.stones * (ears ? 0.6 : inside ? 1.5 : 1), m.stonesRate);
+    set('lugs', m.lugs * ride, m.lugsRate);
+    if (m.land) stage.hit('land', m.land * h.gain * 0.9, now, 1.06 - 0.12 * m.land, h.pan);
+    if (m.bump) stage.hit('bump', m.bump * h.gain * (inside ? 0.8 : 0.6), now, 1, h.pan);
     if (m.shift) stage.hit('shift', m.shift * h.gain * (inside ? 0.8 : 0.5), now, 1, h.pan);
     if (m.blowoff) stage.hit('blowoff', m.blowoff * h.gain * 0.7, now, 1, h.pan);
   }

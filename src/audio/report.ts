@@ -1,6 +1,10 @@
-import { CARS } from '../data/cars';
+import { S, W, makeCarState } from '../core/carstate';
+import { CARS, carById } from '../data/cars';
+import { gravelKit } from '../sim/gravel';
+import { Surface } from '../sim/types';
 import { band, peak, rms, spectrum } from './dsp';
 import { LOOP_RATE, engineLoop, layerSpeeds } from './engine-synth';
+import { CarSound } from './mixer';
 import { HIT_NAMES, LOOP_NAMES, RATE, renderHit, renderLoop } from './samples';
 import { voiceOf } from './voices';
 
@@ -42,6 +46,21 @@ export function offFire(power: Float32Array, rate: number, cycleHz: number, cyli
   return off / (fire + off);
 }
 
+/** What a car under full throttle sounds like on a surface: gains of its loops. They all have the same loudness, so a gain is a level. */
+export function mixOn(id: string, surface: Surface, speed: number, slide: number): Record<'engine' | 'gravel' | 'plough' | 'stones' | 'lugs' | 'squeal' | 'scrub' | 'road' | 'wind', number> {
+  const spec = gravelKit(carById(id)), m = new CarSound(spec, voiceOf(spec.model)), s = makeCarState();
+  s[S.rpm] = spec.engine.limiterRpm * 0.8;
+  s[S.gear] = 3;
+  s[S.speed] = speed;
+  s[S.engineTorque] = 400;
+  for (let i = 0; i < 4; i++) {
+    s[S.wheel + i * S.wheelStride + W.surface] = surface;
+    s[S.wheel + i * S.wheelStride + W.slide] = slide;
+  }
+  m.update(s, 1 / 60);
+  return { engine: Math.hypot(...m.open), gravel: m.gravel, plough: m.plough, stones: m.stones, lugs: m.lugs, squeal: Math.hypot(...m.squeal), scrub: m.scrub, road: m.road, wind: m.wind };
+}
+
 /** Figures and samples of every sound, for tools/sound.mjs. */
 export function soundReport(): { text: string; sounds: { name: string; rate: number; samples: Float32Array }[] } {
   const sounds: { name: string; rate: number; samples: Float32Array }[] = [], lines: string[] = [];
@@ -67,5 +86,13 @@ export function soundReport(): { text: string; sounds: { name: string; rate: num
       lines.push(`${name.padEnd(9)} ${peak(samples).toFixed(2)} ${rms(samples).toFixed(3)} ${[[0, 200], [200, 800], [800, 2500], [2500, 16000]].map(([a, b]) => (band(p, RATE, a, b) * 100).toFixed(0).padStart(4)).join(' ')} ${centroid(p, RATE).toFixed(0).padStart(6)} ${s.seam.toFixed(3)}/${s.inside.toFixed(3)}`);
       sounds.push({ name, rate: RATE, samples });
     }
+  const db = (v: number): string => (v > 0.001 ? (20 * Math.log10(v)).toFixed(0) : '-').padStart(7);
+  lines.push('fjell with the gravel kit at full throttle, dB against its engine', 'road      km/h slide  gravel  plough  stones    lugs  squeal   scrub    road    wind   tyres');
+  for (const [name, surface] of [['gravel', Surface.Gravel], ['tarmac', Surface.Asphalt]] as const)
+    for (const kmh of [30, 60, 90, 130, 170])
+      for (const slide of [0, 0.8]) {
+        const { engine, ...m } = mixOn('fjell', surface, kmh / 3.6, slide), { wind, ...tyres } = m;
+        lines.push(`${name.padEnd(8)} ${String(kmh).padStart(5)} ${slide.toFixed(1).padStart(5)} ${[...Object.values(tyres), wind, Math.hypot(...Object.values(tyres))].map((v) => db(v / engine)).join(' ')}`);
+      }
   return { text: lines.join('\n'), sounds };
 }
