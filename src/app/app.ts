@@ -6,11 +6,11 @@ import type { Driver } from '../core/driver';
 import { load, save } from '../core/storage';
 import { CARS, carById } from '../data/cars';
 import { trackById } from '../data/tracks';
-import { Session } from '../game/session';
+import { Session, type Entry } from '../game/session';
 import { Devices, type Action } from '../input/devices';
 import { PlayerDriver } from '../input/player';
 import { CarView, loadCarModel } from '../render/cars';
-import { createPost, type PostPipeline } from '../render/post';
+import { LOOKS, createPost, type Look, type PostPipeline } from '../render/post';
 import { Showroom } from '../render/showroom';
 import { buildWorld, type WorldView } from '../render/world';
 import type { CarSpec } from '../sim/spec';
@@ -26,6 +26,7 @@ interface Settings {
   car: string;
   automatic: boolean;
   tractionControl: number;
+  look: Look;
 }
 
 /** Wires everything together: renderer, screens, session, modules and the frame loop. */
@@ -43,7 +44,7 @@ export class App {
   readonly select: SelectScreen;
   readonly modules: GameModule[] = createModules();
   post: PostPipeline;
-  settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, ...load<Partial<Settings>>('settings', {}) };
+  settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], ...load<Partial<Settings>>('settings', {}) };
 
   ctx: SessionContext | null = null;
   private views: CarView[] = [];
@@ -59,7 +60,8 @@ export class App {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.post = createPost(this.renderer);
+    if (!LOOKS.includes(this.settings.look)) this.settings.look = LOOKS[0];
+    this.post = createPost(this.renderer, this.settings.look);
 
     this.track = new Track(trackById('amber-pass'));
     this.line = new RacingLine(this.track);
@@ -103,8 +105,9 @@ export class App {
     this.ui.replaceChildren(this.select.root);
   }
 
-  async start(spec: CarSpec, driver?: Driver | 'autopilot'): Promise<SessionContext> {
-    const model = await loadCarModel(spec);
+  /** Starts a session: the player's car first on the grid, `rivals` behind it. */
+  async start(spec: CarSpec, driver?: Driver | 'autopilot', rivals: Entry[] = []): Promise<SessionContext> {
+    const models = await Promise.all([spec, ...rivals.map((r) => r.spec)].map(loadCarModel));
     this.endSession();
     this.settings.car = spec.id;
     save('settings', this.settings);
@@ -113,14 +116,15 @@ export class App {
     const who = driver === 'autopilot' ? new Autopilot(this.line, spec) : (driver ?? this.player);
     const session = new Session(this.track, this.line, [
       { spec, driver: who, assists: { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl }, bestLap: this.bestLap(spec) },
+      ...rivals,
     ]);
     this.views = session.participants.map((p) => {
-      const view = new CarView(p.entry.spec, model, this.world.environment, p.entry.paint);
+      const view = new CarView(p.entry.spec, models[p.index], this.world.environment, p.entry.paint);
       this.scene.add(view.root);
       return view;
     });
     const focus = session.participants[0];
-    this.ctx = { session, track: this.track, scene: this.scene, camera: this.camera, world: this.world, focus, view: this.rig.view };
+    this.ctx = { session, track: this.track, scene: this.scene, camera: this.camera, world: this.world, focus, view: this.rig.view, playback: null };
     this.hud.attach(session, focus);
     this.ui.replaceChildren(this.hud.root);
     this.rig.cut();
@@ -142,12 +146,17 @@ export class App {
 
   private onAction(a: Action): void {
     const { ctx } = this;
+    if (a === 'look') {
+      this.setLook(LOOKS[(LOOKS.indexOf(this.settings.look) + 1) % LOOKS.length]);
+      return;
+    }
     if (!ctx) {
       if (a === 'left') this.select.move(-1);
       else if (a === 'right') this.select.move(1);
       else if (a === 'confirm') this.select.start();
       return;
     }
+    if (this.modules.some((m) => m.onAction?.(ctx, a))) return;
     const { focus, session } = ctx;
     const { assists } = focus.car;
     switch (a) {
@@ -197,7 +206,8 @@ export class App {
       this.post.render(this.showroom.scene, this.showroom.camera);
       return;
     }
-    ctx.session.advance(dt, this.afterStep);
+    if (ctx.playback) ctx.playback(dt);
+    else ctx.session.advance(dt, this.afterStep);
     this.present(dt);
   }
 
@@ -231,6 +241,15 @@ export class App {
     for (const m of this.modules) m.onFrame?.(ctx, dt);
     this.hud.update(focus, dt);
     this.post.render(this.scene, this.camera);
+  }
+
+  setLook(look: Look): void {
+    if (look === this.settings.look) return;
+    this.settings.look = look;
+    save('settings', this.settings);
+    this.post.dispose();
+    this.post = createPost(this.renderer, look);
+    this.resize();
   }
 
   /** Pins the canvas to an exact pixel size (debug hook), or follows the window again. */

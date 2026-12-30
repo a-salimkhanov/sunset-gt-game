@@ -9,8 +9,9 @@ export interface RawInput {
   digitalPedals: boolean;
 }
 
-export type Action = 'camera' | 'reset' | 'restart' | 'menu' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'traction' | 'left' | 'right' | 'confirm';
+export type Action = 'camera' | 'reset' | 'restart' | 'menu' | 'shiftUp' | 'shiftDown' | 'gearbox' | 'traction' | 'look' | 'replay' | 'left' | 'right' | 'confirm';
 
+/** No Ctrl here: Ctrl+W with the throttle down would close the tab. */
 const KEY_ACTIONS: Record<string, Action> = {
   KeyC: 'camera',
   KeyR: 'reset',
@@ -18,10 +19,10 @@ const KEY_ACTIONS: Record<string, Action> = {
   Escape: 'menu',
   KeyE: 'shiftUp',
   KeyQ: 'shiftDown',
-  ShiftLeft: 'shiftUp',
-  ControlLeft: 'shiftDown',
   KeyG: 'gearbox',
   KeyT: 'traction',
+  KeyF: 'look',
+  KeyP: 'replay',
   ArrowLeft: 'left',
   KeyA: 'left',
   ArrowRight: 'right',
@@ -52,7 +53,7 @@ export class Devices {
 
   constructor(target: Window) {
     target.addEventListener('keydown', (e) => {
-      if (e.metaKey || e.altKey) return;
+      if (e.metaKey || e.altKey || e.ctrlKey) return;
       if (/^(Arrow|Space|Backspace)/.test(e.code)) e.preventDefault();
       this.down.add(e.code);
       if (e.repeat) return;

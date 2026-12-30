@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Scene } from 'three';
 import type { Participant, Session } from '../game/session';
+import type { Action } from '../input/devices';
 import type { SimEvent } from '../sim/types';
 import type { WorldView } from '../render/world';
 import type { Track } from '../track/track';
@@ -15,6 +16,12 @@ export interface SessionContext {
   focus: Participant;
   /** 'chase' or 'hood': audio and effects may differ inside the car. */
   view: string;
+  /**
+   * Set by a module to take over from the simulation, e.g. to show a replay. While it
+   * is set the session stands still and this function must fill every participant's
+   * `state` for the frame. Set it back to null to return to the live session.
+   */
+  playback: ((dt: number) => void) | null;
 }
 
 /**
@@ -28,6 +35,8 @@ export interface GameModule {
   onStep?(ctx: SessionContext, events: readonly SimEvent[]): void;
   /** Before every rendered frame; participants' `state` is already interpolated. */
   onFrame?(ctx: SessionContext, dt: number): void;
+  /** A key or button. Return true to keep it from the app and the modules after this one. */
+  onAction?(ctx: SessionContext, action: Action): boolean;
   onSessionEnd?(ctx: SessionContext): void;
   /** Called from a user gesture: the place to resume an AudioContext. */
   onUserGesture?(): void;

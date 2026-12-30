@@ -24,4 +24,13 @@ export class DirectPipeline implements PostPipeline {
   dispose(): void {}
 }
 
-export const createPost = (renderer: WebGLRenderer): PostPipeline => new DirectPipeline(renderer);
+/** Looks the player can cycle through with the `look` action. Add '1999' here and in createPost. */
+export const LOOKS = ['modern'] as const;
+export type Look = (typeof LOOKS)[number];
+
+export function createPost(renderer: WebGLRenderer, look: Look): PostPipeline {
+  switch (look) {
+    case 'modern':
+      return new DirectPipeline(renderer);
+  }
+}
