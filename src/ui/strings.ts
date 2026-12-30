@@ -326,7 +326,7 @@ export const T = {
     rivals,
     roundNote: (l: number, r: number): string => `${laps(l)}, ${rivals(r)}`,
     prize: 'За победу',
-    repeat: 'повтор, половина приза',
+    repeat: '· повтор за полприза',
     won: 'победа',
     place: (n: number): string => `${n}-е место`,
     bonus: (v: number): string => `Все победы: ещё ${money(v)}`,
@@ -413,7 +413,8 @@ export const T = {
     best: 'Новое лучшее время',
     licence: (l: string): string => `Лицензия ${l} твоя!`,
     bonus: (v: number): string => `Золото везде: +${money(v)}`,
-    gap: (name: string, t: string): string => `До медали «${name.toLowerCase()}» не хватило ${t}\u00a0с`,
+    /** `medal` is the one that was missed: 1 bronze, 2 silver, 3 gold. */
+    gap: (medal: number, t: string): string => `До ${['', 'бронзы', 'серебра', 'золота'][medal]} не хватило ${t}\u00a0с`,
   },
 
   pause: {

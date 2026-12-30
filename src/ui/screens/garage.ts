@@ -78,6 +78,7 @@ export class GarageScreen extends Screen {
           el('strong', {}, money(sellPrice(c)))),
         {
           key: c.uid,
+          calm: true,
           focus: () => this.look(c.uid),
           pick: () => {
             this.look(c.uid);

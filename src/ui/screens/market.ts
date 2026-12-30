@@ -73,7 +73,7 @@ export class MarketScreen extends Screen {
       return item(
         el(`button.line${l.id === ad?.id ? '.on' : ''}${l.price > career.state.credits ? '.dear' : ''}` as 'button', { type: 'button', tabindex: '-1' },
           chip(l.paint), el('b', {}, base.name), el('span', {}, String(l.year)), el('span', {}, T.km(l.km)), el('strong', {}, money(l.price))),
-        { key: l.id, focus: () => this.look(l.id), pick: () => (this.id === l.id ? this.buy(l) : this.look(l.id)) },
+        { key: l.id, calm: true, focus: () => this.look(l.id), pick: () => (this.id === l.id ? this.buy(l) : this.look(l.id)) },
       );
     }));
     const page: (Node | string)[] = [this.bar(T.market.title, T.market.note), sheet('left', T.market.head, rows)];

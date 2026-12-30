@@ -6,6 +6,11 @@ export interface Item {
   pick?: () => void;
   /** The cursor arrived, by key, pad or mouse. */
   focus?: () => void;
+  /**
+   * The mouse has to click it: the first click brings the cursor, the next one picks. For lists whose choice
+   * changes the page, or the way to a button would drag the choice across every row in between.
+   */
+  calm?: boolean;
   /** Left and right belong to the item instead of moving the cursor. */
   slide?: (dir: 1 | -1) => void;
 }
@@ -35,13 +40,15 @@ export class Nav {
     // `pointermove`, not `pointerenter`: a redraw under a resting mouse must not steal the cursor.
     host.addEventListener('pointermove', (e) => {
       const node = over(e);
-      if (node && node !== this.current && (e.movementX || e.movementY)) this.to(node);
+      if (node && node !== this.current && !items.get(node)?.calm && (e.movementX || e.movementY)) this.to(node);
     });
     host.addEventListener('click', (e) => {
       const node = over(e);
       if (!node) return;
+      const it = items.get(node);
+      const first = node !== this.current;
       this.to(node);
-      items.get(node)?.pick?.();
+      if (!(first && it?.calm)) it?.pick?.();
     });
   }
 

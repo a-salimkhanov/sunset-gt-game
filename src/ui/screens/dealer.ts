@@ -75,12 +75,13 @@ export class DealerScreen extends Screen {
         el(`button.line${i === this.index ? '.on' : ''}${offer(c.id).price > credits ? '.dear' : ''}` as 'button', { type: 'button', tabindex: '-1' },
           el('b', {}, c.name, ...(cars.some((o) => o.model === c.id) ? [el('em', {}, T.dealer.have)] : [])),
           el('span', {}, T.layout[c.layout]), el('strong', {}, money(offer(c.id).price))),
-        { key: c.id, focus: () => this.look(i), pick: () => (this.index === i ? this.buy() : this.look(i)) },
+        { key: c.id, calm: true, focus: () => this.look(i), pick: () => (this.index === i ? this.buy() : this.look(i)) },
       )));
     const paints = paintsOf(this.cars[this.index]);
     const swatches = el('div.swatches', {}, ...paints.map((p) =>
       item(el(`button.swatch${p.color === this.paint ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1', title: p.name, style: `--c:${p.color}` }), {
         key: `paint ${p.color}`,
+        calm: true,
         focus: () => {
           if (this.paint === p.color) return;
           this.paint = p.color;

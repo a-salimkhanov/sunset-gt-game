@@ -67,7 +67,7 @@ export class QuickScreen extends Screen {
         el(`button.tab${i === this.index ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1', style: `--maker:${MAKER_COLOR[c.maker]}` },
           el('i', {}, c.maker), el('b', {}, c.name), el('span', {}, `${peaks(c).hp.toFixed(0)} ${T.power}`)),
         // The mouse picks with the first click and starts with the button; keys start from the card.
-        { key: c.id, focus: () => this.pick(i), pick: () => (this.index === i ? this.start() : this.pick(i)) },
+        { key: c.id, calm: true, focus: () => this.pick(i), pick: () => (this.index === i ? this.start() : this.pick(i)) },
       )));
     return [
       el('header.bar', {}, el('h1', {}, T.menu.quick), el('p', {}, T.pick)),

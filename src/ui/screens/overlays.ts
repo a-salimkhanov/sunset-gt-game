@@ -106,7 +106,7 @@ export class TestResultScreen extends Screen {
     const box = el('section.sheet.ask', {}, el('h2', {}, ...(got ? [medal(got)] : []), head));
     if (!fail) {
       box.append(el('p.clock', {}, seconds(time)));
-      if (got < 3) box.append(el('p', {}, T.test.gap(T.school.medals[got + 1], seconds(time - times[2 - got]))));
+      if (got < 3) box.append(el('p', {}, T.test.gap(got + 1, seconds(time - times[2 - got]))));
       if (outcome?.best && got) box.append(el('p.fine', {}, T.test.best));
       if (outcome?.licence) box.append(el('p.big', {}, T.test.licence(T.licences[outcome.licence - 1])));
       if (outcome?.bonus) box.append(el('p.fine', {}, T.test.bonus(outcome.bonus)));

@@ -132,6 +132,14 @@ describe('series limits', () => {
     expect(c.canEnter(series('front'), c.car)).toBe(true);
     expect(c.canEnter(series('front'), null)).toBe(false);
   });
+
+  it('advises to take parts off only when that helps', () => {
+    const c = withCar('piko');
+    const piko = { ...c.car!, wear: 0, fitted: { engine: 2 } };
+    expect(c.broken(series('sunday'), piko)).toEqual(['maxHp']);
+    expect(c.passesStock(series('sunday'), piko)).toBe(true);
+    expect(c.passesStock(series('small'), piko)).toBe(false);
+  });
 });
 
 describe('races', () => {

@@ -190,6 +190,12 @@ export class App {
     this.held = false;
   }
 
+  /** Offers an action to the modules. True when one of them took it. */
+  send(a: Action): boolean {
+    const { ctx } = this;
+    return !!ctx && this.modules.some((m) => m.onAction?.(ctx, a));
+  }
+
   private onAction(a: Action): void {
     const { ctx, front } = this;
     if (a === 'look') {
@@ -201,7 +207,7 @@ export class App {
       front.handle(a);
       return;
     }
-    if (this.modules.some((m) => m.onAction?.(ctx, a))) return;
+    if (this.send(a)) return;
     const { focus, session } = ctx;
     const { assists } = focus.car;
     switch (a) {

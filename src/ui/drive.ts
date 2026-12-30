@@ -133,7 +133,7 @@ export class TestDrive implements Job {
     if (!ctx) return;
     front.module.job = this;
     this.markers = new TestMarkers(ctx.scene, app.track, this.test);
-    this.again();
+    this.place();
   }
 
   onStep({ focus }: SessionContext, events: readonly SimEvent[]): void {
@@ -158,7 +158,8 @@ export class TestDrive implements Job {
   }
 
   onAction(_ctx: SessionContext, a: Action): boolean {
-    if (a === 'restart' || a === 'reset') this.again();
+    if (a === 'restart') this.place();
+    else if (a === 'reset') this.again();
     else if (a === 'menu') {
       if (!this.run.done) this.front.reset(new PauseScreen(this.front, this, false));
     } else return a === 'replay';
@@ -170,8 +171,13 @@ export class TestDrive implements Job {
     this.markers = null;
   }
 
-  /** Back to the start line in the same frame, without loading anything. */
+  /** Another attempt. It goes through the modules, so the replay starts a new recording. */
   again(): void {
+    this.front.app.send('restart');
+  }
+
+  /** Back to the start line in the same frame, without loading anything. */
+  private place(): void {
     const { front, test } = this;
     front.reset();
     this.run = this.fresh();

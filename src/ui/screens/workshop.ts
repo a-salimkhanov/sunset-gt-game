@@ -119,7 +119,7 @@ export class WorkshopScreen extends Screen {
     const { car, tab } = this;
     const base = carById(car.model);
     const tabs = el('div.tabs-row', {}, ...(['parts', 'setup'] as const).map((t) =>
-      item(el(`button.pagetab${t === tab ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1' }, T.workshop[t]), { key: `tab ${t}`, focus: () => this.open(t) })));
+      item(el(`button.pagetab${t === tab ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1' }, T.workshop[t]), { key: `tab ${t}`, calm: true, focus: () => this.open(t) })));
     const now = this.career.spec(car);
     const [body, then] = tab === 'parts' ? this.parts(base) : this.setup(base, now);
     // Parts compare the car with the part under the cursor, settings compare the neutral position with the chosen one.
@@ -140,6 +140,7 @@ export class WorkshopScreen extends Screen {
     const list = el('div.groups', {}, ...groups.map((g) =>
       item(el(`button.group${g === group ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1' }, el('b', {}, g === 'overhaul' ? T.workshop.overhaul : T.workshop.slots[g]), g === 'overhaul' ? '' : dots(g)), {
         key: `group ${g}`,
+        calm: true,
         focus: () => this.look(g, null),
         // Enter goes on to the first stage that is not on the car yet.
         pick: () => {

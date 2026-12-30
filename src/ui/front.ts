@@ -159,10 +159,8 @@ export class Front {
 
   /** Asks the modules for a replay; the menus come back when it ends. */
   replay(): void {
-    const { ctx, modules } = this.app;
-    if (!ctx) return;
-    for (const m of modules) if (m.onAction?.(ctx, 'replay')) break;
-    if (!ctx.playback) this.say(T.results.noReplay);
+    this.app.send('replay');
+    if (!this.app.ctx?.playback) this.say(T.results.noReplay);
   }
 
   private push(screen: Screen): void {

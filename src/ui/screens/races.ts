@@ -68,6 +68,7 @@ export class RacesScreen extends Screen {
           el('span.dots', {}, ...s.rounds.map((_, i) => el(`i.${i < won ? 'fit' : 'none'}` as 'i')))),
         {
           key: `series ${s.id}`,
+          calm: true,
           focus: () => this.look(s.id),
           pick: () => {
             const { nav } = this.front;
@@ -92,8 +93,9 @@ export class RacesScreen extends Screen {
     const misses = car ? career.broken(series, car) : [];
     const fits = !!car && misses.length === 0;
     const carName = car ? carById(car.model).name : '';
-    // Over the limit by power is the one thing the workshop can undo, so say by how much.
-    const fails = misses.includes('maxHp') ? T.races.tooStrong(carName, Math.round(horsepower(career.spec(car!)))) : T.races.fails(carName);
+    // Too much power from parts is the one thing the workshop can undo, so say by how much.
+    const overtuned = !!car && misses.includes('maxHp') && career.passesStock(series, car);
+    const fails = overtuned ? T.races.tooStrong(carName, Math.round(horsepower(career.spec(car!)))) : T.races.fails(carName);
     const box = el('div.stages.series', {},
       el('h3', {}, name), el('p', {}, about),
       el('p.limits', {}, ...limitTexts(series.limits).map(([key, t]) => el(`span${key && misses.includes(key) ? '.miss' : ''}` as 'span', {}, t)), el(`span${licensed ? '' : '.miss'}` as 'span', {}, series.licence ? T.races.licence(T.licences[series.licence - 1]) : T.races.free)),
@@ -108,7 +110,7 @@ export class RacesScreen extends Screen {
           this.present();
           this.refresh();
         }));
-      else box.append(el('p', {}, T.races.swapNone));
+      else if (!overtuned) box.append(el('p', {}, T.races.swapNone));
     }
     series.rounds.forEach((round, i) => {
       const done = career.state.rounds[round.id];

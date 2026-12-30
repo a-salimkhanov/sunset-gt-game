@@ -191,6 +191,11 @@ export class Career {
     return broken(series.limits, this.spec(car), car.model, this.hasTurbo(car));
   }
 
+  /** True if the car would pass with every part taken off: then the workshop can help. */
+  passesStock(series: Series, car: OwnedCar): boolean {
+    return broken(series.limits, this.spec({ ...car, fitted: {} }), car.model, hasTurbo(car.model, {})).length === 0;
+  }
+
   canEnter(series: Series, car: OwnedCar | null): boolean {
     return !!car && this.licence >= series.licence && this.broken(series, car).length === 0;
   }

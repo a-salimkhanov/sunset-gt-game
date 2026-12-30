@@ -62,7 +62,7 @@ export class SchoolScreen extends Screen {
           item(
             el(`button.group${t === test ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1' },
               medal(tests[t.id]?.medal ?? 0), el('b', {}, T.school.tests[t.id][0]), el('span', {}, tests[t.id] ? seconds(tests[t.id].time) : '')),
-            { key: t.id, focus: () => this.look(t), pick: () => (t === this.test ? this.start() : this.look(t)) },
+            { key: t.id, calm: true, focus: () => this.look(t), pick: () => (t === this.test ? this.start() : this.look(t)) },
           )));
     }));
 

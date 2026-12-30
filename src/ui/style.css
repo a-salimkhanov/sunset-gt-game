@@ -63,6 +63,41 @@ body {
   color: var(--haze);
 }
 
+/* ---------------------------------------- marks shared by the menus and the hud */
+
+.chip {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border: 1px solid #0006;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.medal {
+  flex: none;
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  border: 0.13em solid var(--faded);
+  border-radius: 50%;
+}
+
+.medal.m1 {
+  border-color: #7a3f17;
+  background: #c0713a;
+}
+
+.medal.m2 {
+  border-color: #6d7480;
+  background: #cfd5dc;
+}
+
+.medal.m3 {
+  border-color: #a86f00;
+  background: #ffc93c;
+}
+
 /* ---------------------------------------------------------------------- hud */
 
 .hud {
