@@ -20,6 +20,8 @@ const STARTS = [1060, 1750];
 /** Where a boat goes round, or lies: x, z, size of the round, yaw when it lies still. */
 const BOATS = [{ x: 325, z: 322, rx: 82, rz: 42, yaw: 0 }, { x: 497, z: 283, rx: 0, rz: 0, yaw: 0.52 }, { x: 503, z: 295, rx: 0, rz: 0, yaw: 0.46 }] as const;
 
+const wrap = (x: number, round: number): number => ((x % round) + round) % round;
+
 interface Spot {
   x: number;
   z: number;
@@ -46,7 +48,6 @@ export class Movers {
   private readonly boatLamps: Mesh[] = [];
   private foam: Mesh | null = null;
   private plane: Mesh | null = null;
-  private time = 0;
 
   constructor(private readonly site: Site) {
     const curve = new CatmullRomCurve3(LINE.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
@@ -258,15 +259,15 @@ export class Movers {
     plane.add(0, -3, -4, 3.2, RED, 2.6, 0);
     shine(plane, high, false);
     this.plane = high[0];
-    this.update(0);
+    this.move(0);
   }
 
-  update(dt: number): void {
-    this.time += dt;
-    const { m, turn, time, length } = this, round = length + AWAY;
+  /** Where everything is at a time, s. Nothing is kept from one call to the next, so the clock may stop or run backwards. */
+  move(time: number): void {
+    const { m, turn, length } = this, round = length + AWAY;
     for (let k = 0; k < 2; k++) {
       // One train goes out to sea, the other one comes in on the other track.
-      const run = (STARTS[k] + time * SPEED) % round - (CARS * CAR) / 2, mid = k ? length - run : run, side = k ? -2.15 : 2.15, half = (CARS * CAR) / 2;
+      const run = wrap(STARTS[k] + time * SPEED, round) - (CARS * CAR) / 2, mid = k ? length - run : run, side = k ? -2.15 : 2.15, half = (CARS * CAR) / 2;
       const put = (d: number, back: boolean, mesh: 'cars' | 'noses', i: number): void => {
         const { x, z, yaw, level } = this.at(d);
         // Out of the round there is no train at all.
@@ -309,7 +310,7 @@ export class Movers {
 
     if (this.plane) {
       // Low over the far shore on its way down, then nothing for a while.
-      const d = ((time * 74 + 4700) % 5200) - 2600;
+      const d = wrap(time * 74 + 4700, 5200) - 2600;
       this.plane.matrix.makeRotationY(-1.25).setPosition(300 - d * 0.95, 520 - d * 0.05, 620 + d * 0.31);
       this.plane.matrixWorldNeedsUpdate = true;
     }

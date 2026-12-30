@@ -19,8 +19,10 @@ export const BEAM_LIGHT = /* glsl */ `
   uniform vec4 beamBox;
   vec3 beamAt( vec2 p ) {
     vec2 q = ( p - beamBox.xy ) * beamBox.z;
-    if ( max( abs( q.x ), abs( q.y ) ) > 0.5 ) return vec3( 0.0 );
-    return texture2D( beams, q + 0.5 ).rgb * beamBox.w;
+    float edge = max( abs( q.x ), abs( q.y ) );
+    if ( edge > 0.5 ) return vec3( 0.0 );
+    // Out at the edge of the picture the light fades instead of ending in a line.
+    return texture2D( beams, q + 0.5 ).rgb * ( beamBox.w * ( 1.0 - smoothstep( 0.46, 0.5, edge ) ) );
   }
   // Tarmac needs all of it. A pale wall right in front of the lamps would only turn into a white hole.
   vec3 beamOnWall( vec2 p ) {
@@ -103,9 +105,18 @@ export class Beams {
   aim(cars: readonly CarAtNight[], focus: Vector3, ahead: Vector3): void {
     const { place, tail } = this, n = Math.min(MOST, cars.length), step = SIDE / PIXELS;
     const { value: box } = this.uniforms.beamBox;
+    // Half of the way ahead is where the camera looks, the other half where the watched car shines: a camera in front of it looks the other way.
+    let near = Infinity, dirX = ahead.x, dirZ = ahead.z;
+    for (const c of cars) {
+      const d = (c.x - focus.x) ** 2 + (c.z - focus.z) ** 2;
+      if (d >= near) continue;
+      near = d;
+      dirX = c.dirX;
+      dirZ = c.dirZ;
+    }
     // In whole pixels, or the light would shimmer.
-    box.x = Math.round((focus.x + ahead.x * 40) / step) * step;
-    box.y = Math.round((focus.z + ahead.z * 40) / step) * step;
+    box.x = Math.round((focus.x + (ahead.x + dirX) * 20) / step) * step;
+    box.y = Math.round((focus.z + (ahead.z + dirZ) * 20) / step) * step;
     for (let i = 0; i < n; i++) {
       const c = cars[i];
       place.setXYZW(i, c.x, c.z, c.dirX, c.dirZ);

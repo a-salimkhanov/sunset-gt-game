@@ -17,7 +17,6 @@ const NO_ROAD = -1000;
 export class Wheel {
   private readonly turning: Mesh[] = [];
   private readonly cabins: InstancedMesh[] = [];
-  private angle = 0.1;
   private readonly m = new Matrix4();
   private readonly base = new Matrix4();
 
@@ -114,12 +113,13 @@ export class Wheel {
     }
     this.cabins[1].instanceMatrix = this.cabins[0].instanceMatrix;
     this.base.makeRotationY(PIER.yaw).setPosition(PIER.x, PIER.y + HUB, PIER.z);
-    this.update(0);
+    this.turn(0);
   }
 
-  update(dt: number): void {
-    this.angle = (this.angle + (dt * Math.PI * 2) / TURN) % (Math.PI * 2);
-    const { m, base, angle } = this, [wheel, below] = this.turning, [seats] = this.cabins;
+  /** Where the wheel is at a time, s. */
+  turn(time: number): void {
+    const angle = 0.1 + ((time / TURN) % 1) * Math.PI * 2;
+    const { m, base } = this, [wheel, below] = this.turning, [seats] = this.cabins;
     wheel.matrix.copy(base).multiply(m.makeRotationZ(angle));
     below.matrix.copy(this.cabins[1].matrix).multiply(wheel.matrix);
     wheel.matrixWorldNeedsUpdate = below.matrixWorldNeedsUpdate = true;

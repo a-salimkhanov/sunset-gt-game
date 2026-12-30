@@ -128,12 +128,15 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   let cars: CarAtNight[] = [], before: CarAtNight[] = [];
   const street: Street = {
     meet(car, out: StreetLight) {
-      cars.push({ ...car });
+      // The cars come in the same order every frame. A car's own place of the frame before is not somebody behind it:
+      // at speed, after a lost frame or in a recording that is being wound it lies metres back.
+      const self = cars.push({ ...car }) - 1;
       lamps.around(car.x, car.y + 0.6, car.z, here);
       const { lamp: l, row, share } = here, k = 0.34 * (1 - 0.7 * share), e = l ? share * (here.r + here.g + here.b) * 0.24 : 0;
       let beam = 0;
-      for (const o of before) {
-        const dx = car.x - o.x, dz = car.z - o.z, d = Math.hypot(dx, dz);
+      for (let i = 0; i < before.length; i++) {
+        if (i === self) continue;
+        const o = before[i], dx = car.x - o.x, dz = car.z - o.z, d = Math.hypot(dx, dz);
         if (d < 2 || d > 45) continue;
         const facing = (dx * o.dirX + dz * o.dirZ) / d;
         if (facing > 0.93) beam += ((facing - 0.93) / 0.07) * Math.exp(-d / 14);
@@ -177,6 +180,8 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   const smoke: [number, number, number] = [0, 0, 0];
   const stage = stageOf(renderer, group, air), ahead = new Vector3();
+  /** When the player came to the city: the first trains are due when he reaches the embankment. */
+  let since = TIME.value;
   const eye = new Eye(track, () => 0, ({ s }) => 1.12 - 0.12 * track.tunnelAt(s));
   const reflect = (camera: Camera, width: number, height: number): void => {
     beams.render(renderer);
@@ -196,6 +201,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     solidAt: (x, y, z, room) => site.blocked(x, y, z, room),
     enter(scene) {
       stage.enter(scene);
+      since = TIME.value;
       scene.userData.before = reflect;
       eye.scene = scene;
     },
@@ -205,11 +211,13 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       eye.scene = null;
     },
     update(focus, camera, dt) {
+      // The one clock of the city: water, crowd, signs and lights read it in their shaders, wheel, trains, boats and the airliner here.
       TIME.value += dt;
+      const now = TIME.value - since;
       camera.getWorldDirection(ahead);
       eye.update(camera.position, ahead, dt);
-      wheel.update(dt);
-      movers.update(dt);
+      wheel.turn(now);
+      movers.move(now);
       follow(focus);
       aim(focus, ahead);
       beams.aim(cars, focus, ahead);
