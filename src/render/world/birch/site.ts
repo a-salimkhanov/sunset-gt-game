@@ -7,7 +7,7 @@ import { StripBuilder } from '../ribbon';
 import { board } from '../signs';
 import { PEOPLE, peopleTexture } from '../textures';
 import type { Hulls } from './hulls';
-import { tint, type Kit, type Tint } from './kit';
+import { tint, type Kit, type P3, type Tint } from './kit';
 import { VERGE, type Land } from './land';
 import { CROWDS, FIELDS, ROADSIDE, TOWER } from './layout';
 import type { Shade } from './shade';
@@ -42,6 +42,7 @@ export class Site {
     this.start();
     this.service();
     this.village();
+    this.wires();
     this.sawmill();
     this.fields();
     this.tower();
@@ -271,6 +272,37 @@ export class Site {
         kit.roof(0, 3, 0, 8, 2.6, 6, 0.4, 'shingle', LOG_OLD, LOG_OLD);
       });
     }
+  }
+
+  /** Telegraph poles from the field through the village, two wires sagging between them. */
+  private wires(): void {
+    const poles: Spot[] = [];
+    for (let s = 1868; s < 2600; s += 36) {
+      // A step aside where a house or a sign stands.
+      const p = [0, 4, -4, 8, -8].map((d) => this.spot(s + d, 1, 1.5)).find((q) => !this.hulls.blocked(q.x, q.z, 1));
+      if (p) poles.push(p);
+    }
+    const H = 7.4, ARM = 0.62, along = (i: number): number => {
+      const a = poles[Math.max(0, i - 1)], b = poles[Math.min(poles.length - 1, i + 1)];
+      return Math.atan2(b.x - a.x, b.z - a.z);
+    };
+    for (const p of poles) this.stand(p, 0.4, 0.4, H, 0, false);
+    this.jobs.push((kit) => poles.forEach((p, i) => {
+      const yaw = along(i), grey: Tint = [0.62, 0.56, 0.5];
+      kit.at(p.x, p.y, p.z, yaw, 5).log([0, -0.4, 0], [0.05, H, 0], 0.14, 0.1, 6, 'bark', grey, 'cut').box(0.03, H - 0.62, 0.1, 1.5, 0.12, 0.1, 'plain', 'plain', 'plain', grey);
+      for (const x of [ARM, -ARM]) kit.box(x + 0.03, H - 0.5, 0.1, 0.09, 0.17, 0.09, 'plain', 'plain', 'plain', [1, 1, 1]);
+      const q = poles[i + 1];
+      if (!q || Math.hypot(q.x - p.x, q.z - p.z) > 60) return;
+      const turn = along(i + 1);
+      kit.at(p.x, p.y, p.z, 0, 5);
+      for (const x of [ARM, -ARM]) {
+        const N = 6, P = (k: number, up: number): P3 => {
+          const t = k / N, X = Math.cos(yaw) * x * (1 - t) + (q.x - p.x + Math.cos(turn) * x) * t, Z = -Math.sin(yaw) * x * (1 - t) + (q.z - p.z - Math.sin(turn) * x) * t;
+          return [X, H - 0.33 + (q.y - p.y) * t - 2.6 * t * (1 - t) + up, Z];
+        };
+        for (let k = 0; k < N; k++) kit.quad(P(k, 0), P(k + 1, 0), P(k + 1, 0.035), P(k, 0.035), 'plain', DARK);
+      }
+    }));
   }
 
   /** Open shed with a saw bench, logs waiting on one side and boards drying on the other. */

@@ -200,32 +200,36 @@ const PAINT: Record<Ware, Paint> = {
   windowA: windowOf('#e9eef2', '#4f86b8', false),
   windowB: windowOf('#f4eee0', '#4d8a62', true),
   bale: (c, w, h, rng) => {
-    c.fillStyle = '#b8923f';
+    c.fillStyle = '#c9a354';
     c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1900; i++) {
-      c.strokeStyle = `rgba(${170 + rng() * 80},${130 + rng() * 76},${56 + rng() * 60},0.8)`;
-      const x = rng() * w, y = rng() * h, a = (rng() - 0.5) * 0.9, l = 6 + rng() * 20;
+    for (let i = 0; i < 2600; i++) {
+      const k = 0.62 + 0.5 * rng();
+      c.strokeStyle = `rgba(${246 * k},${206 * k},${120 * k},0.85)`;
+      const x = rng() * w, y = rng() * h, a = (rng() - 0.5) * 1.1, l = 5 + rng() * 16;
       c.beginPath();
       c.moveTo(x, y);
       c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
       c.stroke();
     }
-    c.fillStyle = 'rgba(70,46,18,0.55)';
-    c.fillRect(0, h - 5, w, 5);
-    c.fillRect(0, 0, w, 2);
-    c.fillRect(0, 0, 4, h);
-    c.fillRect(w - 4, 0, 4, h);
-    // Two strings.
-    c.fillStyle = '#e8562a';
-    c.fillRect(w * 0.28, 0, 2.5, h);
-    c.fillRect(w * 0.72, 0, 2.5, h);
+    // Rounded edges in the shade of the next bale.
+    for (const [x, y, u, v, k] of [[0, h - 9, w, 9, 0.5], [0, 0, w, 3, 0.35], [0, 0, 6, h, 0.45], [w - 6, 0, 6, h, 0.45]] as const) {
+      c.fillStyle = `rgba(64,42,16,${k})`;
+      c.fillRect(x, y, u, v);
+    }
+    // Two strings cut into the straw.
+    for (const x of [w * 0.28, w * 0.72]) {
+      c.fillStyle = 'rgba(80,54,22,0.5)';
+      c.fillRect(x - 2, 0, 6, h);
+      c.fillStyle = '#5f6f8c';
+      c.fillRect(x, 0, 1.6, h);
+    }
   },
   baleEnd: (c, w, h, rng) => {
-    c.fillStyle = '#a07c34';
+    c.fillStyle = '#b08a42';
     c.fillRect(0, 0, w, h);
     for (let i = 0; i < 900; i++) {
-      const k = 110 + rng() * 130;
-      c.fillStyle = `rgb(${k * 1.12},${k * 0.88},${k * 0.44})`;
+      const k = 130 + rng() * 120;
+      c.fillStyle = `rgb(${k * 1.08},${k * 0.88},${k * 0.48})`;
       c.fillRect(rng() * w, rng() * h, 2.4, 2.4);
     }
   },

@@ -41,6 +41,8 @@ function cards(name: string, at: Record<string, Float32Array>, size: Record<stri
   mesh.name = name;
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
+  // Nothing stands in the way here, and only the shader knows where the cards are.
+  mesh.raycast = () => {};
   return mesh;
 }
 

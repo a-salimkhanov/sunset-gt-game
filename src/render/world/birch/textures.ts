@@ -209,9 +209,9 @@ const SKETCH: Record<Cell, Sketch> = {
     // A row of boughs side by side, needles down.
     for (let i = 0; i < 9; i++) {
       const x0 = ((i + 0.5) / 9) * w, len = h * (0.74 + 0.24 * rng());
-      for (let k = 0; k < 170; k++) {
-        const t = k / 170, y = t * len, half = w * 0.085 * (0.35 + 0.95 * Math.sin(Math.min(1, t * 1.15 + 0.1) * 2.6)), x = x0 + (rng() - 0.5) * 2 * half, v = 0.42 + 0.5 * t * rng() + 0.18 * rng();
-        b.line(x, y, x + (x - x0) * 0.4, y + 10 + rng() * 12, 2.8, times([255, 255, 250], v));
+      for (let k = 0; k < 260; k++) {
+        const t = k / 260, y = t * len, half = w * 0.085 * (0.35 + 0.95 * Math.sin(Math.min(1, t * 1.15 + 0.1) * 2.6)), x = x0 + (rng() - 0.5) * 2 * half, v = 0.42 + 0.5 * t * rng() + 0.18 * rng();
+        b.line(x, y, x + (x - x0) * 0.4, y + 10 + rng() * 12, 3.4, times([255, 255, 250], v));
       }
     }
   },

@@ -100,6 +100,7 @@ const land = (road: boolean): string => {
   const look = (map: string, m: number): string => (road ? `textureGrad( ${map}, onMap * ${f(GRAVEL_M / m)}, alongX * ${f(GRAVEL_M / m)}, alongY * ${f(GRAVEL_M / m)} )` : `texture2D( ${map}, onMap * ${f(GRAVEL_M / m)} )`);
   return /* glsl */ `
 	vec3 land = vec3( 0.0 ), fallen = vec3( 0.0 );
+	float row = vGround.x * 0.34 + vGround.y * 0.94, rowStep = fwidth( row );
 	${road ? 'vec2 alongX = dFdx( onMap ), alongY = dFdy( onMap );\n\tif ( grass > 0.004 || drift > 0.004 )' : ''}
 	{
 		fallen = ${look('litterMap', LITTER_M)}.rgb;
@@ -110,8 +111,9 @@ const land = (road: boolean): string => {
 		land = mix( turf, fallen * ( 0.86 + 0.3 * broad ), leafy );
 		if ( vCover.y > 0.01 ) {
 			// Stubble in rows, and the double track of the harvester.
-			float row = vGround.x * 0.34 + vGround.y * 0.94, drills = 0.5 + 0.5 * sin( row * 17.0 ), track = smoothstep( 0.44, 0.49, abs( fract( row / 11.0 ) - 0.5 ) );
-			float fine = 1.0 - smoothstep( 30.0, 110.0, vFogDepth );
+			float drills = 0.5 + 0.5 * sin( row * 17.0 ), track = smoothstep( 0.44, 0.49, abs( fract( row / 11.0 ) - 0.5 ) );
+			// Too fine for a pixel, the rows would swim.
+			float fine = 1.0 - smoothstep( 0.05, 0.14, rowStep );
 			vec3 straw = vec3( 0.52, 0.375, 0.165 ) * ( 0.5 + 2.1 * turf.g ) * mix( 1.0, 0.72 + 0.5 * drills, fine ) * ( 0.84 + 0.32 * broad );
 			land = mix( land, mix( straw, vec3( 0.27, 0.185, 0.105 ), 0.6 * track ), smoothstep( 0.2, 0.8, vCover.y + ( patchy - 0.5 ) * 0.5 ) );
 		}

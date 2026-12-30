@@ -48,6 +48,7 @@ export function buildBirch(track: Track, line: RacingLine, renderer: WebGLRender
   const land = new Land(track), shade = new Shade(track, land, sunDir), hulls = new Hulls(), covers = new Covers(track);
   const site = new Site(track, land, hulls, shade);
   const trees = plantWoods(track, land, shade, hulls);
+  hulls.grow(trees);
   // What the lights above give a surface that three does not light, see flora.ts.
   const morning: Morning = { dir: sunDir, sun: linear(SUN, SUNLIGHT / Math.PI), sky: linear(SKY, SKYLIGHT / Math.PI), earth: linear(EARTH, SKYLIGHT / Math.PI) };
   const forest = buildForest(trees, growTufts(track, land, shade, hulls), morning, renderer);
@@ -66,7 +67,7 @@ export function buildBirch(track: Track, line: RacingLine, renderer: WebGLRender
   const eye = new Eye(track, sunAt, ({ sun: seen }, looking) => lerp(1.12, 1, seen) - 0.10 * Math.max(0, looking.dot(sunDir)) ** 6 * seen);
   return {
     group, air, sunDir, sky, environment, lightAt: () => 1, sunAt,
-    solidAt: (x, y, z, room) => hulls.blocked(x, z, room, y),
+    solidAt: (x, y, z, room) => hulls.solid(x, y, z, room),
     enter(scene) {
       stage.enter(scene);
       eye.scene = scene;

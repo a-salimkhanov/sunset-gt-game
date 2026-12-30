@@ -169,6 +169,8 @@ export function buildForest(trees: readonly Tree[], tufts: readonly Tuft[], morn
     bound(g, list.map((l) => l.tree));
     const mesh = new Mesh(g, far);
     mesh.name = 'pictures';
+    // Only the shader knows where they stand; the plants themselves answer a ray.
+    mesh.raycast = () => {};
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
   }
