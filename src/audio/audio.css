@@ -1,0 +1,13 @@
+.sound-note {
+  position: fixed;
+  top: 4vh;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.35em 0.9em;
+  border-radius: 0.3em;
+  background: #17121fcc;
+  color: #fff3df;
+  font: 600 1.5rem/1.2 var(--font, sans-serif);
+  pointer-events: none;
+  z-index: 20;
+}

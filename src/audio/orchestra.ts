@@ -1,0 +1,110 @@
+import type { SessionContext } from '../app/module';
+import { S } from '../core/carstate';
+import { impacts } from '../replay/impacts';
+import { makeGroundSample } from '../sim/types';
+import type { Bank, Clips } from './bank';
+import { CarVoice, Stage } from './graph';
+import { CarSound, HitGate, hear, type Ears, type Heard } from './mixer';
+import type { Mixdown } from './output';
+import type { Order } from './render';
+import { voiceOf } from './voices';
+
+/** Views in which the camera travels with the car. Anything else stands beside the road. */
+const RIDING = new Set(['chase', 'hood', 'onboard']);
+const INSIDE = new Set(['hood', 'onboard']);
+
+interface Player {
+  sound: CarSound;
+  clips: Clips | null;
+  voice: CarVoice | null;
+  gate: HitGate;
+}
+
+/**
+ * Everything one session plays. It knows neither the page nor the clock: `now` comes from
+ * outside, so the same code runs live and on an OfflineAudioContext that measures it.
+ */
+export class Orchestra {
+  private readonly cars: Player[];
+  private readonly ground = makeGroundSample();
+  private readonly ears: Ears = { x: 0, y: 0, z: 0, rx: 1, rz: 0, vx: 0, vy: 0, vz: 0 };
+  private readonly heard: Heard = { gain: 1, pan: 0, doppler: 1, cutoff: 0 };
+  private effects: Clips | null = null;
+  private stage: Stage | null = null;
+  /** Whole seconds left on the grid when a note last sounded. */
+  private count = 0;
+  private gone = false;
+  /** Settles once every sound of this session is there. */
+  readonly ready: Promise<unknown>;
+
+  constructor({ participants, race }: SessionContext['session'], private readonly bank: Pick<Bank, 'get'>) {
+    this.count = race?.phase === 'grid' ? Infinity : 0;
+    this.cars = participants.map(({ entry: { spec } }) => ({ sound: new CarSound(spec, voiceOf(spec.model)), clips: null, voice: null, gate: new HitGate() }));
+    this.ready = Promise.all([
+      bank.get({ kind: 'effects' }).then((c) => (this.effects = c)),
+      ...this.cars.map(async (car) => {
+        const { model, engine } = car.sound.spec;
+        const order: Order = { kind: 'engine', model, idle: engine.idleRpm, limiter: engine.limiterRpm };
+        car.clips = await bank.get(order);
+      }),
+    ]);
+  }
+
+  /** One frame of the game. `mix` is null until the browser allows sound. */
+  frame(ctx: SessionContext, dt: number, mix: Mixdown | null, now: number): void {
+    const { focus, camera, view, track, playback } = ctx, { participants } = ctx.session, { ears, ground, heard } = this;
+    participants.forEach((p, i) => this.cars[i].sound.update(p.state, dt));
+    if (!mix || !this.effects || this.gone) return;
+    const stage = (this.stage ??= new Stage(mix, this.effects, this.bank.get({ kind: 'room', rate: mix.ctx.sampleRate })));
+    stage.alive(now);
+
+    const riding = RIDING.has(view), inside = INSIDE.has(view), me = focus.state;
+    const e = camera.matrixWorld.elements, flat = Math.hypot(e[0], e[2]) || 1;
+    ears.x = camera.position.x;
+    ears.y = camera.position.y;
+    ears.z = camera.position.z;
+    ears.rx = e[0] / flat;
+    ears.rz = e[2] / flat;
+    ears.vx = riding ? me[S.vx] : 0;
+    ears.vy = riding ? me[S.vy] : 0;
+    ears.vz = riding ? me[S.vz] : 0;
+    track.sample(me[S.x], me[S.z], ground.s, ground);
+    stage.tunnel(track.tunnelAt(ground.s), now);
+
+    participants.forEach((p, i) => {
+      const car = this.cars[i], full = p === focus;
+      if (car.voice && car.voice.full !== full) {
+        car.voice.dispose();
+        car.voice = null;
+      }
+      if (!car.voice && car.clips) car.voice = new CarVoice(stage, car.sound, car.clips, full, now);
+      let hit = null;
+      for (const k of impacts) if (k.car === i && k.speed > (hit?.speed ?? 0)) hit = k;
+      const loud = car.gate.update(hit?.speed ?? 0, Math.abs(p.state[S.speed]), dt);
+      if (hit && loud > 0) {
+        hear(ears, hit.x, hit.y, hit.z, 0, 0, 0, heard);
+        const level = loud * heard.gain * (full ? 1 : 0.7), pitch = 0.92 + ((hit.time * 37) % 1) * 0.16;
+        stage.hit('thud', level * 0.8, now, pitch, heard.pan);
+        if (hit.with === 'barrier') stage.hit('rail', level * 0.5, now, pitch, heard.pan);
+      }
+      car.voice?.update(p.state, riding && full ? null : ears, inside, car.gate.scrape, now);
+    });
+    if (!playback) this.lights(ctx.session.race, stage, now);
+  }
+
+  /** The grid counts down with three low notes and one high one. */
+  private lights(race: SessionContext['session']['race'], stage: Stage, now: number): void {
+    const left = race?.phase === 'grid' ? Math.ceil(race.countdown) : 0;
+    if (left !== this.count) {
+      if (left === 0) stage.hit('go', 0.32, now);
+      else if (left <= 3) stage.hit('beep', 0.26, now);
+    }
+    this.count = left;
+  }
+
+  dispose(): void {
+    this.gone = true;
+    this.cars.forEach((c) => c.voice?.dispose());
+    this.stage?.dispose();
+  }
+}
