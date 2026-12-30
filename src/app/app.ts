@@ -62,7 +62,7 @@ export class App {
     this.track = new Track(trackById('amber-pass'));
     this.line = new RacingLine(this.track);
     this.world = buildWorld(this.scene, this.track, this.line, this.renderer);
-    this.showroom = new Showroom(this.renderer);
+    this.showroom = new Showroom(this.world);
     this.select = new SelectScreen(CARS, (c) => this.bestLap(c), (c) => void this.showroom.show(c), (c) => void this.start(c));
 
     this.devices.onAction((a) => this.onAction(a));
@@ -112,7 +112,7 @@ export class App {
       { spec, driver: who, assists: { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl }, bestLap: this.bestLap(spec) },
     ]);
     this.views = session.participants.map((p) => {
-      const view = new CarView(p.entry.spec, model.clone(true), p.entry.paint);
+      const view = new CarView(p.entry.spec, model, this.world.environment, p.entry.paint);
       this.scene.add(view.root);
       return view;
     });
@@ -128,7 +128,10 @@ export class App {
   private endSession(): void {
     if (!this.ctx) return;
     for (const m of this.modules) m.onSessionEnd?.(this.ctx);
-    for (const v of this.views) this.scene.remove(v.root);
+    for (const v of this.views) {
+      this.scene.remove(v.root);
+      v.dispose();
+    }
     this.views = [];
     this.ctx = null;
     this.player = null;
@@ -215,8 +218,9 @@ export class App {
     if (!ctx) return;
     const { focus, session } = ctx;
     session.participants.forEach((p, i) => {
-      this.views[i].apply(p.state, dt);
-      this.views[i].setLight(this.world.lightAt(p.car.ground.s));
+      const s = p.car.ground.s;
+      this.views[i].apply(p.state);
+      this.views[i].setLight(this.world.lightAt(s), this.world.sunAt(p.state[S.x], p.state[S.y] + 0.4, p.state[S.z], s));
     });
     this.rig.update(focus.state, focus.car.spec, dt);
     this.focus.set(focus.state[S.x], focus.state[S.y], focus.state[S.z]);

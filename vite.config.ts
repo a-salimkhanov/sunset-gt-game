@@ -28,6 +28,7 @@ function shotSink(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [shotSink()],
   server: { port: 5180, strictPort: true, watch: { ignored: ['**/.shots/**', '**/tools/**'] } },
   build: { target: 'es2023', chunkSizeWarningLimit: 1200 },

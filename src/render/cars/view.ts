@@ -1,14 +1,15 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D, type Material, type Texture } from 'three';
 import { S, W, wheelAt, type CarState } from '../../core/carstate';
 import type { CarSpec } from '../../sim/spec';
 import { WHEEL_NAMES } from '../../sim/vehicle';
+import { CarMaterials } from './materials';
 
 /** A stand-in body with the right dimensions, used while a model loads or is missing. */
 export function boxModel(spec: CarSpec): Group {
   const g = new Group();
   const b = spec.body;
   const paint = new MeshStandardMaterial({ color: spec.paint, roughness: 0.5, name: 'paint' });
-  const dark = new MeshStandardMaterial({ color: '#15151a', roughness: 0.6 });
+  const dark = new MeshStandardMaterial({ color: '#15151a', roughness: 0.6, name: 'trim' });
   const lower = new Mesh(new BoxGeometry(b.width, (b.height - b.clearance) * 0.5, b.length), paint);
   lower.position.set(0, b.clearance + (b.height - b.clearance) * 0.25, b.centerZ);
   const cabin = new Mesh(new BoxGeometry(b.width * 0.8, (b.height - b.clearance) * 0.5, b.length * 0.45), dark);
@@ -35,7 +36,17 @@ export class CarView {
   private readonly radius: number;
   private readonly spots: [number, number][];
 
-  constructor(readonly spec: CarSpec, model: Object3D, _paint = spec.paint) {
+  readonly materials: CarMaterials;
+
+  constructor(readonly spec: CarSpec, source: Object3D, environment: Texture | null, paint = spec.paint) {
+    this.materials = new CarMaterials(paint, environment);
+    const model = source.clone(true);
+    model.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const name = (m: Material): string => m.name.replace(/\.\d+$/, '');
+      o.material = Array.isArray(o.material) ? o.material.map((m: Material) => this.materials.get(name(m))) : this.materials.get(name(o.material as Material));
+      o.castShadow = o.receiveShadow = true;
+    });
     const L = spec.wheelbase;
     // The simulation tracks the centre of mass; the model hangs from it.
     this.inner.position.set(0, -spec.cgHeight, L * (1 - spec.frontWeight) - L / 2);
@@ -57,10 +68,17 @@ export class CarView {
     });
   }
 
-  /** 0..1 daylight on the car: dims reflections and ambient in tunnels. */
-  setLight(_level: number): void {}
+  /** `ambient` 0..1 dims reflections in tunnels, `sun` 0..1 the direct light behind mountains. */
+  setLight(ambient: number, sun: number): void {
+    this.materials.setLight(ambient, sun);
+  }
 
-  apply(state: CarState, _dt: number): void {
+  dispose(): void {
+    this.materials.dispose();
+  }
+
+  apply(state: CarState): void {
+    this.materials.setBrake(state[S.brake] > 0.02 ? 1 : 0);
     this.root.position.set(state[S.x], state[S.y], state[S.z]);
     this.root.quaternion.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
     for (let i = 0; i < 4; i++) {
