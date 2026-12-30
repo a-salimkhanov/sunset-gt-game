@@ -18,7 +18,7 @@ export function buildLife(track: Track, sunDir: Vector3): Life {
   const group = new Group();
   group.name = 'life';
   const rng = makeRng(88);
-  group.add(birds(rng));
+  group.add(birds(rng, FLOCKS));
   const dust = motes(sunDir, rng, 260, 24, 0.022, new Color(2.6, 1.5, 0.7), true);
   const leaves = motes(sunDir, rng, 110, 30, 0.042, new Color(0.42, 0.13, 0.03), false);
   group.add(dust.points, leaves.points);
@@ -33,11 +33,13 @@ export function buildLife(track: Track, sunDir: Vector3): Life {
   };
 }
 
-function birds(rng: () => number): Mesh {
-  // Centre and radius of the circle each flock flies.
-  const flocks: [number, number, number, number, number][] = [
-    [-690, 62, -300, 85, 13], [-760, 40, 60, 110, 11], [430, 128, -330, 70, 10], [-120, 70, 330, 120, 12], [150, 118, -90, 90, 9],
-  ];
+/** Centre and radius of the circle a flock flies, and the birds in it. */
+export type Flock = readonly [x: number, y: number, z: number, radius: number, birds: number];
+const FLOCKS: readonly Flock[] = [
+  [-690, 62, -300, 85, 13], [-760, 40, 60, 110, 11], [430, 128, -330, 70, 10], [-120, 70, 330, 120, 12], [150, 118, -90, 90, 9],
+];
+
+export function birds(rng: () => number, flocks: readonly Flock[]): Mesh {
   const g = new InstancedBufferGeometry();
   // Two bent wings and a tail; x is the wing axis, z the way it flies.
   g.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0.35, 0, 0, -0.3, 0.55, 0.12, 0.1, 0.55, 0.12, 0.1, 0, 0, -0.3, 1.15, 0.02, -0.28, 0, 0, 0.35, -0.55, 0.12, 0.1, 0, 0, -0.3, -0.55, 0.12, 0.1, -1.15, 0.02, -0.28, 0, 0, -0.3]), 3));
