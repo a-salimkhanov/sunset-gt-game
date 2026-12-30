@@ -1,8 +1,11 @@
 import type { Driver } from '../src/core/driver';
+import { clamp, wrapAngle } from '../src/core/math';
+import type { Session } from '../src/game/session';
 import type { RawInput } from '../src/input/devices';
 import { PlayerDriver } from '../src/input/player';
 import type { CarSpec } from '../src/sim/spec';
 import type { Vehicle } from '../src/sim/vehicle';
+import { sampleAt } from '../src/ai/lanes';
 import { SpeedPlan } from '../src/ai/plan';
 import { TRACKS } from '../src/data/tracks';
 import { RacingLine } from '../src/track/line';
@@ -46,4 +49,55 @@ export class KeyboardBot implements Driver {
     }
     this.player.drive(car, dt);
   }
+}
+
+/** The player driving slowly down the middle of the road, blind to everybody. */
+export class Dawdler implements Driver {
+  constructor(private readonly speed: number) {}
+
+  drive(car: Vehicle): void {
+    const g = car.ground;
+    const off = wrapAngle(Math.atan2(car.fwd.x, car.fwd.z) - Math.atan2(-g.leftZ, g.leftX));
+    const bend = car.spec.wheelbase * sampleAt(line, track.curvature, g.s + 4);
+    const c = car.controls;
+    c.steer = clamp(bend / car.spec.steering.maxAngle - off * 2 - g.lateral * 0.08, -1, 1);
+    c.throttle = car.speed < this.speed ? 0.5 : 0;
+    c.brake = car.speed > this.speed + 2 ? 0.4 : 0;
+  }
+}
+
+export interface RaceLog {
+  /** Closing speeds of contacts between cars, m/s, and who took part. */
+  contacts: { speed: number; a: number; b: number }[];
+  /** Times one car got ahead of another after the first ten seconds. */
+  passes: number;
+  /** Times the marshals had to put a car back on the road. */
+  rescues: number;
+  /** Largest coordinate or speed seen; NaN shows up here. */
+  sane: boolean;
+}
+
+/** Runs a race until everybody has finished, or for `limit` seconds. */
+export function runRace(session: Session, limit: number, each?: () => void): RaceLog {
+  const race = session.race!;
+  const log: RaceLog = { contacts: [], passes: 0, rescues: 0, sane: true };
+  const recover = session.recover.bind(session);
+  session.recover = (i) => {
+    log.rescues++;
+    recover(i);
+  };
+  let order: number[] = [];
+  for (let i = 0; i < limit * 120 && !race.complete; i++) {
+    session.step();
+    each?.();
+    for (const e of session.events)
+      if (e.type === 'impact' && e.with === 'car' && e.car < e.other!) log.contacts.push({ speed: e.speed, a: e.car, b: e.other! });
+    if (i % 30) continue;
+    for (const { car } of session.participants) if (!(Math.abs(car.speed) < 110 && Math.abs(car.pos.y) < 200 && car.angVel.y ** 2 < 400)) log.sane = false;
+    const now = race.standings.map((st) => st.index);
+    if (race.time > 10) now.forEach((x, a) => now.slice(a + 1).forEach((y) => (log.passes += order.indexOf(x) > order.indexOf(y) ? 1 : 0)));
+    order = now;
+  }
+  session.recover = recover;
+  return log;
 }

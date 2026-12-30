@@ -205,10 +205,14 @@ export class Autopilot implements Driver {
       aim = y;
       this.target.x = sampleAt(line, track.px, p) + sampleAt(line, track.tz, p) * y;
       this.target.z = sampleAt(line, track.pz, p) - sampleAt(line, track.tx, p) * y;
-    } else if (mix[LINE] === 1 && Math.abs(this.aside) < 0.01 && this.slip !== 'wide' && from === -Infinity && to === Infinity) line.pointAt(s + ahead, this.target);
+    } else if (mix[LINE] === 1 && Math.abs(aim - lateral) < 1 && Math.abs(this.aside) < 0.01 && this.slip !== 'wide' && from === -Infinity && to === Infinity) line.pointAt(s + ahead, this.target);
     else {
       const edge = sampleAt(line, track.half, s + ahead) - car.spec.body.width / 2 + 0.1;
-      const y = clamp(clamp(this.mixed(at), from, to) + this.aside, -edge, edge);
+      let y = clamp(clamp(this.mixed(at), from, to) + this.aside, -edge, edge);
+      // Far from his path he works his way back instead of swerving, on the grass more gently still.
+      const err = lateral - aim;
+      const shift = ((car.wheels.some((w) => w.surface === Surface.Grass) ? 0.6 : 1.2) * DRIFT * ahead) / Math.max(v, 8);
+      if (Math.abs(err) > shift) y += err - Math.sign(err) * shift;
       this.target.x = sampleAt(line, track.px, s + ahead) + sampleAt(line, track.tz, s + ahead) * y;
       this.target.z = sampleAt(line, track.pz, s + ahead) - sampleAt(line, track.tx, s + ahead) * y;
     }
@@ -238,7 +242,7 @@ export class Autopilot implements Driver {
   private mustWait(car: Vehicle): boolean {
     const { lateral } = car.ground;
     if (Math.abs(lateral) < sampleAt(this.line, this.line.track.half, car.ground.s) - 0.2) return false;
-    return this.tactics.others.some((o) => o.along < o.long && o.along > -60 && -o.along - o.long < (o.speed - Math.max(0, car.speed)) * 2.5 && Math.abs(o.lateral) < Math.abs(lateral));
+    return this.tactics.others.some((o) => o.along < o.long && o.along > -60 && -o.along - o.long < (o.speed - Math.max(0, car.speed)) * 2.5 && Math.abs(o.lateral - lateral) < 4.5);
   }
 
   // ------------------------------------------------------------------ speed
@@ -352,7 +356,7 @@ export class Autopilot implements Driver {
     }
     const { s } = car.ground;
     const v = car.speed, size = this.slipSize;
-    if (this.due === 'late' && v > 22 && this.planned(s + v * 0.6) < v - 1 && this.planned(s + v * 2) < v - 6) [this.slipLeft, this.slipSize] = [2.2, 10 + 16 * size];
+    if (this.due === 'late' && v > 22 && this.planned(s + v * 0.6) < v - 1 && this.planned(s + v * 2) < v - 6) [this.slipLeft, this.slipSize] = [2.2, 6 + 9 * size];
     else if (this.due === 'wide' && v > 15 && Math.abs(this.line.curvatureAt(s)) < 0.005 && Math.abs(this.line.curvatureAt(s + v * 0.8)) > 0.009) [this.slipLeft, this.slipSize] = [1.6, 7 + 8 * size];
     else if (this.due === 'lift' && v > 15 && car.throttle > 0.9) [this.slipLeft, this.slipSize] = [0.5 + 0.7 * size, 0];
     else return;
