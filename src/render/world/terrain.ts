@@ -2,6 +2,7 @@ import Delaunator from 'delaunator';
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'three';
 import { clamp, lerp, makeRng, saturate, smoothstep } from '../../core/math';
 import { makeFrame, type Track } from '../../track/track';
+import { LAKE_VIEW, PADS, VILLAGE, openAt, within } from './layout';
 import { VERGE_OVERLAP } from './road';
 
 /** Smooth value noise in 0..1 on an integer lattice, deterministic. */
@@ -88,7 +89,14 @@ export class Terrain {
     }
     // Nothing tall between the low sun and the start straight.
     const near = Math.min(track.wrap(s), track.wrap(-s));
-    return v * smoothstep(140, 260, near) * (side < 0 ? 1 : 0.9);
+    return v * smoothstep(140, 260, near) * (side < 0 ? 1 : 0.9) * (1 - openAt(track, s, side));
+  }
+
+  /** 0..1 how much a point `d` metres behind the verge belongs to a levelled building site. */
+  padAt(s: number, side: number, d: number): number {
+    let v = 0;
+    for (const p of Object.values(PADS)) if (p.side === side) v = Math.max(v, within(this.track, s, p, 16) * (1 - smoothstep(p.far, p.far + 16, d)));
+    return smoothstep(0, 1, v);
   }
 
   /** Broad shape: the road's own height far and wide, plus mountains and the valley. */
@@ -111,7 +119,10 @@ export class Terrain {
     const mountains = far * (18 + 95 * ridge * ridge + 26 * detail) + Math.max(0, dist - 260) * 0.12 * ridge;
     const valley = lerp(road, -14 + 8 * detail, smoothstep(20, 260, dist));
     const small = (detail - 0.5) * 9 * smoothstep(6, 40, dist);
-    return lerp(road + mountains, valley, sunward) + small;
+    const land = lerp(road + mountains, valley, sunward) + small;
+    const off = Math.hypot(x - VILLAGE.x, (z - VILLAGE.z) * 1.25);
+    if (off > VILLAGE.radius * 1.5) return land;
+    return Math.max(land, lerp(-14, WATER_Y + VILLAGE.height + 5 * (detail - 0.5), smoothstep(VILLAGE.radius * 1.4, VILLAGE.radius * 0.3, off)));
   }
 
   height(x: number, z: number): number {
@@ -133,6 +144,12 @@ export class Terrain {
     const crag = noise2(x / 9, z / 9, 3);
     const face = wall * (6 + 5 * noise2(n.s / 31, side * 3, 4)) * smoothstep(0.2, 3.2, d) * (1 - smoothstep(16, 55, d)) + wall * crag * 2.2 * saturate(d / 4) * (1 - smoothstep(30, 60, d));
     let y = lerp(edgeY - 0.05, land, smoothstep(0, 42, d)) + face + (crag - 0.5) * 1.1 * saturate(d / 7);
+    if (side === LAKE_VIEW.side) {
+      const view = within(this.track, n.s, LAKE_VIEW, 70);
+      if (view > 0) y = lerp(y, Math.min(y, lerp(edgeY - 0.05, WATER_Y + 2.2, smoothstep(1, 75, d)) + (crag - 0.5) * 1.2 * saturate(d / 7)), smoothstep(0, 1, view));
+    }
+    const pad = this.padAt(n.s, side, d);
+    if (pad > 0) y = lerp(y, edgeY - 0.05, pad);
     if (inside > 0) {
       // Over a tunnel the hill is closed.
       const dome = roadY + 9.5 + 15 * (1 - smoothstep(0, 75, n.dist)) * smoothstep(0, 1, inside * 0.8) + crag * 1.6;
@@ -200,13 +217,19 @@ export class Terrain {
           add(qx, qz, this.height(qx, qz));
         }
 
+    for (let x = -1.45; x <= 1.45; x += 0.12)
+      for (let z = -1.2; z <= 1.2; z += 0.12) {
+        const px = VILLAGE.x + (x + (rng() - 0.5) * 0.06) * VILLAGE.radius, pz = VILLAGE.z + (z + (rng() - 0.5) * 0.06) * VILLAGE.radius;
+        if (this.nearest(px, pz).dist > 330) add(px, pz, this.height(px, pz));
+      }
+
     const tri = new Delaunator(Float64Array.from(pts)).triangles;
     const vis = new Float32Array(ys.length);
     for (let i = 0; i < ys.length; i++) vis[i] = sun(pts[i * 2], ys[i] + 0.6, pts[i * 2 + 1]);
 
     // Tiles, flat shaded, one colour per triangle for the faceted look of the period.
     const tiles = new Map<string, { pos: number[]; col: number[]; sun: number[] }>();
-    const TILE = 260;
+    const TILE = 420;
     for (let t = 0; t < tri.length; t += 3) {
       const a = tri[t], b = tri[t + 1], c = tri[t + 2];
       const cx = (pts[a * 2] + pts[b * 2] + pts[c * 2]) / 3, cz = (pts[a * 2 + 1] + pts[b * 2 + 1] + pts[c * 2 + 1]) / 3;
