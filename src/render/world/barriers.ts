@@ -232,12 +232,17 @@ export function buildGantry(track: Track, bake: Bake): Group {
     if (dir < 0) mesh.rotation.y = Math.PI;
     root.add(mesh);
   }
-  const line = new Mesh(new PlaneGeometry(f.half * 2, 1.6), new MeshLambertMaterial({ map: chequerTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  root.add(startLine(f.half));
+  group.add(root);
+  return group;
+}
+
+/** Chequered line across the road, lying at the origin. */
+export function startLine(half: number): Mesh<PlaneGeometry, MeshLambertMaterial> {
+  const line = new Mesh(new PlaneGeometry(half * 2, 1.6), new MeshLambertMaterial({ map: chequerTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   line.material.map!.repeat.set(1, 1);
   line.rotation.x = -Math.PI / 2;
   line.position.y = 0.012;
   line.receiveShadow = true;
-  root.add(line);
-  group.add(root);
-  return group;
+  return line;
 }

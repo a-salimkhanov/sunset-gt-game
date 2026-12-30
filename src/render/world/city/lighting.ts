@@ -159,7 +159,7 @@ export function buildLines(site: Site): void {
       const e = Math.min(len, d + 4);
       fabric.ground = track.py[Math.floor(s / track.ds) % track.count];
       const look: Look = { tint: colour, flat: 2.6 };
-      const face = side > 0 ? [e, d] : [d, e];
+      const face = side > 0 ? [d, e] : [e, d];
       // A tube on the edge of the wall, seen from the road and from above.
       fabric.sheet(at(face[0], 0.02, 0.96), at(face[1], 0.02, 0.96), at(face[1], 0.05, 1.07), at(face[0], 0.05, 1.07), look);
       fabric.sheet(at(face[0], 0.05, 1.07), at(face[1], 0.05, 1.07), at(face[1], 0.17, 1.07), at(face[0], 0.17, 1.07), look);

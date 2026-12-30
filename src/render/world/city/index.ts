@@ -1,19 +1,20 @@
-import { Group, HemisphereLight, Mesh, MeshLambertMaterial, Vector3, type Camera, type Material, type WebGLRenderer } from 'three';
+import { DoubleSide, Group, HemisphereLight, Mesh, MeshLambertMaterial, Vector3, type Camera, type Material, type WebGLRenderer } from 'three';
 import type { RacingLine } from '../../../track/line';
-import type { Track } from '../../../track/track';
+import { makeFrame, type Track } from '../../../track/track';
 import type { CarAtNight, Street, StreetLight } from '../../street';
-import { buildBarriers } from '../barriers';
+import { buildBarriers, startLine } from '../barriers';
 import { buildDecals } from '../decals';
 import { TIME, withBakedSun, type Air } from '../materials';
 import { buildRoad, type Bake } from '../road';
 import { buildSigns } from '../signs';
 import { Eye, followingSun, shadowMover, stageOf, sunDirection, type WorldView } from '../stage';
-import { asphaltTexture, glossTexture, kerbTexture, vergeTexture } from '../textures';
+import { asphaltTexture, glossTexture, kerbTexture, peopleTexture, vergeTexture } from '../textures';
 import { cityAtlas } from './atlas';
 import { Beams, litByCars } from './beams';
 import { cityMaterials, mirrored, type Fabric } from './fabric';
 import { buildBay, buildGround } from './ground';
 import { buildHouses, buildSkyline, planHouses } from './houses';
+import { Crowd, planLandmarks } from './landmarks';
 import { ROADSIDE } from './layout';
 import { buildLines, buildPoles, placeLamps } from './lighting';
 import { WetMirror } from './mirror';
@@ -34,12 +35,13 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   // First everything that shines, then everything it shines on.
   const site = new Site(track), { lamps } = site;
-  const poles = placeLamps(site), houses = planHouses(site);
+  const crowd = new Crowd(site), buildLandmarks = planLandmarks(site, crowd), poles = placeLamps(site), houses = planHouses(site);
   buildGround(site);
   buildHouses(site, houses);
   buildSkyline(site);
   buildPoles(site, poles);
   buildLines(site);
+  buildLandmarks();
 
   const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials(cityAtlas(), beams.uniforms);
   const put = (fabric: Fabric, name: string, ground: number): void => {
@@ -84,8 +86,17 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   }, onRoad, () => 1);
   const decals = buildDecals(track, line, ROADSIDE, onRoad), fences = buildBarriers(track, ROADSIDE, onFence);
   const signs = buildSigns(track, ROADSIDE, () => 0, undefined, (x, y, z, nx, ny, nz) => lamps.on(x, y, z, nx, ny, nz));
+  const fans = new Mesh(crowd.strip.build(), withBakedSun(new MeshLambertMaterial({ map: peopleTexture(), vertexColors: true, alphaTest: 0.5, side: DoubleSide }), { crowd: true }));
+  fans.name = 'crowd';
+  fans.raycast = () => {};
+  const zero = track.frameAt(0, makeFrame()), start = new Group();
+  start.position.set(zero.x, zero.y, zero.z);
+  start.rotation.y = Math.atan2(zero.tx, zero.tz);
+  const chequers = startLine(zero.half), light = onRoad(zero.x, zero.y, zero.z, 0);
+  chequers.material.color.setRGB(light.r, light.g, light.b);
+  start.add(chequers);
   const done = new Set<Material>();
-  for (const g of [decals, fences, signs])
+  for (const g of [decals, fences, signs, fans, start])
     g.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       // Only cars throw shadows here: the one lamp that has them follows the player.
@@ -95,7 +106,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       done.add(m);
       lit(m);
     });
-  group.add(road, decals, fences, signs, buildBay(bayWater(gloss, mirror, wet.uniforms)));
+  group.add(road, decals, fences, signs, fans, start, buildBay(bayWater(gloss, mirror, wet.uniforms)));
 
   // ------------------------------------------------------------------ cars
 
