@@ -71,9 +71,9 @@ const start: Plan = (site, crowd) => {
         fab.box(x - 0.2, y, d0, 0.4, 0.3, part, { tint: seats[(r >> 1) % seats.length], cuts: [3, 1] });
       }
       const bx = -0.8 - rows * 0.95, top = 10.4;
-      fab.box(bx, -0.4, d0, 0.4, top + 0.4, part, { ...PALE, tint: [0.3, 0.29, 0.34], cuts: [3, 2] });
+      fab.box(bx, -0.4, d0, 0.4, top + 0.4, part, { ...PALE, tint: [0.13, 0.12, 0.19], cuts: [3, 2] });
       fab.quad([bx, top, d0 - part / 2], [bx, top, d0 + part / 2], [0.8, top - 0.6, d0 + part / 2], [0.8, top - 0.6, d0 - part / 2], { tint: [0.2, 0.2, 0.24] });
-      fab.quad([0.8, top - 0.75, d0 - part / 2], [0.8, top - 0.75, d0 + part / 2], [bx, top - 0.15, d0 + part / 2], [bx, top - 0.15, d0 - part / 2], { tint: [0.6, 0.6, 0.64], cuts: [3, 1] });
+      fab.quad([0.8, top - 0.75, d0 - part / 2], [0.8, top - 0.75, d0 + part / 2], [bx, top - 0.15, d0 + part / 2], [bx, top - 0.15, d0 - part / 2], { skin: Skin.Steel, tint: [0.34, 0.32, 0.42], uv: [0, 0, 4, 1], cuts: [3, 1] });
       // A line of light along the edge of the roof, adverts on the front wall.
       fab.box(0.85, top - 0.95, d0, 0.12, 0.35, part, { tint: PINK, flat: 1.35 });
       for (let i = 0; i < 4; i++) {
@@ -273,7 +273,7 @@ const port: Plan = (site) => {
       b.beam([16, 35, 1], [16, 20, 1], 0.12, dim).beam([16, 35, -1], [16, 20, -1], 0.12, dim).box(16, 17.4, 0, 2.5, 2.6, 12, { skin: Skin.Boxes, flat: 0.8, uv: [0.003, 0.753, 0.497, 0.997] });
     }
     // The straddle crane: the road runs between its legs.
-    const o = site.at(1666), yellow: Look = { tint: [1.0, 0.62, 0.08] };
+    const o = site.at(1666), yellow: Look = { tint: [0.62, 0.35, 0.035] };
     o.at(over.x, over.y, over.z, over.yaw, over.y);
     const span = over.l - over.r, mx = (over.l + over.r) / 2;
     for (const x of [over.l, over.r]) {

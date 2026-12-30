@@ -97,7 +97,7 @@ export class WetMirror {
         0, 0, 0, 1,
       );
       mesh.setMatrixAt(i, m);
-      tail.setX(i, c.brake ? 13 : 4);
+      tail.setX(i, c.brake ? 6 : 1.7);
     }
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = tail.needsUpdate = true;

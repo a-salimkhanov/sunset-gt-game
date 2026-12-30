@@ -19,6 +19,7 @@ import { ROADSIDE } from './layout';
 import { buildLines, buildPoles, placeLamps } from './lighting';
 import { WetMirror } from './mirror';
 import type { Around } from './lamps';
+import { searchlights } from './searchlights';
 import { HAZE, makeEnvironment, makeMirror, makeSky } from './sky';
 import { strollers } from './people';
 import { Site } from './site';
@@ -62,7 +63,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   put(site.downtown, 'downtown', 4);
   put(site.distant, 'skyline', 0);
   const halos = site.glows.build(materials.glow);
-  group.add(halos, site.screens());
+  group.add(halos, searchlights(site), site.screens());
   wet.scene.add(mirrored(halos, materials.glowMirror, 0));
 
   // A soft light from everywhere times the colour baked into the corners, and one lamp whose shadow moves around the car.

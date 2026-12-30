@@ -160,7 +160,7 @@ export function buildHouses(site: Site, houses: readonly House[]): void {
     }
     // Down to the land behind, which may be lower than the street.
     for (const [ax, az, bx, bz] of [[x, z, x, -z], [x, -z, -x, -z], [-x, -z, -x, z], [-x, z, x, z]] as const) f.quad([ax, -8, az], [bx, -8, bz], [bx, 0, bz], [ax, 0, az], { tint: [0.12, 0.11, 0.13] });
-    if (o.roof === 'tiles') gable(f, w, h, d, o.glow);
+    if (o.roof === 'tiles') gable(f, w, h, d, o.glow, tint);
     else roof(f, o);
 
     if (o.wide >= 0) {
@@ -198,10 +198,10 @@ function roof(f: Fabric, { w, d, h, tint, glow, z: seed }: House): void {
   if (r(7) > 0.5) f.beam([x * 0.6, h, -z * 0.5], [x * 0.6, h + 7 + 5 * r(8), -z * 0.5], 0.14, dark);
 }
 
-function gable(f: Fabric, w: number, h: number, d: number, glow: number): void {
+function gable(f: Fabric, w: number, h: number, d: number, glow: number, tint: RGB): void {
   const x = w / 2 + 0.4, z = d / 2 + 0.5, up = 1.5 + (d / 2) * 0.42, tile: Look = { tint: glow < 0.5 ? [0.36, 0.13, 0.075] : [0.29, 0.12, 0.09], cuts: [2, 1] };
   f.quad([-x, h - 0.15, z], [x, h - 0.15, z], [x, h + up, 0], [-x, h + up, 0], tile).quad([x, h - 0.15, -z], [-x, h - 0.15, -z], [-x, h + up, 0], [x, h + up, 0], tile);
-  const wall: Look = { tint: [0.5, 0.38, 0.28] };
+  const wall: Look = { tint: [tint[0] * 0.75, tint[1] * 0.7, tint[2] * 0.66] };
   f.quad([w / 2, h, d / 2], [w / 2, h, -d / 2], [w / 2, h + up - 0.2, 0], [w / 2, h + up - 0.2, 0], wall).quad([-w / 2, h, -d / 2], [-w / 2, h, d / 2], [-w / 2, h + up - 0.2, 0], [-w / 2, h + up - 0.2, 0], wall);
   if (glow > 0.35) f.box(w * 0.25, h + up * 0.3, -d * 0.12, 0.8, up + 0.6, 0.8, { tint: [0.4, 0.2, 0.14] });
 }
@@ -256,8 +256,9 @@ export function buildSkyline(site: Site): void {
       const h = town ? range(7, 15) : harbour ? range(8, 13) : range(14, 30) + middle * 34 + (near.d > 90 ? range(0, 18) : 0);
       const y = site.ground(x, z), yaw = pick([0.1, 0.1 + Math.PI / 2, -0.06]);
       if (y < 1 || !site.claim(x, z, yaw, w, d, y - 3, y + h, 14, 3)) continue;
-      block(x, z, yaw, w, d, h, town ? Skin.Old : harbour ? Skin.Flats : pick([Skin.Flats, Skin.Office, Skin.Hotel, Skin.Flats]), y, lin(town ? pick(TOWN) : harbour ? '#6d7078' : pick(CITY)));
-      if (town) gable(f, w, h, d, rng());
+      const skin: WallSkin = town ? Skin.Old : harbour ? Skin.Flats : pick([Skin.Flats, Skin.Office, Skin.Hotel, Skin.Flats]), tint = lin(town ? pick(TOWN) : harbour ? '#6d7078' : pick(CITY));
+      block(x, z, yaw, w, d, h, skin, y, tint);
+      if (town) gable(f, w, h, d, rng(), tint);
     }
 
   // The far shores: rows of boxes with specks of light, mirrored in the bay.

@@ -119,7 +119,7 @@ export function buildPoles(site: Site, poles: readonly Pole[]): void {
         f.box(arm, h - 0.45, 0, 0.32, 0.5, 0.32, { ...shine, flat: 5 }, null).post(arm, h + 0.05, 0, 0.3, 0.04, 0.26, 4, iron).box(arm, h - 0.52, 0, 0.36, 0.07, 0.36, iron);
         break;
       case 'mast':
-        f.post(0, -0.5, 0, 0.42, 0.2, h + 0.4, 6, { tint: [0.35, 0.36, 0.38] }).box(0, h - 0.2, 0, 0.4, 0.25, 4.6, { tint: [0.3, 0.3, 0.33] });
+        f.post(0, -0.5, 0, 0.42, 0.2, h + 0.4, 6, { tint: [0.13, 0.135, 0.15] }).box(0, h - 0.2, 0, 0.4, 0.25, 4.6, { tint: [0.3, 0.3, 0.33] });
         for (const z of [-1.8, -0.6, 0.6, 1.8]) f.box(0.35, h - 0.35, z, 0.5, 0.5, 0.8, { ...shine, flat: 9 });
         break;
       case 'string': {

@@ -1,5 +1,5 @@
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, FrontSide, Mesh, ShaderMaterial, Sphere, Uint32BufferAttribute, UniformsLib, UniformsUtils, Vector3, type DataArrayTexture, type IUniform } from 'three';
-import { AIR, type RGB } from '../materials';
+import { AIR, TIME, type RGB } from '../materials';
 import { FIRST_LETTERED, SPAN, Skin } from './atlas';
 import { BEAM_LIGHT, type BeamUniforms } from './beams';
 import type { Lamps } from './lamps';
@@ -241,11 +241,12 @@ export function cityMaterials(atlas: DataArrayTexture, beams: BeamUniforms): Cit
     return m;
   };
   const glow = (mirror: boolean): ShaderMaterial => new ShaderMaterial({
-    name: 'city-glow', transparent: true, depthWrite: false, blending: AdditiveBlending, defines: mirror ? { MIRROR: '' } : {},
+    name: 'city-glow', transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { time: TIME }, defines: mirror ? { MIRROR: '' } : {},
     vertexShader: /* glsl */ `
       attribute vec2 corner;
       attribute vec3 light;
       attribute vec2 look;
+      uniform float time;
       varying vec2 vCorner;
       varying vec3 vLight;
       void main() {
@@ -258,6 +259,8 @@ export function cityMaterials(atlas: DataArrayTexture, beams: BeamUniforms): Cit
         vCorner = corner;
         // Far lamps never get smaller than a few pixels, and thin out in the haze instead.
         vLight = light * exp( - far_ * 0.0011 ) * smoothstep( 1.5, 7.0, far_ );
+        // Red lamps on masts and towers warn aircraft: each one blinks in its own time.
+        if ( light.r > 0.8 && light.g + light.b < 0.15 ) vLight *= 0.25 + 0.95 * smoothstep( -0.2, 0.5, sin( time * 2.3 + position.x * 0.37 ) );
         eye.xyz += normalize( - eye.xyz ) * min( 0.5, far_ * 0.1 );
         eye.xy += corner * ( look.x + far_ * 0.0032 );
         gl_Position = projectionMatrix * eye;
