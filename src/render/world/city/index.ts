@@ -11,7 +11,7 @@ import { Eye, followingSun, shadowMover, stageOf, sunDirection, type WorldView }
 import { asphaltTexture, glossTexture, kerbTexture, vergeTexture } from '../textures';
 import { cityRooms, citySkins } from './atlas';
 import { Beams, litByCars } from './beams';
-import { cityMaterials, mirrored, type Fabric } from './fabric';
+import { cityMaterials, mirrored, reflection, type Fabric } from './fabric';
 import { buildBay, buildGround } from './ground';
 import { buildHouses, buildSkyline, planHouses } from './houses';
 import { Crowd, planLandmarks } from './landmarks';
@@ -34,7 +34,7 @@ const LAMP_SHARE = 3.2;
 /** Neon Bay: a city by the water at night, an hour after the rain. */
 export function buildCity(track: Track, line: RacingLine, renderer: WebGLRenderer): WorldView {
   // Painted by a worker, so it is asked for before anything else.
-  const rooms = cityRooms(), group = new Group();
+  const { rooms, painted } = cityRooms(), group = new Group();
   group.name = 'world';
   const glowDir = sunDirection(track.data.sun.azimuth, track.data.sun.elevation);
   const air: Air = { sunDir: glowDir, fog: HAZE, grade: { dark: [0.90, 0.95, 1.16], light: [1.04, 1.0, 0.97] }, glare: 0, bloom: 0.05 };
@@ -61,7 +61,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     // Lines of sight are checked against `screens`.
     mesh.raycast = () => {};
     group.add(mesh);
-    if (ground !== null) wet.scene.add(mirrored(mesh, materials.wallMirror, ground));
+    if (ground !== null) wet.scene.add(mirrored(mesh, materials.wallMirror, ground, reflection(mesh.geometry)));
   };
   site.parts.forEach((f, i) => put(f, `city-${i}`, 6));
   buildParapet(site).forEach((f, i) => put(f, `wall-${i}`, null));
@@ -189,7 +189,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     wet.render(renderer, camera, width, height);
   };
   return {
-    group, air, sunDir: glowDir, sky, environment,
+    group, air, sunDir: glowDir, sky, environment, complete: painted,
     lightAt: () => 0.4,
     sunAt: () => 0,
     lampsAt(x, y, z) {

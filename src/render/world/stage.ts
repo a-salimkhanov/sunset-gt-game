@@ -17,6 +17,8 @@ export interface WorldView {
   readonly sky: Mesh;
   /** Prefiltered sky for reflections. */
   readonly environment: Texture;
+  /** Settles when the last pictures that others paint beside the main thread have arrived. A world without it is complete at once. */
+  readonly complete?: Promise<void>;
   /**
    * Call every frame with the point the shadows should be sharp around. `passed`: seconds that went by in the
    * world, fewer than `dt` in slow motion and none in a replay on hold. Eyes get used to the dark in `dt` all the same.

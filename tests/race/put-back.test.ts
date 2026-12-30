@@ -50,6 +50,34 @@ it.each([
   for (const press of [0, 0.6, 1.2, 1.4, 1.6]) expect(pressR(id, s0, where, press), `${press} s`).toBeLessThan(5);
 });
 
+/** Hardest hit on a player who slides along the racing line, turned by 70°, with two rivals close behind, and presses R after half a second. */
+function pressSliding(id: string, s0: number, gap: number): number {
+  const line = lineOf(id), { track } = line, spec = carById('vela');
+  const { rivals } = quickGrid(spec, { level: 1, rivals: 3, laps: 2 }, line, 31);
+  const s = new Session(track, line, [{ spec, driver: { drive: (car) => void (car.controls.brake = 1) }, grid: 3 }, ...rivals], { laps: 2, countdown: 0 });
+  const me = s.participants[0].car, p = { x: 0, y: 0, z: 0 }, yaw = track.yawAt(s0), v = 30;
+  track.point(s0, line.offsetAt(s0), p);
+  me.place(track, p.x, p.z, yaw + 1.2, s0);
+  me.vel.x = Math.sin(yaw) * v;
+  me.vel.z = Math.cos(yaw) * v;
+  rivals.forEach((r, k) => {
+    const at = track.wrap(s0 - gap * (k + 1));
+    s.placeAt(k + 1, at, line.offsetAt(at));
+    s.participants[k + 1].car.launchAt(Math.min(v + 3, (r.driver as Autopilot).plan.at(at) * 0.95));
+  });
+  let worst = 0;
+  for (let n = 0; n < 120 * 5; n++) {
+    s.step();
+    if (n === 60) s.recover(0);
+    if (n > 60) for (const e of s.events) if (e.type === 'impact' && e.with === 'car' && (e.car === 0 || e.other === 0)) worst = Math.max(worst, e.speed);
+  }
+  return worst;
+}
+
+it.each([['neon-bay', 700], ['neon-bay', 2000], ['amber-pass', 300], ['amber-pass', 2450]] as const)('who spins and presses R at once is out of the way of the cars behind: %s, %i m', (id, s0) => {
+  for (const gap of [18, 25, 32]) expect(pressSliding(id, s0, gap), `${gap} m behind`).toBeLessThan(5);
+});
+
 it('with nobody near, R puts the car on the middle of the road', () => {
   const line = lineOf('neon-bay'), { track } = line;
   const s = new Session(track, line, [{ spec: carById('vela'), driver: { drive: () => {} } }]);

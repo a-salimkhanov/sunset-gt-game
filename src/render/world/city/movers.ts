@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, InstancedMesh, Matrix4, Mesh, Vector3, type Group, type Material, type Scene, type ShaderMaterial } from 'three';
+import { smoothstep } from '../../../core/math';
 import type { RGB } from '../materials';
 import { Skin } from './atlas';
 import { Fabric, Glows, mirrored, type Look, type P3 } from './fabric';
@@ -48,6 +49,9 @@ export class Movers {
   private readonly boatLamps: Mesh[] = [];
   private foam: Mesh | null = null;
   private plane: Mesh | null = null;
+  /** Light of its lamps, and how much of it is on. */
+  private planeLight = new Float32Array();
+  private planeOn = 1;
 
   constructor(private readonly site: Site) {
     const curve = new CatmullRomCurve3(LINE.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
@@ -248,17 +252,20 @@ export class Movers {
     }
     const boat = new Glows();
     boat.add(0, 4.2, -1.4, 1.6, WHITE, 0.9, SEA_Y);
-    boat.add(1.2, 1.9, 1.4, 0.8, GREEN, 0.7, SEA_Y);
-    boat.add(-1.2, 1.9, 1.4, 0.8, RED, 0.7, SEA_Y);
+    // Red on the left, which is +X, green on the right, on the water as in the air.
+    boat.add(1.2, 1.9, 1.4, 0.8, RED, 0.7, SEA_Y);
+    boat.add(-1.2, 1.9, 1.4, 0.8, GREEN, 0.7, SEA_Y);
     shine(boat, this.boatLamps, true);
     // An airliner: two lamps on the wings that stay lit, and one below that flashes.
     const plane = new Glows(), high: Mesh[] = [];
-    plane.add(17, 0, 0, 1.6, GREEN, 1.6, 0);
-    plane.add(-17, 0, 0, 1.6, [1, 0.12, 0.05], 1.6, 0);
+    plane.add(17, 0, 0, 1.6, [1, 0.12, 0.05], 1.6, 0);
+    plane.add(-17, 0, 0, 1.6, GREEN, 1.6, 0);
     plane.add(0, 0, 22, 2.4, WHITE, 2.2, 0);
-    plane.add(0, -3, -4, 3.2, RED, 2.6, 0);
+    // Red enough for the shader to let it flash.
+    plane.add(0, -3, -4, 3.2, [1, 0.03, 0.02], 2.6, 0);
     shine(plane, high, false);
     this.plane = high[0];
+    this.planeLight = Float32Array.from(this.plane.geometry.getAttribute('light').array);
     this.move(0);
   }
 
@@ -309,8 +316,15 @@ export class Movers {
     for (const mesh of this.boats) mesh.instanceMatrix.needsUpdate = true;
 
     if (this.plane) {
-      // Low over the far shore on its way down, then nothing for a while.
-      const d = wrap(time * 74 + 4700, 5200) - 2600;
+      // Low over the far shore on its way down, then nothing for a while. It comes out of the haze and goes back into it.
+      const d = wrap(time * 74 + 4700, 9000) - 2600, on = 1 - smoothstep(2000, 2600, Math.abs(d));
+      this.plane.visible = on > 0;
+      if (on !== this.planeOn) {
+        this.planeOn = on;
+        const light = this.plane.geometry.getAttribute('light');
+        for (let i = 0; i < this.planeLight.length; i++) light.array[i] = this.planeLight[i] * on;
+        light.needsUpdate = true;
+      }
       this.plane.matrix.makeRotationY(-1.25).setPosition(300 - d * 0.95, 520 - d * 0.05, 620 + d * 0.31);
       this.plane.matrixWorldNeedsUpdate = true;
     }

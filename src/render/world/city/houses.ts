@@ -1,10 +1,8 @@
 import type { RGB } from '../materials';
 import type { Range } from '../roadside';
 import { SPAN, Skin, TALL, WIDE } from './atlas';
-import { tiles, type Fabric, type Look } from './fabric';
+import { tiles, wholeWindows, type Fabric, type Look, type WallSkin } from './fabric';
 import type { Site } from './site';
-
-type WallSkin = Skin.Office | Skin.Flats | Skin.Hotel | Skin.Old | Skin.Tower;
 
 const lin = (hex: string): RGB => {
   const n = parseInt(hex.slice(1), 16), f = (v: number): number => ((v / 255 + 0.055) / 1.055) ** 2.4;
@@ -169,11 +167,7 @@ export function buildHouses(site: Site, houses: readonly House[]): void {
     const f = site.at(o.s);
     f.at(o.x, o.y, o.z, o.yaw, o.y);
     const { w, d, h, skin, tint } = o, shop = o.shop >= 0, base = shop ? SHOP_H + 0.5 : 0, x = w / 2, z = d / 2;
-    const shiftU = Math.floor(o.glow * 8) / 8, shiftV = Math.floor(o.glow * 64) / 8;
-    // Whole windows only: the skin is stretched a little to fit the wall.
-    const [tw, th] = SPAN[skin], cols = skin === Skin.Old ? 4 : skin === Skin.Tower ? 16 : 8, rows = cols;
-    const fit = (len: number, span: number, count: number): number => Math.max(1, Math.round((len / span) * count)) / count;
-    const face = (len: number, k: number): Look => ({ skin, tint, emit: skin === Skin.Old ? 1.5 : 1.35, uv: [shiftU + k, shiftV, shiftU + k + fit(len, tw, cols), shiftV + fit(h - base, th, rows)], cuts: [Math.max(1, Math.round(len / 9)), Math.max(2, Math.min(4, Math.round(h / 6)))] });
+    const face = (len: number, k: number): Look => ({ skin, tint, emit: skin === Skin.Old ? 1.5 : 1.35, uv: wholeWindows(skin, len, h - base, o.glow + k, o.glow * 8), cuts: [Math.max(1, Math.round(len / 9)), Math.max(2, Math.min(4, Math.round(h / 6)))] });
     f.quad([-x, base, z], [x, base, z], [x, h, z], [-x, h, z], face(w, 0));
     f.quad([x, base, z], [x, base, -z], [x, h, -z], [x, h, z], face(d, 0.25));
     f.quad([-x, base, -z], [-x, base, z], [-x, h, z], [-x, h, -z], face(d, 0.5));
@@ -247,9 +241,8 @@ export function buildSkyline(site: Site): void {
   const { rng, range, pick, downtown: f, distant, glows, coast } = site;
   const block = (x: number, z: number, yaw: number, w: number, d: number, h: number, skin: WallSkin, y: number, tint: RGB): void => {
     f.at(x, y, z, yaw, y);
-    const [tw, th] = SPAN[skin], n = skin === Skin.Tower ? 16 : skin === Skin.Old ? 4 : 8, u = Math.floor(rng() * 16) / 16, v = Math.floor(rng() * 16) / 16;
-    const fit = (len: number, span: number): number => Math.max(1, Math.round((len / span) * n)) / n;
-    const look = (len: number, k: number): Look => ({ skin, tint, emit: 1.25, uv: [u + k, v, u + k + fit(len, tw), v + fit(h, th)], cuts: [1, 2] });
+    const u = rng(), v = rng();
+    const look = (len: number, k: number): Look => ({ skin, tint, emit: 1.25, uv: wholeWindows(skin, len, h, u + k, v), cuts: [1, 2] });
     f.box(0, -4, 0, w, 4, d, { tint: [0.1, 0.1, 0.12] }, null);
     const a = w / 2, b = d / 2;
     f.quad([-a, 0, b], [a, 0, b], [a, h, b], [-a, h, b], look(w, 0)).quad([a, 0, b], [a, 0, -b], [a, h, -b], [a, h, b], look(d, 0.25));

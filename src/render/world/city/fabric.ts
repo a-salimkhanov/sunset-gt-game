@@ -229,6 +229,20 @@ export function tiles(skin: keyof typeof SPAN, width: number, height: number, sh
   return [shiftU, shiftV, shiftU + width / tw, shiftV + height / th];
 }
 
+/** Skins of house walls: how many windows their picture has across, and as many floors. */
+const WINDOWS = { [Skin.Office]: 8, [Skin.Flats]: 8, [Skin.Hotel]: 8, [Skin.Old]: 4, [Skin.Tower]: 16 } as const;
+export type WallSkin = keyof typeof WINDOWS;
+
+/**
+ * Part of a wall skin for a wall of this size, from about u, v on. It starts and ends between two windows and between
+ * two floors, stretched a little to fit: a pavement or a corner never cuts a window.
+ */
+export function wholeWindows(skin: WallSkin, width: number, height: number, u: number, v: number): UV {
+  const n = WINDOWS[skin], [tw, th] = SPAN[skin], count = (len: number, span: number): number => Math.max(1, Math.round((len / span) * n)) / n;
+  const u0 = Math.floor(u * n) / n, v0 = Math.floor(v * n) / n;
+  return [u0, v0, u0 + count(width, tw), v0 + count(height, th)];
+}
+
 const VERTEX = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>
@@ -256,6 +270,13 @@ const VERTEX = /* glsl */ `
     #include <project_vertex>
     #include <fog_vertex>
   }`;
+
+/**
+ * Metres into the room until a look leaves the window's outline `lo`..`hi`, along one axis. Straight ahead that is far
+ * away: the divisor keeps its sign, or the row of pixels at eye level stops right behind the glass and goes dark.
+ */
+export const roomReach = (slope: string, p: string, lo: string, hi: string): string =>
+  `( ${slope} > 0.0 ? ( ${hi} - ${p} ) / max( ${slope}, 1e-4 ) : ( ${lo} - ${p} ) / min( ${slope}, -1e-4 ) )`;
 
 const FRAGMENT = /* glsl */ `
   precision highp sampler2DArray;
@@ -294,8 +315,8 @@ const FRAGMENT = /* glsl */ `
       vec2 n = vec2( sin( vExtra ), cos( vExtra ) );
       // Parts of the field per metre into the room.
       vec2 slope = vec2( dot( way.xz, vec2( n.y, - n.x ) ), way.y ) / max( 0.08 * length( way ), - dot( way.xz, n ) ) / vec2( 6.0, 4.4 );
-      float side = ( ( slope.x > 0.0 ? box.z : box.x ) - p.x ) / ( abs( slope.x ) > 1e-4 ? slope.x : 1e-4 );
-      float level = ( ( slope.y > 0.0 ? box.w : box.y ) - p.y ) / ( abs( slope.y ) > 1e-4 ? slope.y : 1e-4 );
+      float side = ${roomReach('slope.x', 'p.x', 'box.x', 'box.z')};
+      float level = ${roomReach('slope.y', 'p.y', 'box.y', 'box.w')};
       float d = max( 0.0, min( deep, min( side, level ) ) );
       vec2 h = p + slope * d;
       float shade = 1.0 - 0.10 * ( deep - d );
@@ -464,14 +485,51 @@ export class Glows {
   }
 }
 
+/**
+ * A dark triangle smaller than `SPECK`, m², is less than a dot in the picture of the wet road from `FAR` metres on,
+ * times the lens: 150 m for the eye of the driver, a kilometre and more for a long lens by the road. `DARK`: light on it.
+ */
+const SPECK = 0.35, FAR = 87, DARK = 0.5;
+
+/**
+ * The corners of a fabric with only the triangles that its mirror image can show. Left out: what lies below the
+ * ground, and tops, which a mirror on the ground turns away from every eye. Dark specks come last: `userData.bold`
+ * is the length of the index without them.
+ */
+export function reflection(fabric: BufferGeometry): BufferGeometry {
+  const p = fabric.getAttribute('position').array, look = fabric.getAttribute('look').array, light = fabric.getAttribute('light').array, all = fabric.getIndex()!.array;
+  const dark = (v: number): boolean => look[4 * v + 1] === 0 && Math.max(light[3 * v], light[3 * v + 1], light[3 * v + 2]) < DARK;
+  const bold: number[] = [], specks: number[] = [];
+  for (let i = 0; i < all.length; i += 3) {
+    const a = all[i], b = all[i + 1], c = all[i + 2], ground = look[4 * a + 2];
+    const x = p[3 * a], y = p[3 * a + 1], z = p[3 * a + 2];
+    if (y <= ground && p[3 * b + 1] <= ground && p[3 * c + 1] <= ground) continue;
+    const ux = p[3 * b] - x, uy = p[3 * b + 1] - y, uz = p[3 * b + 2] - z, vx = p[3 * c] - x, vy = p[3 * c + 1] - y, vz = p[3 * c + 2] - z;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, twice = Math.hypot(nx, ny, nz);
+    if (ny > 0.9999 * twice) continue;
+    (twice < 2 * SPECK && dark(a) && dark(b) && dark(c) ? specks : bold).push(a, b, c);
+  }
+  const g = new BufferGeometry(), index = new Uint32Array(bold.length + specks.length);
+  index.set(bold);
+  index.set(specks, bold.length);
+  for (const name of ['position', 'uv', 'light', 'look']) g.setAttribute(name, fabric.getAttribute(name));
+  g.setIndex(new BufferAttribute(index, 1));
+  g.boundingSphere = fabric.boundingSphere;
+  g.userData.bold = bold.length;
+  return g;
+}
+
 /** Mesh of a mirror image: same corners, other material, and a ball around it that lies below the ground. */
-export function mirrored(mesh: Mesh, material: ShaderMaterial, ground: number): Mesh {
-  const m = new Mesh(mesh.geometry, material) as Mesh & { boundingSphere?: Sphere };
+export function mirrored(mesh: Mesh, material: ShaderMaterial, ground: number, geometry = mesh.geometry): Mesh {
+  const m = new Mesh(geometry, material) as Mesh & { boundingSphere?: Sphere };
   const ball = mesh.geometry.boundingSphere;
   if (ball) {
     m.boundingSphere = ball.clone();
     m.boundingSphere.center.y = 2 * ground - ball.center.y;
   }
+  const { bold } = geometry.userData as { bold?: number };
+  if (ball && bold !== undefined)
+    m.onBeforeRender = (_renderer, _scene, camera) => geometry.setDrawRange(0, ball.distanceToPoint(camera.position) > FAR * camera.projectionMatrix.elements[5] ? bold : Infinity);
   m.frustumCulled = mesh.frustumCulled;
   m.matrixAutoUpdate = false;
   return m;

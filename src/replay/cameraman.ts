@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Quaternion, Raycaster, Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import { Euler, Matrix4, Quaternion, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import type { SessionContext } from '../app/module';
 import { S, type CarState } from '../core/carstate';
 import { clamp, wrapAngle } from '../core/math';
@@ -197,31 +197,45 @@ function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { b
 }
 
 /**
- * Half of the picture that no sign may reach into, m around the car: the operator frames about 12 m, or more when his
- * longest lens is too short for the distance. Only the first part of the way counts: further on a sign is small.
+ * Half of the picture that no sign may reach into, m at the car, to the side and up. With others close to him the
+ * operator frames some 21 by 12 m, or more when his longest lens is too short for the distance, and into a corner the
+ * car goes along the edge of the road. Only the first part of the way counts: further on a sign is small.
  */
-const halfFrame = (distance: number): number => Math.max(5.4, distance * 0.1);
-const FRONT = 0.4;
+const halfWide = (distance: number): number => Math.max(18, distance * 0.11 + 7), halfHigh = (distance: number): number => Math.max(6, distance * 0.062);
+const FRONT = 0.45;
+
+/** Middle of every sign and half of its side. Each is a board with four corners in the mesh of all of them. */
+function signsOf(world: Object3D): { at: Vector3; half: number }[] {
+  const mesh = world.getObjectByName('plates') as Mesh | undefined;
+  if (!mesh) return [];
+  const p = mesh.geometry.getAttribute('position');
+  return Array.from({ length: p.count / 4 }, (_, i) => {
+    const at = new Vector3();
+    for (let k = 0; k < 4; k++) at.add(v.fromBufferAttribute(p, 4 * i + k));
+    at.multiplyScalar(0.25);
+    return { at: at.applyMatrix4(mesh.matrixWorld), half: v.fromBufferAttribute(p, 4 * i).applyMatrix4(mesh.matrixWorld).distanceTo(at) * Math.SQRT1_2 };
+  });
+}
 
 /**
  * Looks through the world as it is drawn: land, trees, rails and whatever else stands there. Signs stand on the same
  * line behind the rail as the tripods: one that is not in the way of the car itself can still fill half of the picture.
  */
 export function sightLine(world: Object3D): Sees {
-  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(), aside = new Vector3(), signs = world.getObjectByName('plates');
+  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(), aside = new Vector3(), above = new Vector3(), to = new Vector3(), signs = signsOf(world);
   return (spot, x, y, z) => {
     from.set(spot.x, spot.y, spot.z);
     dir.set(x, y, z).sub(from);
-    const d = dir.length(), flat = Math.hypot(dir.x, dir.z) || 1;
-    ray.near = 0;
-    ray.far = d * FRONT;
-    if (signs)
-      for (const share of [-1, -0.5, 0.5, 1]) {
-        const k = (share * halfFrame(d)) / flat;
-        ray.set(from, aside.set(dir.x + dir.z * k, dir.y, dir.z - dir.x * k).normalize());
-        if (ray.intersectObject(signs, true).length) return false;
-      }
-    ray.set(from, dir.divideScalar(d));
+    const d = dir.length();
+    dir.divideScalar(d);
+    aside.set(-dir.z, 0, dir.x).normalize();
+    above.crossVectors(aside, dir);
+    for (const { at, half } of signs) {
+      to.subVectors(at, from);
+      const ahead = to.dot(dir), share = ahead / d;
+      if (ahead > 0 && share < FRONT && Math.abs(to.dot(aside)) < halfWide(d) * share + half && Math.abs(to.dot(above)) < halfHigh(d) * share + half) return false;
+    }
+    ray.set(from, dir);
     ray.near = 0.5;
     ray.far = d - 1.2;
     return ray.intersectObject(world, true).length === 0;

@@ -1,14 +1,18 @@
+import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, ShaderMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Autopilot } from '../src/ai/autopilot';
 import { createRivals } from '../src/ai/rivals';
 import { CARS, carById } from '../src/data/cars';
 import { TRACKS } from '../src/data/tracks';
 import { Session } from '../src/game/session';
+import { Skin } from '../src/render/world/city/atlas';
+import { Beams } from '../src/render/world/city/beams';
 import { APART, planHouses } from '../src/render/world/city/houses';
 import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
 import { TUNNEL, inside } from '../src/render/world/city/layout';
 import { placeLamps } from '../src/render/world/city/lighting';
 import type { Around } from '../src/render/world/city/lamps';
+import { Fabric, mirrored, reflection, roomReach, wholeWindows } from '../src/render/world/city/fabric';
 import { Movers } from '../src/render/world/city/movers';
 import { Site } from '../src/render/world/city/site';
 import { RacingLine } from '../src/track/line';
@@ -20,7 +24,7 @@ const track = new Track(TRACKS.find((t) => t.id === 'neon-bay')!);
 describe('Neon Bay', () => {
   const site = new Site(track);
   // In the order of `buildCity`: the viaduct is there before the houses.
-  new Movers(site);
+  const movers = new Movers(site);
   const viaduct = site.hulls.length;
   planLandmarks(site, new Crowd(site));
   placeLamps(site);
@@ -54,12 +58,102 @@ describe('Neon Bay', () => {
     }
   });
 
+  it('the airliner comes and goes without a flash, and its belly lamp blinks', () => {
+    const plain = new MeshBasicMaterial() as unknown as ShaderMaterial;
+    movers.build(plain, plain, plain, new Group(), new Scene());
+    const { plane } = movers as unknown as { plane: Mesh }, light = plane.geometry.getAttribute('light');
+    const now = (): { x: number; z: number; on: number } => ({ x: plane.matrix.elements[12], z: plane.matrix.elements[14], on: plane.visible ? light.getX(8) : 0 });
+    movers.move(0);
+    let last = now(), dark = 0, blinks = false;
+    for (let t = 0.1; t < 260; t += 0.1) {
+      movers.move(t);
+      const at = now();
+      if (at.on && last.on) expect(Math.hypot(at.x - last.x, at.z - last.z), `${t.toFixed(1)} s`).toBeLessThan(10);
+      expect(Math.abs(at.on - last.on), `${t.toFixed(1)} s`).toBeLessThan(0.1);
+      if (!at.on) dark += 0.1;
+      // The shader lets pure red lamps blink: see `cityMaterials`.
+      for (let i = 0; i < light.count; i++) blinks ||= light.getX(i) > 0.8 && light.getY(i) + light.getZ(i) < 0.15;
+      last = at;
+    }
+    expect(dark).toBeGreaterThan(80);
+    expect(blinks).toBe(true);
+    // The clock may run backwards, and everything is back where it was.
+    movers.move(20);
+    const there = now();
+    movers.move(130);
+    movers.move(20);
+    expect(now()).toEqual(there);
+  });
+
+  it('a look straight into a shop window reaches the back wall, whatever the last digit of its slope', () => {
+    // The formula of the shader, as JavaScript.
+    const reach = new Function('slope', 'p', 'lo', 'hi', 'max', 'min', `return ${roomReach('slope', 'p', 'lo', 'hi')};`) as (slope: number, p: number, lo: number, hi: number, max: typeof Math.max, min: typeof Math.min) => number;
+    for (const slope of [0, 1e-7, 1e-5, 9e-5, 2e-4])
+      for (const s of [slope, -slope]) for (const p of [0.11, 0.34, 0.5, 0.79]) expect(reach(s, p, 0.1, 0.8, Math.max, Math.min), `slope ${s}, at ${p}`).toBeGreaterThan(3);
+    expect(reach(0.1, 0.5, 0.1, 0.8, Math.max, Math.min)).toBeCloseTo(3);
+    expect(reach(-0.1, 0.5, 0.1, 0.8, Math.max, Math.min)).toBeCloseTo(4);
+  });
+
+  it('the wet road leaves out only what a mirror cannot show', () => {
+    const fabric = new Fabric(site.lamps);
+    const count = (): [all: number, bold: number] => {
+      const g = reflection(fabric.build());
+      return [g.getIndex()!.count / 3, (g.userData.bold as number) / 3];
+    };
+    // Four walls of a house stay, its roof does not.
+    fabric.at(0, 0, 0).box(0, 0, 0, 10, 12, 8);
+    expect(count()).toEqual([8, 8]);
+    // A cellar is under the road.
+    fabric.box(0, -3, 0, 10, 3, 8);
+    expect(count()).toEqual([8, 8]);
+    // A beam above eye level shows its belly. Small dark sides are drawn near the camera only, a lit one always.
+    fabric.box(20, 5, 0, 0.3, 0.3, 0.3);
+    expect(count()).toEqual([18, 8]);
+    fabric.box(30, 5, 0, 0.3, 0.3, 0.3, { emit: 1 });
+    expect(count()).toEqual([28, 18]);
+    // The shade of a street lamp has no light of its own in the skin: its corners are bright.
+    fabric.box(40, 5, 0, 0.3, 0.3, 0.3, { flat: 7 });
+    expect(count()).toEqual([38, 28]);
+  });
+
+  it('a long lens by the road sees the small things in the wet road from further away', () => {
+    const fabric = new Fabric(site.lamps).at(0, 0, 0);
+    fabric.box(0, 0, 0, 10, 12, 8).box(20, 5, 0, 0.3, 0.3, 0.3);
+    const wall = new Mesh(fabric.build()), g = reflection(wall.geometry), mirror = mirrored(wall, new ShaderMaterial(), 0, g);
+    const drawn = (fov: number, away: number): number => {
+      const camera = new PerspectiveCamera(fov, 16 / 9);
+      camera.position.set(0, 1, away);
+      mirror.onBeforeRender(null!, null!, camera, null!, null!, null!);
+      return Math.min(g.drawRange.count, g.getIndex()!.count) / 3;
+    };
+    expect(drawn(60, 100)).toBe(18);
+    expect(drawn(60, 400)).toBe(8);
+    expect(drawn(7, 400)).toBe(18);
+  });
+
+  it('headlights of the cars behind do not bleach the road, those that come towards the camera shine', () => {
+    const beams = new Beams(), car = (x: number, dirX: number) => ({ x, y: 0, z: 0, dirX, dirZ: 0, brake: false, width: 1.8, length: 4.4, height: 1.3 });
+    beams.aim([car(0, 1), car(-12, 1), car(40, -1)], new Vector3(), new Vector3(1, 0, 0));
+    const strength = (i: number): number => beams['power'].getY(i);
+    expect(strength(1)).toBeLessThan(0.5);
+    expect(strength(0)).toBe(strength(1));
+    expect(strength(2)).toBeCloseTo(1);
+  });
+
   it('the echo of the engine is on where the tunnel stands', () => {
     for (let s = 0; s < track.length; s += 2) {
       const amount = track.tunnelAt(s);
       expect(amount > 0, `s ${s}`).toBe(inside(track, s, TUNNEL) && s !== TUNNEL.from && s !== TUNNEL.to);
       if (inside(track, s, TUNNEL, -14)) expect(amount, `s ${s}`).toBe(1);
     }
+  });
+
+  it('neither the pavement nor a corner cuts a window of a house', () => {
+    // Windows across, and floors, in the picture of each skin.
+    const grid = (skin: Skin): number => (skin === Skin.Old ? 4 : skin === Skin.Tower ? 16 : 8);
+    expect(houses.some((h) => h.skin === Skin.Old && !h.fronts.length)).toBe(true);
+    for (const h of houses) for (const k of [0, 0.125, 0.25, 0.5])
+      for (const edge of wholeWindows(h.skin, h.w, h.h, h.glow + k, h.glow * 8)) expect(edge * grid(h.skin), `s ${h.s.toFixed(0)}`).toBeCloseTo(Math.round(edge * grid(h.skin)), 6);
   });
 
   it('no shop window stands next to its twin', () => {

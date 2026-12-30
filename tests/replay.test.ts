@@ -92,6 +92,23 @@ describe('clock of a replay', () => {
     }
     expect([jumps, back]).toEqual([2, 1]);
   });
+  it('says when it stands on the last picture, whatever keys are pressed: nothing should sound then', () => {
+    const p = new Playback(5, 4.5);
+    let still = 0;
+    for (let i = 0; i < 60 * 2; i++) {
+      if (i === 60) p.hold(1);
+      const passed = p.step(1 / 60);
+      if (i && !passed) {
+        still++;
+        expect(p.resting).toBe(true);
+      }
+    }
+    expect(still).toBeGreaterThan(60);
+    p.release();
+    p.tap(-1);
+    p.step(1 / 60);
+    expect(p.resting).toBe(false);
+  });
   it('reports a jump exactly once and starts over at the end', () => {
     const p = new Playback(5, 0);
     expect(p.step(1 / 60)).toBe(0);
@@ -171,12 +188,12 @@ describe('director', () => {
 });
 
 it('no tripod stands with a sign in front of the lens, even one the sight line just misses', () => {
-  const look = (name: string, aside: number, ahead: number): boolean => {
+  const look = (name: string, aside: number, ahead: number, up = 1.6): boolean => {
     const world = new Group(), sign = new Mesh(new PlaneGeometry(1.24, 1.24), new MeshBasicMaterial({ side: DoubleSide }));
     sign.name = name;
     // Seen from behind.
     sign.rotation.y = 0.2;
-    sign.position.set(aside, 1.6, ahead);
+    sign.position.set(aside, up, ahead);
     world.add(sign);
     world.updateMatrixWorld(true);
     return sightLine(world)({ x: 0, y: 1.7, z: 0, s: 0, lateral: 0 }, 0, 0.9, 60);
@@ -186,9 +203,16 @@ it('no tripod stands with a sign in front of the lens, even one the sight line j
   // 14 m from a long lens a sign takes a quarter of the picture.
   expect(look('plates', -1.7, 14)).toBe(false);
   expect(look('plates', 1.7, 14)).toBe(false);
+  // With others around the car the picture is twice as wide, and the car keeps to one side of the road.
+  expect(look('plates', -3.2, 14)).toBe(false);
+  expect(look('plates', 3.2, 14)).toBe(false);
+  // Above the line to the car or below it, but still in the picture.
+  expect(look('plates', 3.2, 22, 2.4)).toBe(false);
+  expect(look('plates', 3.2, 22, -0.4)).toBe(false);
+  expect(look('plates', 3.2, 22, 5)).toBe(true);
   // Outside of the picture, or so far away that it is small.
   expect(look('plates', 1.4, 2)).toBe(true);
-  expect(look('plates', -3, 14)).toBe(true);
+  expect(look('plates', -5.4, 14)).toBe(true);
   expect(look('plates', 2, 40)).toBe(true);
   expect(look('rail', 0.9, 14)).toBe(true);
 });

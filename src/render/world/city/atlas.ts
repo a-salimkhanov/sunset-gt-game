@@ -535,14 +535,16 @@ const arrayTexture = (data: Uint8Array<ArrayBuffer>, layers: number): DataArrayT
   return t;
 };
 
-/** The rooms behind the glass: dark until the worker has painted them, a moment after the city stands. */
-export function cityRooms(): DataArrayTexture {
+/** The rooms behind the glass: dark until the worker has painted them, usually a moment after the city stands. */
+export function cityRooms(): { rooms: DataArrayTexture; painted: Promise<void> } {
   const rooms = arrayTexture(new Uint8Array(N * N * 4 * KINDS * ROOM_SHEETS), KINDS * ROOM_SHEETS);
-  orderRooms((texels) => {
-    rooms.image.data!.set(texels);
-    rooms.needsUpdate = true;
-  });
-  return rooms;
+  const painted = new Promise<void>((done) =>
+    orderRooms((texels) => {
+      rooms.image.data!.set(texels);
+      rooms.needsUpdate = true;
+      done();
+    }));
+  return { rooms, painted };
 }
 
 /** All other skins. */

@@ -34,6 +34,11 @@ export class Playback {
     return this.scrub !== 0 && this.held > HOLD;
   }
 
+  /** The last picture stands before the recording starts again. */
+  get resting(): boolean {
+    return this.time >= this.duration;
+  }
+
   /** Recorded seconds per real second right now. */
   get rate(): number {
     return this.scrubbing ? this.scrub * SCRUB : this.paused ? 0 : PACES[this.pace];

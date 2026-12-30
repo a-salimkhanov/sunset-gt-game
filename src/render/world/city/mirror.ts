@@ -127,7 +127,7 @@ export class WetMirror {
   private resize(w: number, h: number): void {
     for (const t of [this.sharp, ...this.soft]) t.dispose();
     const target = (k: number, samples: number): WebGLRenderTarget =>
-      new WebGLRenderTarget(Math.max(2, Math.round(w / k)), Math.max(2, Math.round(h / k)), { type: HalfFloatType, samples, depthBuffer: samples > 0, minFilter: LinearFilter, magFilter: LinearFilter });
+      new WebGLRenderTarget(Math.max(2, Math.round(w / k)), Math.max(2, Math.round(h / k)), { type: HalfFloatType, samples, depthBuffer: samples > 0, resolveDepthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
     this.sharp = target(1, 2);
     this.soft = [target(2, 0), target(2, 0)];
     this.uniforms.wetSharp.value = this.sharp.texture;
