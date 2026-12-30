@@ -338,9 +338,9 @@ export class Autopilot implements Driver {
     if (this.panic > 0.5 && tail < 0.06) p = Math.min(p, -0.5);
     // Two wheels on the grass and a full brake pedal end in a spin.
     if (p < -0.25 && car.wheels[0].surface !== car.wheels[1].surface) p = -0.25;
-    // Ease off while the driven end is sliding.
+    // Ease off while the driven end is sliding, but keep pulling when getting away from the verge.
     const slide = Math.max(...car.wheels.map((w) => (w.slipX > 0 ? w.rho : 0)));
-    if (p > 0) p *= clamp(1.9 - slide * 0.8, 0.15, 1);
+    if (p > 0) p *= clamp(1.9 - slide * 0.8, v < 4 ? 0.6 : 0.15, 1);
     if (p > 0 && v > 7 && Math.abs(car.bodySlip) > 0.12) p *= 0.5;
     if (this.slip === 'lift') p = Math.min(p, 0.1);
     this.pedal += clamp(p - this.pedal, -9 * dt, 5 * dt);
