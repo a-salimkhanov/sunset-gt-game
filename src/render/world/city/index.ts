@@ -18,6 +18,7 @@ import { Crowd, planLandmarks } from './landmarks';
 import { ROADSIDE } from './layout';
 import { buildLines, buildPoles, placeLamps } from './lighting';
 import { WetMirror } from './mirror';
+import { Movers } from './movers';
 import type { Around } from './lamps';
 import { searchlights } from './searchlights';
 import { HAZE, makeEnvironment, makeMirror, makeSky } from './sky';
@@ -40,7 +41,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   // First everything that shines, then everything it shines on.
   const site = new Site(track), { lamps } = site;
-  const wheel = new Wheel(site), crowd = new Crowd(site), buildLandmarks = planLandmarks(site, crowd), poles = placeLamps(site), houses = planHouses(site);
+  const wheel = new Wheel(site), movers = new Movers(site), crowd = new Crowd(site), buildLandmarks = planLandmarks(site, crowd), poles = placeLamps(site), houses = planHouses(site);
   buildGround(site);
   buildHouses(site, houses);
   buildSkyline(site);
@@ -50,6 +51,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
 
   const beams = new Beams(), wet = new WetMirror(), materials = cityMaterials(cityAtlas(), beams.uniforms);
   wheel.build(materials.wall, group, wet.scene);
+  movers.build(materials.wall, materials.glow, materials.glowMirror, group, wet.scene);
   const put = (fabric: Fabric, name: string, ground: number | null): void => {
     if (fabric.empty) return;
     const mesh = new Mesh(fabric.build(), materials.wall);
@@ -207,6 +209,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       camera.getWorldDirection(ahead);
       eye.update(camera.position, ahead, dt);
       wheel.update(dt);
+      movers.update(dt);
       follow(focus);
       aim(focus, ahead);
       beams.aim(cars, focus, ahead);

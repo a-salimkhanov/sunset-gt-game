@@ -352,7 +352,7 @@ export function cityMaterials({ skins, rooms }: CityAtlas, beams: BeamUniforms):
       varying vec2 vCorner;
       varying vec3 vLight;
       void main() {
-        vec3 p = position;
+        vec3 p = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
         #ifdef MIRROR
           p.y = 2.0 * look.y - p.y;
         #endif

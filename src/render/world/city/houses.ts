@@ -194,15 +194,17 @@ export function buildHouses(site: Site, houses: readonly House[]): void {
     if (o.roof === 'tiles') gable(f, w, h, d, o.glow, tint);
     else roof(f, o);
 
+    // One sign in eight has seen better days.
+    const worn = Math.floor(o.glow * 1000) % 8 === 3 ? 0.1 + o.glow : 0;
     if (o.wide >= 0) {
       const v1 = 1 - o.wide / 8, sw = Math.min(w * 0.8, 15), sh = sw / 8;
       f.box(0, 5.0, z + 0.32, sw + 0.2, sh + 0.2, 0.3, { tint: [0.05, 0.05, 0.06] });
-      f.quad([-sw / 2, 5.1, z + 0.5], [sw / 2, 5.1, z + 0.5], [sw / 2, 5.1 + sh, z + 0.5], [-sw / 2, 5.1 + sh, z + 0.5], { skin: Skin.SignsWide, emit: 1.9, uv: [0, v1 - 0.125, 1, v1], flat: 0.15 });
+      f.quad([-sw / 2, 5.1, z + 0.5], [sw / 2, 5.1, z + 0.5], [sw / 2, 5.1 + sh, z + 0.5], [-sw / 2, 5.1 + sh, z + 0.5], { skin: Skin.SignsWide, emit: 1.9, uv: [0, v1 - 0.125, 1, v1], flat: 0.15, worn });
     }
     if (o.tall >= 0) {
       // Sticks out over the pavement, so it is read by those who drive along the street.
       const room = h - 6.5, sh = Math.min(room, 11.5), sw = sh / 8, sx = o.end * (x - 0.7), u = o.tall / 8, y0 = 6 + (room - sh) * 0.35;
-      const uv = [u, 0, u + 0.125, 1] as const, look: Look = { skin: Skin.SignsTall, emit: 1.9, uv, flat: 0.15 };
+      const uv = [u, 0, u + 0.125, 1] as const, look: Look = { skin: Skin.SignsTall, emit: 1.9, uv, flat: 0.15, worn };
       const near = z + 0.35, far = near + Math.max(1.25, sw);
       f.quad([sx + 0.13, y0, far], [sx + 0.13, y0, near], [sx + 0.13, y0 + sh, near], [sx + 0.13, y0 + sh, far], look);
       f.quad([sx - 0.13, y0, near], [sx - 0.13, y0, far], [sx - 0.13, y0 + sh, far], [sx - 0.13, y0 + sh, near], look);
