@@ -39,12 +39,11 @@ export class Autopilot implements Driver {
 
     const want = Math.min(this.plan.at(s + v * 0.12), this.plan.at(s + v * 0.3) + 1.5);
     const err = want - v;
-    let p = err > 0 ? 0.25 + err * 0.55 : err * 0.32;
+    let p = clamp(err > 0 ? 0.25 + err * 0.55 : err * 0.32, -1, 1);
     // Ease off while the driven end is sliding.
     const slide = Math.max(...car.wheels.map((w) => (w.slipX > 0 ? w.rho : 0)));
-    if (p > 0) p *= clamp(1.7 - slide * 0.7, 0.15, 1);
-    if (p > 0 && Math.abs(car.bodySlip) > 0.12) p *= 0.5;
-    p = clamp(p, -1, 1);
+    if (p > 0) p *= clamp(1.9 - slide * 0.8, 0.15, 1);
+    if (p > 0 && v > 7 && Math.abs(car.bodySlip) > 0.12) p *= 0.5;
     this.pedal += clamp(p - this.pedal, -9 * dt, 5 * dt);
     c.throttle = Math.max(0, this.pedal);
     c.brake = Math.max(0, -this.pedal);

@@ -1,5 +1,5 @@
 import { clamp } from '../core/math';
-import type { Track } from './track';
+import { makeFrame, type Track } from './track';
 
 /**
  * Minimum-curvature line through the lap. Shared by the autopilot, by future
@@ -14,41 +14,46 @@ export class RacingLine {
   readonly x: Float64Array;
   readonly z: Float64Array;
 
-  constructor(readonly track: Track, margin = 1.35) {
+  constructor(readonly track: Track, margin = 1.2) {
     const N = track.count;
+    const f = makeFrame();
     let o = new Float64Array(0);
-    let size = 0;
+    // For an offset o(s) the path curvature is about k + o'' + k*k*o. Minimise its square sum
+    // by coordinate descent, coarse to fine so that long bends settle quickly.
     for (const step of [16, 8, 4, 2, 1]) {
-      const m = Math.floor(N / step);
-      const idx = (i: number): number => Math.round((i * N) / m) % N;
-      const next = new Float64Array(m);
-      for (let i = 0; i < m && size; i++) {
-        const u = (i / m) * size;
-        const a = Math.floor(u);
-        next[i] = o[a % size] + (o[(a + 1) % size] - o[a % size]) * (u - a);
+      const m = step === 1 ? N : Math.floor(N / step);
+      const h = track.length / m;
+      const size = o.length;
+      const next = new Float64Array(m), lim = new Float64Array(m), k2 = new Float64Array(m), e = new Float64Array(m);
+      for (let i = 0; i < m; i++) {
+        track.frameAt(i * h, f);
+        lim[i] = f.half - margin;
+        // Average the road curvature over the cell so a coarse grid sees the whole bend.
+        let k = 0;
+        for (let j = 0; j < step; j++) k += track.curvature[(Math.round((i * h) / track.ds) + j - (step >> 1) + N) % N] / step;
+        k2[i] = k * k;
+        e[i] = k;
+        if (size) {
+          const u = (i / m) * size;
+          const a = Math.floor(u);
+          next[i] = o[a % size] + (o[(a + 1) % size] - o[a % size]) * (u - a);
+        }
       }
-      const px = new Float64Array(m), pz = new Float64Array(m);
-      const put = (i: number): void => {
-        const k = idx(i);
-        px[i] = track.px[k] + track.tz[k] * next[i];
-        pz[i] = track.pz[k] - track.tx[k] * next[i];
-      };
-      for (let i = 0; i < m; i++) put(i);
-      const passes = step === 16 ? 3000 : step === 8 ? 800 : 200;
+      const c = 1 / (h * h);
+      for (let i = 0; i < m; i++) e[i] += c * (next[(i + m - 1) % m] + next[(i + 1) % m] - 2 * next[i]) + k2[i] * next[i];
+      const passes = step === 16 ? 5000 : step === 8 ? 2500 : step === 4 ? 1200 : 300;
       for (let p = 0; p < passes; p++)
         for (let i = 0; i < m; i++) {
-          const k = idx(i);
-          const a = (i + m - 2) % m, b = (i + m - 1) % m, c = (i + 1) % m, d = (i + 2) % m;
-          const qx = (4 * (px[b] + px[c]) - px[a] - px[d]) / 6;
-          const qz = (4 * (pz[b] + pz[c]) - pz[a] - pz[d]) / 6;
-          const lx = track.tz[k], lz = -track.tx[k];
-          const want = (qx - track.px[k]) * lx + (qz - track.pz[k]) * lz;
-          const lim = track.half[k] - margin;
-          next[i] = clamp(want, -lim, lim);
-          put(i);
+          const l = i ? i - 1 : m - 1, r = i + 1 < m ? i + 1 : 0;
+          const b = k2[i] - 2 * c;
+          const want = clamp(next[i] - (c * (e[l] + e[r]) + b * e[i]) / (2 * c * c + b * b), -lim[i], lim[i]);
+          const d = want - next[i];
+          next[i] = want;
+          e[l] += c * d;
+          e[r] += c * d;
+          e[i] += b * d;
         }
       o = next;
-      size = m;
     }
     this.offset = o;
     this.x = new Float64Array(N);
