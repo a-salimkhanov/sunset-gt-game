@@ -3,9 +3,10 @@ import {
   type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three';
 import type { RacingLine } from '../../track/line';
-import type { Track } from '../../track/track';
+import { lerp } from '../../core/math';
+import { makeFrame, type Track } from '../../track/track';
 import { buildBarriers } from './barriers';
-import { SHADOW_RANGE, patchShaders, withBakedSun } from './materials';
+import { SHADOW_RANGE, TIME, patchShaders, withBakedSun } from './materials';
 import { buildRoad, type Bake } from './road';
 import { buildScatter } from './scatter';
 import { makeEnvironment, makeSky } from './sky';
@@ -91,11 +92,14 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
   const up = sunDir.clone().cross(right).normalize();
   const texel = (2 * SHADOW_RANGE) / 2048;
   const ahead = new Vector3(), centre = new Vector3();
+  const eye = new EyeAdaptation(scene, track, sunDir, sunAt);
   return {
     group, sunDir, sky, environment, lightAt, sunAt,
-    update(focus, camera) {
+    update(focus, camera, dt) {
+      TIME.value += dt;
       scatter.update(camera.position);
       camera.getWorldDirection(ahead);
+      eye.update(camera.position, ahead, dt);
       centre.copy(focus).addScaledVector(ahead, SHADOW_RANGE * 0.55);
       const a = Math.round(centre.dot(right) / texel) * texel, b = Math.round(centre.dot(up) / texel) * texel;
       centre.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(sunDir, focus.dot(sunDir));
@@ -104,6 +108,38 @@ export function buildWorld(scene: Scene, track: Track, line: RacingLine, rendere
       sun.target.updateMatrixWorld();
     },
   };
+}
+
+/**
+ * Exposure that follows the light like an eye does: the tunnel opens up slowly, and the
+ * way out is blinding for a moment. The post pipelines read `scene.userData.exposure`.
+ */
+class EyeAdaptation {
+  private value = 1;
+  private s = NaN;
+  private readonly last = new Vector3(Infinity, 0, 0);
+  private readonly f = makeFrame();
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly track: Track,
+    private readonly sunDir: Vector3,
+    private readonly sunAt: (x: number, y: number, z: number, s: number) => number,
+  ) {}
+
+  update(at: Vector3, looking: Vector3, dt: number): void {
+    const jump = !(this.last.distanceToSquared(at) < 1600);
+    this.last.copy(at);
+    this.track.project(at.x, at.z, jump ? NaN : this.s, this.f);
+    this.s = this.f.s;
+    const tunnel = this.track.tunnelAt(this.s);
+    const sun = this.sunAt(at.x, at.y, at.z, this.s);
+    const glare = Math.max(0, looking.dot(this.sunDir)) ** 6 * sun;
+    const want = lerp(lerp(1.16, 1, sun) - 0.14 * glare, 2.1, tunnel);
+    // Eyes close faster than they open.
+    this.value = jump ? want : this.value + (want - this.value) * (1 - Math.exp(-dt * (want < this.value ? 1.7 : 1.1)));
+    this.scene.userData.exposure = this.value;
+  }
 }
 
 /** Flat water in the valley: mostly a mirror for the sunset. */
