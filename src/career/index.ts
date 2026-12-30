@@ -6,6 +6,8 @@ import type { SimEvent } from '../sim/types';
 export interface Job {
   /** False: laps driven here are not kept as records. */
   readonly records?: boolean;
+  /** What its result is booked on. Without it the save may change under the drive, from another tab. */
+  readonly needs?: 'career' | 'car';
   onStep(ctx: SessionContext, events: readonly SimEvent[]): void;
   onFrame(ctx: SessionContext, dt: number): void;
   onAction(ctx: SessionContext, action: Action): boolean;

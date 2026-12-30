@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { colourDistance } from '../src/core/colour';
 import { S, makeCarState } from '../src/core/carstate';
@@ -180,6 +181,17 @@ describe('tuning keeps a tall car on its wheels', () => {
         up = Math.min(up, car.up.y);
       }
       expect((Math.acos(up) * 180) / Math.PI, `${v} m/s`).toBeLessThan(30);
+    }
+  });
+});
+
+describe('menus and tracks', () => {
+  // The current track is wherever the last drive was: a page that draws it shows the city to a player who stands on the pass.
+  it('no page draws the track the last drive was on', () => {
+    const dir = new URL('../src/ui/screens/', import.meta.url);
+    for (const file of readdirSync(dir)) {
+      const code = readFileSync(new URL(file, dir), 'utf8');
+      expect(code, file).not.toMatch(/app\.(track|line)\b|\{[^}]*\b(track|line)\b[^}]*\} = (this\.)?(front\.)?app;/);
     }
   });
 });

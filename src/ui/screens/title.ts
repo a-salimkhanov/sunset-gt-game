@@ -3,7 +3,7 @@ import { el } from '../dom';
 import { Screen } from '../front';
 import { item } from '../nav';
 import { T } from '../strings';
-import { QuickScreen } from './quick';
+import { QuickScreen, painted } from './quick';
 import { SettingsScreen } from './settings';
 import { TownScreen } from './town';
 
@@ -19,7 +19,7 @@ export class TitleScreen extends Screen {
     app.showroom.setRing();
     // The player's own car waits here once there is one.
     const car = career?.car;
-    void app.showroom.show(car ? career.spec(car) : carById(app.settings.car));
+    void app.showroom.show(car ? career.spec(car) : painted(carById(app.settings.car)));
   }
 
   render(): (Node | string)[] {

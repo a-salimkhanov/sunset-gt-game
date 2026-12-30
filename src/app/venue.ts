@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import { Quality } from '../render/quality';
 import { buildWorld, type WorldView } from '../render/world';
 import { RacingLine } from '../track/line';
 import { Track } from '../track/track';
@@ -10,6 +11,8 @@ export class Venue {
   private road: Track | null = null;
   private ideal: RacingLine | null = null;
   private around: WorldView | null = null;
+  /** How many pixels this place can afford. A slow evening in one place says nothing about the other. */
+  readonly quality = new Quality();
 
   constructor(private readonly data: TrackData) {
     this.id = data.id;

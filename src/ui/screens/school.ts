@@ -1,6 +1,7 @@
 import type { Career } from '../../career/career';
 import { GOLD_BONUS } from '../../career/career';
 import { LICENCES, distanceOf, medalTimes, schoolCar, type LicenceTest } from '../../career/licences';
+import { HOME_TRACK } from '../../data/tracks';
 import { el, svg } from '../dom';
 import { TestDrive } from '../drive';
 import { Screen } from '../front';
@@ -66,7 +67,8 @@ export class SchoolScreen extends Screen {
           )));
     }));
 
-    const { track } = this.front.app;
+    // The tests are driven at home, wherever the last race was.
+    const { track } = this.front.app.venueOf(HOME_TRACK);
     const shape = trackShape(track, 60);
     const map = svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}`, class: 'part-map' });
     map.append(svg('path', { d: shape.d, class: 'road' }), svg('path', { d: stretchPath(track, test.from, distanceOf(test, track)), class: 'part' }));

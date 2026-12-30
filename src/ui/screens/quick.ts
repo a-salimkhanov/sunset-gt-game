@@ -18,10 +18,19 @@ import { T } from '../strings';
 /** The value `dir` steps further in a list that has no ends. */
 const turn = <V>(list: readonly V[], now: V, dir: number): V => list[(list.indexOf(now) + dir + list.length) % list.length];
 
+/** The choice of this visit: it outlives the screen even if the browser keeps nothing. */
+let last: QuickSetup | null = null;
+
+/** The colour a car was last driven in here, or its own. */
+export function painted(car: CarSpec): CarSpec {
+  const { paints } = last ?? readSetup(load('quick', null));
+  return { ...car, paint: paints[car.id] ?? car.paint };
+}
+
 /** A race or a free drive with any car, no progress. The last choice stands ready: Enter on the car starts right away. */
 export class QuickScreen extends Screen {
   private index: number;
-  private setup: QuickSetup = readSetup(load('quick', null));
+  private setup: QuickSetup = last ?? readSetup(load('quick', null));
 
   constructor(front: Screen['front']) {
     super(front, 'quick');
@@ -30,8 +39,7 @@ export class QuickScreen extends Screen {
   }
 
   private get car(): CarSpec {
-    const car = CARS[this.index];
-    return { ...car, paint: this.setup.paints[car.id] ?? car.paint };
+    return painted(CARS[this.index]);
   }
 
   override enter(): void {
@@ -54,7 +62,7 @@ export class QuickScreen extends Screen {
   }
 
   private change(s: Partial<QuickSetup>): void {
-    this.setup = { ...this.setup, ...s };
+    this.setup = last = { ...this.setup, ...s };
     save('quick', this.setup);
     this.refresh();
   }
@@ -99,7 +107,11 @@ export class QuickScreen extends Screen {
         choice('level', q.level, q.levels[setup.level], only((dir) => this.change({ level: turn(LEVELS.map((_, i) => i), setup.level, dir) }))),
         choice('rivals', q.rivals, String(setup.rivals), only((dir) => this.change({ rivals: turn(counts, setup.rivals, dir) }))),
         choice('laps', q.laps, String(setup.laps), only((dir) => this.change({ laps: turn(LAPS, setup.laps, dir) })))),
-      button('go', setup.race ? q.go : q.goFree, () => void this.start(), 'big'));
+      // The sheet stands between half of the cars and their colours: left from here leads to them.
+      item(button('go', setup.race ? q.go : q.goFree, () => {}, 'big'), { key: 'go', pick: () => void this.start(), slide: (dir) => {
+        const paint = dir < 0 && front.nav.find(`paint ${this.car.paint}`);
+        if (paint) front.nav.to(paint);
+      } }));
   }
 
   render(): (Node | string)[] {

@@ -15,7 +15,7 @@ import { Devices, type Action } from '../input/devices';
 import { PlayerDriver } from '../input/player';
 import { CarView, loadCarModel } from '../render/cars';
 import { LOOKS, createPost, type Look, type PostPipeline } from '../render/post';
-import { Quality, SHARPNESS, type Sharpness } from '../render/quality';
+import { SHARPNESS, type Quality, type Sharpness } from '../render/quality';
 import { Showroom } from '../render/showroom';
 import type { WorldView } from '../render/world';
 import type { CarSpec } from '../sim/spec';
@@ -54,7 +54,6 @@ export class App {
   post: PostPipeline;
   settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], sharpness: SHARPNESS[0], ...load<Partial<Settings>>('settings', {}) };
 
-  private readonly quality: Quality;
   /** One per track, in the order of TRACKS. The world of a track is built on the first visit and kept. */
   private readonly venues = TRACKS.map((t) => new Venue(t));
   private venue = this.venues[0];
@@ -82,7 +81,7 @@ export class App {
     if (!LOOKS.includes(this.settings.look)) this.settings.look = LOOKS[0];
     if (!CARS.some((c) => c.id === this.settings.car)) this.settings.car = CARS[0].id;
     if (!SHARPNESS.includes(this.settings.sharpness)) this.settings.sharpness = SHARPNESS[0];
-    this.quality = new Quality(this.settings.sharpness);
+    for (const v of this.venues) v.quality.set(this.settings.sharpness);
     this.post = createPost(this.renderer, this.settings.look);
 
     this.world.enter(this.scene);
@@ -103,6 +102,8 @@ export class App {
     window.addEventListener('pointerdown', () => page.remove('no-pointer'));
     window.addEventListener('keydown', gesture);
     window.addEventListener('resize', () => this.resize());
+    // The graphics driver was reset. Skies and reflections are painted once at the start and are gone now; the career is saved.
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
     // The career went on in another tab: this one must not write its old copy over it.
     window.addEventListener('storage', (e) => {
       if (e.key === CAREER_KEY && this.front.reload() && !this.ctx) this.front.reset(new TitleScreen(this.front));
@@ -144,6 +145,10 @@ export class App {
     return this.venue.line;
   }
 
+  private get quality(): Quality {
+    return this.venue.quality;
+  }
+
   get world(): WorldView {
     return this.venue.world(this.renderer);
   }
@@ -177,8 +182,10 @@ export class App {
     if (venue !== this.heading || venue === this.venue) return;
     if (this.ctx) this.leave();
     this.world.leave(this.scene);
+    const { scale } = this.quality;
     this.venue = venue;
     this.world.enter(this.scene);
+    if (this.quality.scale !== scale) this.resize();
   }
 
   // ------------------------------------------------------------------ screens
@@ -230,7 +237,7 @@ export class App {
     Object.assign(this.settings, s);
     save('settings', this.settings);
     if (s.sharpness) {
-      this.quality.set(s.sharpness);
+      for (const v of this.venues) v.quality.set(s.sharpness);
       this.resize();
     }
     if (this.ctx) Object.assign(this.ctx.focus.car.assists, { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl });

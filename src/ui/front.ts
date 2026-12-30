@@ -117,6 +117,8 @@ export class Front {
   private stack: Screen[] = [];
   /** Screens that wait for the end of a drive. */
   private parked: Screen[] = [];
+  /** Another tab has changed the save while a drive here still needed the old one. */
+  private behind = false;
   private readonly note = el('div.note', { role: 'status' });
   private noteTimer = 0;
   private deaf = 0;
@@ -257,9 +259,18 @@ export class Front {
   /** Reads the save again. False if this tab has to go on with what it has. */
   reload(): boolean {
     const { career } = openCareer();
-    // A race under way needs a car to put its result on.
-    if (this.app.ctx && this.module.job && !career?.car) return false;
+    const needs = this.app.ctx && this.module.job?.needs;
+    this.behind = !!needs && !(needs === 'car' ? career?.car : career);
+    if (this.behind) return false;
     this.career = career;
+    // The town and the garage that wait behind a drive have nothing to show without a car.
+    if (!career?.car) this.parked.length = Math.min(1, this.parked.length);
     return true;
+  }
+
+  /** Back from a race or a test of the career. When another tab has erased it in the meantime, only the title is left. */
+  home(...screens: Screen[]): void {
+    const gone = this.behind && this.reload() && !this.career?.car;
+    this.reset(...(gone ? screens.slice(0, 1) : screens));
   }
 }

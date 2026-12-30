@@ -101,6 +101,7 @@ export abstract class RaceJob implements Job {
 
 /** One race of the career, from the grid to the money. */
 export class RaceDrive extends RaceJob {
+  readonly needs = 'car';
   readonly title: string;
   protected readonly company: number;
   /** This round has been won before, so the prize is halved. */
@@ -139,7 +140,7 @@ export class RaceDrive extends RaceJob {
   leave(): void {
     const { front } = this;
     front.app.leave();
-    front.reset(new TitleScreen(front), new TownScreen(front), new RacesScreen(front, this.series.id));
+    front.home(new TitleScreen(front), new TownScreen(front), new RacesScreen(front, this.series.id));
   }
 }
 
@@ -181,6 +182,7 @@ export class QuickDrive extends RaceJob {
 /** One licence test: instant restarts, a verdict after every attempt. */
 export class TestDrive implements Job {
   readonly records = false;
+  readonly needs = 'career';
   private run: TestRun;
   private markers: TestMarkers | null = null;
   private wait = 0;
@@ -269,6 +271,6 @@ export class TestDrive implements Job {
   leave(): void {
     const { front } = this;
     front.app.leave();
-    front.reset(new TitleScreen(front), new TownScreen(front), new SchoolScreen(front, this.test));
+    front.home(new TitleScreen(front), new TownScreen(front), new SchoolScreen(front, this.test));
   }
 }
