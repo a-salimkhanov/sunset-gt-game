@@ -133,7 +133,7 @@ export class App {
 
   /** Ends the session. The caller shows the menu that comes next. */
   leave(): void {
-    this.endSession();
+    for (const v of this.endSession()) v.dispose();
     this.hud.root.hidden = true;
   }
 
@@ -144,7 +144,7 @@ export class App {
   async start(spec: CarSpec, driver?: Driver | 'autopilot', rivals: Entry[] = [], rules?: RaceRules): Promise<SessionContext> {
     const models = await Promise.all([spec, ...rivals.map((r) => r.spec)].map(loadCarModel));
     this.front.park();
-    this.endSession();
+    const old = this.endSession();
     // Cars of the career have ids of their own; only a free drive is remembered.
     if (CARS.some((c) => c.id === spec.id)) this.change({ car: spec.id });
 
@@ -168,6 +168,7 @@ export class App {
     for (const m of this.modules) m.onSessionStart?.(this.ctx);
     // Smoke, sparks and the far side of the pass: their shaders must not wait for the first puff in a corner.
     this.post.prepare(this.scene, this.camera);
+    for (const v of old) v.dispose();
     music.play('race');
     return this.ctx;
   }
@@ -221,17 +222,17 @@ export class App {
     focus.laps.reset();
   }
 
-  private endSession(): void {
-    if (!this.ctx) return;
+  /** Returns what is left of the cars. The next session takes over their shaders, so they are thrown away only after it is there. */
+  private endSession(): CarView[] {
+    const old = this.views;
+    if (!this.ctx) return old;
     for (const m of this.modules) m.onSessionEnd?.(this.ctx);
-    for (const v of this.views) {
-      this.scene.remove(v.root);
-      v.dispose();
-    }
+    for (const v of old) this.scene.remove(v.root);
     this.views = [];
     this.ctx = null;
     this.player = null;
     this.held = false;
+    return old;
   }
 
   /** Offers an action to the modules. True when one of them took it. */

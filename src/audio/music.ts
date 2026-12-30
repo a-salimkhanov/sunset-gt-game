@@ -98,7 +98,8 @@ function settle(): void {
     if (wanted) output.use(settle);
     return;
   }
-  const tune = output.musicOff ? null : wanted;
+  // Muted, the clock of the context stands still: a tune started then would never end and never be freed.
+  const tune = output.musicOff || output.muted ? null : wanted;
   if (player?.tune === tune) return;
   player?.leave();
   player = tune ? new Player(mix.ctx, mix.music, tune, studio) : null;

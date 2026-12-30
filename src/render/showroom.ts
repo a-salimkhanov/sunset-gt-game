@@ -27,6 +27,9 @@ export class Showroom {
   readonly camera = new PerspectiveCamera(27, 16 / 9, 0.1, 200);
   private readonly table = new Group();
   private view: CarView | null = null;
+  /** The car before it, until the new one has been drawn. */
+  private old: CarView | null = null;
+  private drawn = 0;
   private wanted = '';
   private angle = 0.65;
   private goal: Pose = STAND;
@@ -91,7 +94,10 @@ export class Showroom {
     if (this.wanted !== key) return;
     if (this.view) {
       this.table.remove(this.view.root);
-      this.view.dispose();
+      // The one before is drawn already and the car after it is not: that one holds the shaders both need.
+      if (this.old) this.view.dispose();
+      else this.old = this.view;
+      this.drawn = 0;
     }
     this.view = new CarView(spec, model, this.world.environment);
     const state = makeCarState();
@@ -105,6 +111,11 @@ export class Showroom {
   }
 
   update(dt: number): void {
+    // By the second call the new car has been drawn once.
+    if (this.old && ++this.drawn > 1) {
+      this.old.dispose();
+      this.old = null;
+    }
     this.place(1 - Math.exp(-dt * 5));
     if (this.goal.angle === null) this.angle += dt * 0.28;
     else {

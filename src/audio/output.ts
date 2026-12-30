@@ -75,6 +75,7 @@ class Output {
     this.muted = !this.muted;
     save('muted', this.muted);
     this.unlock();
+    this.onMusicSwitch();
     this.toast(this.muted ? 'Звук выключен' : 'Звук включён');
   }
 
