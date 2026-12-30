@@ -114,11 +114,14 @@ export class Dust {
           p.y += ( size - shape.x ) * 0.42;
           vec4 eye = viewMatrix * vec4( p, 1.0 );
           float d = - eye.z;
-          float a = look.a * min( 1.0, age * 16.0 ) * pow( 1.0 - t, 1.1 ) * mix( veil, 1.0, smoothstep( 14.0, 40.0, d ) );
+          float seed = fract( start.w * 7.31 + start.x * 3.7 ), thin = mix( veil, 1.0, smoothstep( 14.0, 40.0, d ) );
+          // Too much dust: some clouds go and the others stay as they are, which looks the same and costs less.
+          float share = min( 1.0, 0.25 + thin * 1.1 ), other = fract( seed * 57.0 );
+          float a = look.a * min( 1.0, age * 16.0 ) * pow( 1.0 - t, 1.1 ) * thin / share * ( 1.0 - smoothstep( share - 0.06, share, other * 0.94 ) );
           // Right in front of the lens it would hide everything and cost the most.
-          a *= smoothstep( 0.9 + size * 0.3, 2.8 + size * 0.7, d );
-          if ( a < 0.012 ) return;
-          float seed = fract( start.w * 7.31 + start.x * 3.7 ), turn = seed * 6.283 + age * ( seed - 0.5 ) * 0.9;
+          a *= smoothstep( 1.0 + size * 0.6, 3.0 + size * 1.25, d );
+          if ( a < 0.03 ) return;
+          float turn = seed * 6.283 + age * ( seed - 0.5 ) * 0.9;
           float cs = cos( turn ), sn = sin( turn );
           vec2 c = mat2( cs, sn, - sn, cs ) * position.xy * size * vec2( 1.12, 0.92 );
           vec3 right = vec3( viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0] ), up = vec3( viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1] );
@@ -198,7 +201,7 @@ export class Dust {
       const x = start[i] + move[i] * slowed + WIND[0] * drift - ax, z = start[i + 2] + move[i + 2] * slowed + WIND[1] * drift - az;
       const y = start[i + 1] + move[i + 1] * slowed - SINK * drift + (size - shape[i]) * 0.42 - ay;
       const along = x * dx + y * dy + z * dz;
-      if (along < 0.9 + size * 0.3 || along > l) continue;
+      if (along < 1 + size * 0.6 || along > l) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - along * along)) / size;
       if (off < 1) sum -= Math.log(1 - 0.85 * look[i + 3] * Math.min(1, age * 16) * (1 - t) ** 1.1 * (1 - off * off));
     }
