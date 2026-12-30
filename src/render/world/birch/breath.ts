@@ -67,25 +67,25 @@ export function buildBreath(track: Track, land: Land, shade: Shade, morning: Mor
         const lat = side * (3 + rng() * 11), x = f.x + f.lx * lat + (rng() - 0.5) * 3, z = f.z + f.lz * lat, sun = shade.sunAt(x, z);
         const aside = (shade.sunAt(x + shade.dz * 2.6, z - shade.dx * 2.6) + shade.sunAt(x - shade.dz * 2.6, z + shade.dx * 2.6)) / 2;
         if (sun < 0.62 || sun < aside + 0.08) continue;
-        list.push(x, f.y - 0.4, z, 0.35 + 0.8 * rng());
+        list.push(x, f.y - 0.6, z, 0.8 + 1.6 * rng());
       }
     const n = list.length / 4;
     group.add(cards('shafts', { place: new Float32Array(list) }, { place: 4 }, n, light, /* glsl */ `
 uniform vec3 uSunDir;
 uniform vec3 uSunLight;
 void main() {
-	vec3 foot = place.xyz, eye = foot + uSunDir * 9.0 - cameraPosition;
+	vec3 foot = place.xyz, eye = foot + uSunDir * 12.0 - cameraPosition;
 	float far = length( eye );
 	vec3 across = normalize( cross( uSunDir, eye ) );
 	float show = smoothstep( 7.0, 17.0, far ) * smoothstep( 105.0, 60.0, far );
-	vec3 world = foot + uSunDir * ( position.y * 0.5 + 0.5 ) * 19.0 * step( 0.001, show ) + across * position.x * place.w * step( 0.001, show );
+	vec3 world = foot + uSunDir * ( position.y * 0.5 + 0.5 ) * 26.0 * step( 0.001, show ) + across * position.x * place.w * step( 0.001, show );
 	float ahead = max( dot( eye / far, uSunDir ), 0.0 );
 	vCard = position.xy;
-	vTone = vec4( uSunLight * ( 0.028 + 0.14 * ahead * ahead * ahead ) * show * ( 0.75 + 0.25 * sin( uTime * 0.4 + foot.x ) ), 1.0 );
+	vTone = vec4( uSunLight * ( 0.012 + 0.036 * ahead * ahead * ahead ) * show * ( 0.75 + 0.25 * sin( uTime * 0.4 + foot.x ) ), 1.0 );
 	${END}
 }`, /* glsl */ `
 	float a = ( 1.0 - vCard.x * vCard.x );
-	a *= a * smoothstep( 1.0, 0.1, vCard.y ) * smoothstep( - 1.0, - 0.55, vCard.y );
+	a *= a * smoothstep( 1.0, - 0.4, vCard.y ) * smoothstep( - 1.0, - 0.35, vCard.y );
 	gl_FragColor = vec4( vTone.rgb * a, 1.0 );`, true));
   }
 
@@ -134,7 +134,7 @@ void main() {
 	vec3 world = at + side * position.x * r + vec3( 0.0, position.y * r, 0.0 );
 	float ahead = max( dot( way / far, uSunDir ), 0.0 );
 	vCard = position.xy;
-	vTone = vec4( vec3( 0.34, 0.38, 0.46 ) + uSunLight * ( 0.10 + 0.35 * ahead * ahead * ahead ), 0.5 * smoothstep( 0.0, 0.08, age ) * ( 1.0 - age ) * smoothstep( 420.0, 200.0, far ) );
+	vTone = vec4( vec3( 0.25, 0.28, 0.35 ) + uSunLight * ( 0.05 + 0.40 * ahead * ahead * ahead ), 0.85 * smoothstep( 0.0, 0.06, age ) * ( 1.0 - age ) * smoothstep( 420.0, 200.0, far ) );
 	${END}
 }`, /* glsl */ `
 	float a = max( 0.0, 1.0 - dot( vCard, vCard ) );

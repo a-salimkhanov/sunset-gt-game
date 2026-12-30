@@ -66,7 +66,15 @@ export const BARRIERS: readonly (Stretch & { kind: Barrier })[] = [
   { from: 3428, to: 3560, side: 1, kind: 'rails' },
 ];
 
+/** For every metre of the lap: which entry above holds on the left and on the right. */
+const closed = new WeakMap<Track, Barrier[][]>();
 export function barrierAt(track: Track, s: number, side: number): Barrier {
+  let t = closed.get(track);
+  if (!t) closed.set(track, (t = [1, -1].map((e) => Array.from({ length: Math.ceil(track.length) + 1 }, (_, i) => findBarrier(track, i + 0.5, e)))));
+  return t[side > 0 ? 0 : 1][Math.floor(track.wrap(s))];
+}
+
+function findBarrier(track: Track, s: number, side: number): Barrier {
   for (let i = BARRIERS.length - 1; i >= 0; i--) {
     const b = BARRIERS[i];
     if (b.side === side && track.wrap(s - b.from) < track.wrap(b.to - b.from)) return b.kind;

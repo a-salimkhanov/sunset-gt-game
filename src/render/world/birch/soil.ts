@@ -1,4 +1,4 @@
-import { MeshLambertMaterial, Vector2, Vector3, type Texture } from 'three';
+import { MeshLambertMaterial, Vector2, Vector3, type Texture, type WebGLRenderer } from 'three';
 import { sunMultiplier } from '../materials';
 import type { Shade } from './shade';
 import { GRAVEL_M, LITTER_M, TURF_M, gravelTexture, grey, litterTexture, noiseTexture, turfTexture } from './textures';
@@ -20,11 +20,15 @@ export interface Skin {
   way: Vector2;
 }
 
-const bytes = (map: Float32Array): Uint8Array => Uint8Array.from(map, (v) => 255 * v);
+function bytes(map: Float32Array): Uint8Array {
+  const out = new Uint8Array(map.length);
+  for (let i = 0; i < map.length; i++) out[i] = 255 * map[i];
+  return out;
+}
 
-export function makeSkin(shade: Shade, sun: { x: number; z: number }, mirror: Texture): Skin {
+export function makeSkin(renderer: WebGLRenderer, shade: Shade, sun: { x: number; z: number }, mirror: Texture): Skin {
   return {
-    gravel: gravelTexture(sun), turf: turfTexture(sun), litter: litterTexture(sun), noise: noiseTexture(), mirror,
+    gravel: gravelTexture(renderer, sun), turf: turfTexture(renderer, sun), litter: litterTexture(renderer, sun), noise: noiseTexture(), mirror,
     crowns: grey(bytes(shade.crowns), shade.soft, shade.soft, false), trunks: grey(bytes(shade.trunks), shade.size, shade.size, false),
     shade: new Vector3(shade.x0, shade.z0, 1 / (shade.size * shade.cell)), way: new Vector2(shade.dx, shade.dz),
   };
@@ -119,7 +123,7 @@ const ROAD = /* glsl */ `
 		// Tarmac of the village, patched many times, dust along its edges and where the gravel begins.
 		if ( vLane.w < 0.999 ) {
 			float mended = smoothstep( 0.55, 0.6, texture2D( noiseMap, vGround.yx * 0.021 + 0.2 ).r );
-			vec3 tar = mix( vec3( 0.108, 0.106, 0.112 ), vec3( 0.066, 0.065, 0.072 ), mended ) * ( 0.62 + 1.1 * stones.g ) * ( 1.0 + 0.25 * lane );
+			vec3 tar = mix( vec3( 0.150, 0.142, 0.134 ), vec3( 0.094, 0.090, 0.088 ), mended ) * ( 0.62 + 1.1 * stones.g ) * ( 1.0 + 0.25 * lane );
 			float dust = smoothstep( 0.25, 0.95, vLane.w * 1.25 + ( patchy - 0.5 ) * 0.9 * step( 0.001, vLane.w ) + 0.75 * smoothstep( - 0.9, 0.15, beside + ( patchy - 0.5 ) * 0.9 ) );
 			gravel = mix( tar, gravel, dust );
 			gSlope *= dust;
@@ -132,7 +136,7 @@ const ROAD = /* glsl */ `
 		// Water stands in the ruts of low places.
 		gPool = vCover.z * ( 1.0 - grass );
 		float water = texture2D( noiseMap, vGround * vec2( 0.071, 0.083 ) + 0.61 ).r + 0.2 * rut - 0.1;
-		float damp = smoothstep( 1.0 - 1.25 * gPool, 1.35 - 1.25 * gPool, water + 0.25 );
+		float damp = smoothstep( 1.0 - 1.25 * gPool, 1.35 - 1.25 * gPool, water + 0.25 ) * min( 1.0, gPool * 5.0 );
 		gPool = smoothstep( 1.0 - 0.72 * gPool, 1.045 - 0.72 * gPool, water ) * step( 0.02, gPool );
 		gravel *= 1.0 - 0.5 * damp;
 		gSlope *= 1.0 - gPool;

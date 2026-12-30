@@ -44,6 +44,7 @@ export class Land {
       b.maxZ = Math.max(b.maxZ, pz[i]);
     }
     this.bounds = b;
+    this.banks = [this.raise(1), this.raise(-1)];
     this.x0 = b.minX - margin;
     this.z0 = b.minZ - margin;
     this.nx = Math.ceil((b.maxX + margin - this.x0) / CELL) + 2;
@@ -126,19 +127,33 @@ export class Land {
     return out;
   }
 
-  /** Metres from the edge of the water, negative in it. */
+  /** Metres from the edge of the water, negative in it. A large number where no water is near. */
   shore(x: number, z: number): number {
-    const c = Math.cos(POND.yaw), s = Math.sin(POND.yaw), dx = x - POND.x, dz = z - POND.z;
-    const u = (dx * c - dz * s) / POND.rx, v = (dx * s + dz * c) / POND.rz;
-    let best = (Math.hypot(u, v) - 1) * Math.min(POND.rx, POND.rz);
-    for (let i = 0; i + 1 < BROOK.length; i++) {
-      const a = BROOK[i], b = BROOK[i + 1], ex = b.x - a.x, ez = b.z - a.z;
-      const t = saturate(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez));
-      best = Math.min(best, Math.hypot(x - a.x - ex * t, z - a.z - ez * t) - lerp(a.w, b.w, t));
-    }
-    // A shore is never drawn with a ruler.
-    return best + (noise2(x / 9, z / 9, 41) - 0.5) * 3.4;
+    const w = this.wet, u = (x - w.x0) / w.cell, v = (z - w.z0) / w.cell;
+    if (!(u >= 0 && v >= 0 && u < w.nx - 1 && v < w.nz - 1)) return 99;
+    const i = Math.floor(u), j = Math.floor(v), k = j * w.nx + i, m = w.map;
+    return lerp(lerp(m[k], m[k + 1], u - i), lerp(m[k + w.nx], m[k + w.nx + 1], u - i), v - j);
   }
+
+  /** The distance above on a grid: it is asked for a million times. */
+  private readonly wet = ((): { x0: number; z0: number; cell: number; nx: number; nz: number; map: Float32Array } => {
+    const cell = 3, M = 66, legs = BROOK.slice(1).map((b, i) => ({ ...BROOK[i], ex: b.x - BROOK[i].x, ez: b.z - BROOK[i].z, dw: b.w - BROOK[i].w, l2: (b.x - BROOK[i].x) ** 2 + (b.z - BROOK[i].z) ** 2 })), c = Math.cos(POND.yaw), s = Math.sin(POND.yaw);
+    const xs = [...BROOK.map((b) => b.x), POND.x - POND.rx], zs = [...BROOK.map((b) => b.z), POND.z - POND.rz], x0 = Math.min(...xs) - M, z0 = Math.min(...zs) - M;
+    const nx = Math.ceil((Math.max(...xs) + M - x0) / cell), nz = Math.ceil((Math.max(...zs) + M - z0) / cell), map = new Float32Array(nx * nz);
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const x = x0 + i * cell, z = z0 + j * cell, dx = x - POND.x, dz = z - POND.z;
+        const u = (dx * c - dz * s) / POND.rx, v = (dx * s + dz * c) / POND.rz;
+        let best = (Math.sqrt(u * u + v * v) - 1) * Math.min(POND.rx, POND.rz);
+        for (const { x: ax, z: az, w, ex, ez, dw, l2 } of legs) {
+          const t = saturate(((x - ax) * ex + (z - az) * ez) / l2), qx = x - ax - ex * t, qz = z - az - ez * t;
+          best = Math.min(best, Math.sqrt(qx * qx + qz * qz) - w - dw * t);
+        }
+        // A shore is never drawn with a ruler.
+        map[j * nx + i] = best + (noise2(x / 9, z / 9, 41) - 0.5) * 3.4;
+      }
+    return { x0, z0, cell, nx, nz, map };
+  })();
 
   /** Height of the ground between the barrier and the land: a bank of earth where nothing else closes the road. */
   verge(f: TrackFrame, lateral: number): number {
@@ -157,9 +172,19 @@ export class Land {
 
   /** Height of the earth bank at a place, m. Its crest is uneven, and it runs out softly where another fence begins. */
   bankAt(s: number, side: number): number {
-    let v = 0;
-    for (const o of [-5, -2.5, 0, 2.5, 5]) v += barrierAt(this.track, this.track.wrap(s + o), side) === 'bank' ? 0.2 : 0;
-    return v * (0.62 + 0.3 * noise2(s / 7, side * 5 + 9, 42));
+    const u = this.track.wrap(s), i = Math.floor(u), b = side > 0 ? this.banks[0] : this.banks[1];
+    return lerp(b[i], b[i + 1], u - i);
+  }
+
+  /** For every metre of the lap, left and right. */
+  private readonly banks: Float32Array[];
+  private raise(side: number): Float32Array {
+    const n = Math.ceil(this.track.length) + 1, on = Float32Array.from({ length: n }, (_, s) => (barrierAt(this.track, this.track.wrap(s), side) === 'bank' ? 1 : 0));
+    return Float32Array.from({ length: n + 1 }, (_, s) => {
+      let v = 0;
+      for (let o = -5; o <= 5; o++) v += on[(s + o + n) % n] / 11;
+      return v * (0.62 + 0.3 * noise2(s / 7, side * 5 + 9, 42));
+    });
   }
 
   /** 1 where the road is in the air over the brook. */

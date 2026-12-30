@@ -6,7 +6,7 @@ const FONT = '"Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif'
 /** Small textures painted in code at start-up. Nothing is loaded from the network. */
 export type Paint = (c: CanvasRenderingContext2D, w: number, h: number, rng: () => number) => void;
 
-export function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
+function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -36,7 +36,7 @@ export function lettered(w: number, h: number, seed: number, paint: Paint, aniso
 }
 
 /** Tileable speckle: `n` dots of `size` px with brightness spread around a base colour. */
-export function speckle(c: CanvasRenderingContext2D, w: number, h: number, rng: () => number, n: number, size: number, base: [number, number, number], spread: number): void {
+function speckle(c: CanvasRenderingContext2D, w: number, h: number, rng: () => number, n: number, size: number, base: [number, number, number], spread: number): void {
   for (let i = 0; i < n; i++) {
     const k = 1 + (rng() - 0.5) * spread;
     c.fillStyle = `rgb(${base.map((v) => Math.max(0, Math.min(255, v * k))).join(',')})`;

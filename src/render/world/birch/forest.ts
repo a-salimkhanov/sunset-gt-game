@@ -43,12 +43,12 @@ export interface Tuft {
 export function buildForest(trees: readonly Tree[], tufts: readonly Tuft[], morning: Morning, renderer: WebGLRenderer): Forest {
   const group = new Group();
   group.name = 'forest';
-  const atlas = leafAtlas();
+  const atlas = leafAtlas(renderer);
   const plants: Record<Exclude<Look, 'grove'>, Plant> = {
     birchA: birch(301), birchB: birch(302), birchC: birch(303), birchD: birch(304), spruceA: spruce(311), spruceB: spruce(312),
     maple: round(321, { low: 0.24, half: 0.3, trunk: 0.014, lumps: 17, size: 0.15, cell: 'round' }),
     willow: round(322, { low: 0.16, half: 0.44, trunk: 0.024, lumps: 18, size: 0.2, cell: 'sprayA', hang: true }),
-    oak: round(323, { low: 0.2, half: 0.48, trunk: 0.034, lumps: 30, size: 0.16, cell: 'round' }),
+    oak: round(323, { low: 0.2, half: 0.48, trunk: 0.034, lumps: 46, size: 0.17, cell: 'round' }),
     bush: crossed('bush', 0.62, 3),
   };
   const portraits = paint(plants, atlas, renderer);

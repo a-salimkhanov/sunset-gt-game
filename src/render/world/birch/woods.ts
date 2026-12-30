@@ -119,6 +119,20 @@ export function plantWoods(track: Track, land: Land, shade: Shade, hulls: Hulls)
         else if (species > 0.94 - 0.12 * within(track, s, { from: 2560, to: 3000 }, 60)) plant('maple', x, z, 8 + rng() * 5, pick(RED));
         else plant('birch', x, z, 13 + rng() * 7.5, tone + rng() * 0.3 > 1.02 ? GOLD[3] : tone > 0.6 ? pick([GOLD[1], GOLD[0], GOLD[4]]) : pick([GOLD[0], GOLD[2], GOLD[0], GOLD[1]]));
       }
+  // Gardens of the village: apple trees, a few old birches, rowan and currant bushes between the houses.
+  for (const [pad, share] of [[PADS.northRow, 0.34], [PADS.southRow, 0.34], [PADS.green, 0.16]] as const)
+    for (let s = pad.from; s < pad.to; s += 5.5)
+      for (let d = 1.4; d < pad.far; d += 5.5) {
+        if (rng() > share) continue;
+        const u = track.wrap(s + rng() * 5), e = land.edgeAt(u, pad.side) + d + rng() * 4;
+        track.frameAt(u, f);
+        const x = f.x + f.lx * e * pad.side, z = f.z + f.lz * e * pad.side, dice = rng();
+        land.nearest(x, z, at);
+        if (at.d < 1) continue;
+        if (dice < 0.4) plant('maple', x, z, 3.4 + rng() * 1.8, pick([[0.46, 0.42, 0.10], [0.70, 0.36, 0.05], [0.36, 0.38, 0.10]]));
+        else if (dice < 0.54 && d > 7) plant('birch', x, z, 12 + rng() * 5, pick(GOLD));
+        else plant('bush', x, z, 1 + rng() * 1.5, pick(BUSH));
+      }
   // Undergrowth along the fence and between the trunks.
   for (let gx = minX - 40; gx < maxX + 40; gx += 4.1)
     for (let gz = minZ - 40; gz < maxZ + 40; gz += 4.1) {

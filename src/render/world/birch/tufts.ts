@@ -16,20 +16,20 @@ export function growTufts(track: Track, land: Land, shade: Shade, hulls: Hulls):
     out.push({ x, y: y - 0.03, z, h, reed, tint, sun: shade.sunAt(x, z, 0.3) });
   };
   for (const side of [1, -1] as const)
-    for (let s = 0; s < track.length; s += 0.62) {
+    for (let s = 0; s < track.length; s += 0.34) {
       track.frameAt(s, f);
       if (land.span(s) > 0) continue;
       const wall = side > 0 ? f.barrierLeft : -f.barrierRight, room = wall - f.half;
       // Most of it stands at the foot of the fence and on the bank, a little of it at the edge of the gravel.
       const u = rng(), a = f.half + room * 0.42 + (room * 0.58 + 5.2) * u, d = a - wall - 2.6, x = f.x + f.lx * a * side, z = f.z + f.lz * a * side;
-      if (noise2(x / 6, z / 6, 61) < 0.36 + (a < wall ? 0.16 : 0)) continue;
+      if (noise2(x / 5, z / 5, 61) < 0.4 + (a < wall ? 0.12 : 0)) continue;
       if (d > 0) {
         land.nearest(x, z, at);
         if (at.d < d - 1 || padAt(track, pads, at.s, at.side, at.d, 3) > 0.4 || padAt(track, FIELDS, at.s, at.side, at.d, 3) > 0.2) continue;
       } else if (padAt(track, pads, s, side, 0, 3) > 0.4 && a > wall - 0.5) continue;
       if (land.shore(x, z) < 1 || hulls.blocked(x, z, 0.3)) continue;
       const y = d > 0 ? land.height(x, z) : land.verge(f, a * side);
-      add(x, z, y, (a < wall ? 0.22 : 0.36) + 0.34 * rng() * rng(), false, GRASS[Math.floor(rng() * GRASS.length)]);
+      add(x, z, y, (a < wall ? 0.16 : 0.3) + 0.3 * rng() * rng(), false, GRASS[Math.floor(rng() * GRASS.length)]);
     }
   // Reeds: a belt of them around the pond and along the brook.
   for (let x = 480; x < 860; x += 1.7)

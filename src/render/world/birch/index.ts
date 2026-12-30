@@ -51,7 +51,7 @@ export function buildBirch(track: Track, line: RacingLine, renderer: WebGLRender
   // What the lights above give a surface that three does not light, see flora.ts.
   const morning: Morning = { dir: sunDir, sun: linear(SUN, SUNLIGHT / Math.PI), sky: linear(SKY, SKYLIGHT / Math.PI), earth: linear(EARTH, SKYLIGHT / Math.PI) };
   const forest = buildForest(trees, growTufts(track, land, shade, hulls), morning, renderer);
-  const mirror = makeMirror(renderer, sunDir), skin = makeSkin(shade, sunDir, mirror);
+  const mirror = makeMirror(renderer, sunDir), skin = makeSkin(renderer, shade, sunDir, mirror);
   const kit = new Kit((x, z, up) => shade.sunAt(x, z, up)), crowd = site.build(kit);
   buildFences(track, land, kit, shade);
   const wares = withBakedSun(new MeshLambertMaterial({ map: waresTexture(), vertexColors: true, alphaTest: 0.5, side: DoubleSide }));

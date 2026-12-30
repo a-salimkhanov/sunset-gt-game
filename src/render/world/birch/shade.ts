@@ -122,8 +122,9 @@ export class Shade {
   /** Shadow of a box standing on the ground. */
   box(x: number, z: number, yaw: number, w: number, d: number, height: number): void {
     const { cell, dx, dz, trunks } = this, c = Math.cos(yaw), s = Math.sin(yaw), end = height * this.reach;
-    const reach = Math.hypot(w, d) / 2 + end, i0 = Math.max(0, Math.floor((x - reach - this.x0) / cell)), i1 = Math.min(N - 1, Math.ceil((x + reach - this.x0) / cell));
-    const j0 = Math.max(0, Math.floor((z - reach - this.z0) / cell)), j1 = Math.min(N - 1, Math.ceil((z + reach - this.z0) / cell));
+    const r = Math.hypot(w, d) / 2, tipX = x + dx * end, tipZ = z + dz * end;
+    const i0 = Math.max(0, Math.floor((Math.min(x, tipX) - r - this.x0) / cell)), i1 = Math.min(N - 1, Math.ceil((Math.max(x, tipX) + r - this.x0) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(z, tipZ) - r - this.z0) / cell)), j1 = Math.min(N - 1, Math.ceil((Math.max(z, tipZ) + r - this.z0) / cell));
     // A ray from the cell back to the sun, in the frame of the box.
     const ex = -(dx * c - dz * s), ez = -(dx * s + dz * c);
     for (let j = j0; j <= j1; j++)

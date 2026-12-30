@@ -56,15 +56,15 @@ class Sprout {
   }
 
   /** A flat bough: middle, half width, half height, turn, lean. Lit as a part of a round crown about `core`. */
-  card(cell: Cell, at: Vector3, w: number, h: number, yaw: number, lean: number, core: Vector3, flat: number, open: number, mirror = false): this {
+  card(cell: Cell, at: Vector3, w: number, h: number, yaw: number, lean: number, core: Vector3, flat: number, open: number, mirror = false, taper = 1): this {
     const [u0, v0, u1, v1] = cellUv(cell), c = Math.cos(yaw), s = Math.sin(yaw), k: number[] = [];
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const up = y * h, out = lean * up, p = new Vector3(at.x + c * x * w + s * out, at.y + up * Math.sqrt(Math.max(0.05, 1 - lean * lean)), at.z - s * x * w + c * out);
+      const up = y * h, out = lean * up, side = x * w * (y > 0 ? taper : 1), p = new Vector3(at.x + c * side + s * out, at.y + up * Math.sqrt(Math.max(0.05, 1 - lean * lean)), at.z - s * side + c * out);
       const n = p.clone().sub(core);
       n.y *= flat;
       if (n.lengthSq() < 1e-8) n.set(0, 1, 0);
       n.normalize();
-      const u = (x + 1) / 2;
+      const u = 0.5 + (x * (y > 0 ? taper : 1)) / 2;
       k.push(this.push(p, n, u0 + (u1 - u0) * (mirror ? 1 - u : u), v0 + ((v1 - v0) * (y + 1)) / 2, 1, open * (0.78 + 0.22 * ((y + 1) / 2))));
     }
     this.idx.push(k[0], k[1], k[2], k[0], k[2], k[3]);
@@ -126,17 +126,17 @@ export function birch(seed: number): Plant {
 export function spruce(seed: number): Plant {
   const rng = makeRng(seed), t = new Sprout();
   t.limb('darkBark', [{ p: V(0, -0.03, 0), r: 0.016 }, { p: V(0, 0.4, 0), r: 0.009 }, { p: V(0, 0.98, 0), r: 0.001 }], 5).endWood();
-  const core = V(0, 0.42, 0), tiers = 8;
+  const core = V(0, 0.42, 0), tiers = 9;
   for (let i = 0; i < tiers; i++) {
-    const u = i / (tiers - 1), y = 0.15 + 0.79 * u, wide = 0.168 * (1 - u) ** 0.86 + 0.012, sides = i < 3 ? 5 : i < 6 ? 4 : 3;
+    const u = i / (tiers - 1), y = 0.14 + 0.77 * u, wide = 0.172 * (1 - u) ** 0.9 + 0.016, sides = i < 4 ? 5 : 4, taper = Math.max(0.12, 0.62 - 0.5 * u);
     for (let k = 0; k < sides; k++) {
-      const a = (k / sides) * 6.283 + i * 1.1 + rng() * 0.3, w = wide * Math.tan(Math.PI / sides) * 1.12, h = 0.075 + 0.055 * (1 - u);
+      const a = (k / sides) * 6.283 + i * 1.1 + rng() * 0.3, w = wide * Math.tan(Math.PI / sides) * 1.25, h = 0.066 + 0.055 * (1 - u);
       // Every bough leans out from the trunk like the side of a tent.
-      t.card('spruce', V(Math.sin(a) * wide * 0.56, y - h * 0.2, Math.cos(a) * wide * 0.56), w, h, a, -Math.min(0.86, (wide * 0.62) / h), core, 0.4, 0.5 + 0.5 * u, rng() < 0.5);
+      t.card('spruce', V(Math.sin(a) * wide * 0.56, y - h * 0.2, Math.cos(a) * wide * 0.56), w, h, a, -Math.min(0.86, (wide * 0.62) / h), core, 0.4, 0.5 + 0.5 * u, rng() < 0.5, taper);
     }
   }
   // The tip is a shoot, not a card, or it would end in a square.
-  t.spike('spruce', V(0, 0.86, 0), 0.034, 0.16, core);
+  t.spike('spruce', V(0, 0.84, 0), 0.036, 0.17, core);
   return t.build();
 }
 
@@ -150,8 +150,10 @@ export function round(seed: number, o: { low: number; half: number; trunk: numbe
   }
   t.endWood();
   const core = V(0, mid, 0);
+  // Dark leaves inside, so that nobody looks through the crown.
+  for (let i = 0; i < 4; i++) t.card(o.cell, V((rng() - 0.5) * o.half * 0.5, mid + (i - 1.5) * (1 - o.low) * 0.13, (rng() - 0.5) * o.half * 0.5), o.half * 0.62, (1 - o.low) * 0.3, i * 0.8, 0, core, 0.9, 0.42, i % 2 > 0);
   for (let i = 0; i < o.lumps; i++) {
-    const y = 1 - (2 * (i + 0.5)) / o.lumps, a = i * 2.4 + rng() * 0.4, ring = Math.sqrt(1 - y * y), k = 0.72 + 0.1 * rng(), s = o.size * (0.85 + 0.4 * rng());
+    const y = 1 - (2 * (i + 0.5)) / o.lumps, a = i * 2.4 + rng() * 0.4, ring = Math.sqrt(1 - y * y), k = 0.62 + 0.24 * rng(), s = o.size * (0.85 + 0.4 * rng());
     const p = V(Math.cos(a) * ring * (o.half - s * 0.45) * k * 1.25, mid + y * ((1 - o.low) / 2 - s * 0.45) * 1.02, Math.sin(a) * ring * (o.half - s * 0.45) * k * 1.25);
     t.card(o.cell, p, s, s * (o.hang ? 1.35 : 0.95), a + 1.57 + (rng() - 0.5) * 1.4, (rng() - 0.5) * 0.5, core, 0.9, 0.55 + 0.45 * ((y + 1) / 2), rng() < 0.5);
   }
