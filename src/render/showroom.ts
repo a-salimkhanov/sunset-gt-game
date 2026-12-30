@@ -39,6 +39,7 @@ export class Showroom {
   private readonly ring: MeshStandardMaterial;
 
   constructor(private readonly world: WorldView) {
+    this.scene.userData.air = world.air;
     this.scene.add(world.sky.clone());
     const key = new DirectionalLight('#ffb27a', 5);
     key.position.copy(world.sunDir).multiplyScalar(30).add(new Vector3(0, 5, 0));

@@ -5,16 +5,13 @@ import { makeFrame, type Track } from '../../track/track';
 import { withBakedSun } from './materials';
 import { StripBuilder } from './ribbon';
 import type { Bake } from './road';
+import type { Roadside } from './roadside';
 import { decalTexture } from './textures';
 
-/** The mountain part of the lap is a public road: it has a broken centre line. */
-const PUBLIC_ROAD = { from: 830, to: 2240 };
-/** Painted triangles at both edges before the corner after the crest: they grow and close in. */
-const TEETH = { from: 1868, to: 1938 };
 const GRID_SLOTS = 8, GRID_FIRST = 14, GRID_GAP = 9;
 
 /** Rubber and paint on the road: skid marks where people brake, grid boxes, centre line. */
-export function buildDecals(track: Track, line: RacingLine, bake: Bake): Group {
+export function buildDecals(track: Track, line: RacingLine, plan: Roadside, bake: Bake): Group {
   const group = new Group();
   group.name = 'decals';
   const rng = makeRng(404);
@@ -81,11 +78,11 @@ export function buildDecals(track: Track, line: RacingLine, bake: Bake): Group {
     quiet = 0;
   }
 
-  for (let s = PUBLIC_ROAD.from; s < PUBLIC_ROAD.to; s += 9) strip(s, 3.2, () => 0, 0.13, true, 0.74);
+  for (const road of plan.centreLine) for (let s = road.from; s < road.to; s += 9) strip(s, 3.2, () => 0, 0.13, true, 0.74);
 
   // Dragon's teeth.
-  for (let s = TEETH.from; s < TEETH.to; s += 4.2) {
-    const size = 0.7 + 1.1 * saturate((s - TEETH.from) / (TEETH.to - TEETH.from));
+  for (const zone of plan.teeth) for (let s = zone.from; s < zone.to; s += 4.2) {
+    const size = 0.7 + 1.1 * saturate((s - zone.from) / (zone.to - zone.from));
     const b = at(s);
     for (const side of [1, -1]) {
       track.frameAt(s, f);

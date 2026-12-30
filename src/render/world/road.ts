@@ -2,8 +2,8 @@ import { Group, Mesh, type Material } from 'three';
 import { saturate } from '../../core/math';
 import type { RacingLine } from '../../track/line';
 import { makeFrame, type Track } from '../../track/track';
-import { DAMP, DAMP_BASE, within } from './layout';
 import { StripBuilder } from './ribbon';
+import { within, type Roadside } from './roadside';
 
 export interface RoadMaterials {
   asphalt: Material;
@@ -25,13 +25,13 @@ export const CHUNK = 96;
 /** How far the verge continues behind the barrier, where the terrain takes over. */
 export const VERGE_OVERLAP = 2.2;
 
-const dampAt = (track: Track, s: number): number => DAMP.reduce((v, d) => Math.max(v, d.amount * within(track, s, d, 45)), DAMP_BASE);
+const dampAt = (track: Track, plan: Roadside, s: number): number => plan.damp.reduce((v, d) => Math.max(v, d.amount * within(track, s, d, 45)), plan.dampBase);
 
 /**
  * Asphalt, kerbs, paved run-off and verges, built from the same Track.profile the physics
  * uses. `skyAhead` tells how much open sky a driver sees mirrored in the road, 0..1.
  */
-export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, bake: Bake, skyAhead: (x: number, y: number, z: number, tx: number, tz: number) => number): Group {
+export function buildRoad(track: Track, line: RacingLine, plan: Roadside, mats: RoadMaterials, bake: Bake, skyAhead: (x: number, y: number, z: number, tx: number, tz: number) => number): Group {
   const group = new Group();
   group.name = 'road';
   const f = makeFrame();
@@ -53,7 +53,7 @@ export function buildRoad(track: Track, line: RacingLine, mats: RoadMaterials, b
         return [f.x + f.lx * lat, f.y + prof.h, f.z + f.lz * lat];
       };
       const mid = bake(f.x, f.y + 0.5, f.z, s);
-      const damp = dampAt(track, s);
+      const damp = dampAt(track, plan, s);
       const inside = track.tunnelAt(s);
       inTunnel ||= inside > 0;
       const sky = skyAhead(f.x, f.y, f.z, f.tx, f.tz) * (1 - 0.93 * inside);

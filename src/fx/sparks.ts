@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
+import { AIR } from '../render/world/materials';
 
 export const SPARKS = 220;
 
@@ -25,7 +26,7 @@ export class Sparks {
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      uniforms: { time: { value: 0 } },
+      uniforms: { uAir: AIR, time: { value: 0 } },
       vertexShader: /* glsl */ `
         attribute vec4 start;
         attribute vec4 move;

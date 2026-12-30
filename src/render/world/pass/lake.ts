@@ -2,22 +2,22 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, ShaderMaterial, UniformsLib, UniformsUtils, Vector3,
   type Texture,
 } from 'three';
-import { makeRng } from '../../core/math';
-import { makeFrame, type Track } from '../../track/track';
-import { halo, haloGeometry, type Halo } from './halo';
+import { makeRng } from '../../../core/math';
+import { makeFrame, type Track } from '../../../track/track';
+import { halo, haloGeometry, type Halo } from '../halo';
 import { VILLAGE } from './layout';
-import { SUN_DIR, TIME, withBakedSun } from './materials';
-import { Solid, type SunAt } from './props';
+import { AIR, TIME, withBakedSun } from '../materials';
+import { Solid, type SunAt } from '../props';
 import { WATER_Y, type Terrain } from './terrain';
 
 /**
  * The lake: one flat disc that mirrors the baked sky and glitters towards the sun. Drawn
  * after the land, so only visible water is shaded.
  */
-function lake(sky: Texture, ripples: Texture): Mesh {
+function lake(sky: Texture, ripples: Texture, sunDir: Vector3): Mesh {
   const material = new ShaderMaterial({
     fog: true,
-    uniforms: UniformsUtils.merge([UniformsLib.fog, { sunDir: { value: SUN_DIR.clone() } }]),
+    uniforms: UniformsUtils.merge([UniformsLib.fog, { sunDir: { value: sunDir.clone() } }]),
     vertexShader: /* glsl */ `
       #include <common>
       #include <fog_pars_vertex>
@@ -63,7 +63,7 @@ function lake(sky: Texture, ripples: Texture): Mesh {
       }`,
   });
   // Shared by reference, so they stay out of the clone above.
-  Object.assign(material.uniforms, { sky: { value: sky }, ripples: { value: ripples }, time: TIME });
+  Object.assign(material.uniforms, { sky: { value: sky }, ripples: { value: ripples }, time: TIME, uAir: AIR });
   const water = new Mesh(new CircleGeometry(5200, 48), material);
   water.rotation.x = -Math.PI / 2;
   water.position.y = WATER_Y;
@@ -75,10 +75,10 @@ function lake(sky: Texture, ripples: Texture): Mesh {
 }
 
 /** The lake, and a village on the headland: houses, a church, lit windows and their shine on the water. */
-export function buildLake(track: Track, terrain: Terrain, sunAt: SunAt, sky: Texture, ripples: Texture): Group {
+export function buildLake(track: Track, terrain: Terrain, sunAt: SunAt, sky: Texture, ripples: Texture, sunDir: Vector3): Group {
   const group = new Group();
   group.name = 'shore';
-  group.add(lake(sky, ripples));
+  group.add(lake(sky, ripples, sunDir));
 
   const rng = makeRng(311);
   const solid = new Solid(sunAt);

@@ -1,9 +1,9 @@
 import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3, Color, Euler } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeRng, saturate, smoothstep } from '../../core/math';
-import { makeFrame, type Track } from '../../track/track';
+import { makeRng, saturate, smoothstep } from '../../../core/math';
+import { makeFrame, type Track } from '../../../track/track';
 import { AVENUE, FOOTBRIDGE, openAt } from './layout';
-import { withBakedSun } from './materials';
+import { withBakedSun } from '../materials';
 import { WATER_Y, noise2, type Terrain } from './terrain';
 
 type SunAt = (x: number, y: number, z: number) => number;

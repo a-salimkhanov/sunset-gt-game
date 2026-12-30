@@ -2,7 +2,7 @@ import {
   FogExp2, LinearFilter, LinearMipmapLinearFilter, Mesh, NearestFilter, LinearMipmapNearestFilter, NearestMipmapNearestFilter, Texture, Vector2, Vector3, Vector4,
   type Camera, type MagnificationTextureFilter, type Material, type MinificationTextureFilter, type Scene, type WebGLRenderer,
 } from 'three';
-import { SUN_DIR } from '../world/materials';
+import { breathe, type Air } from '../world/materials';
 import type { PostPipeline } from './index';
 import { Pass, screenTarget } from './pass';
 import { warm } from './warm';
@@ -133,6 +133,8 @@ export class RetroPipeline implements PostPipeline {
     const { renderer, target } = this;
     renderer.info.reset();
     renderer.toneMappingExposure = (scene.userData.exposure as number | undefined) ?? 1;
+    const { sunDir, glare } = scene.userData.air as Air;
+    breathe(scene.userData.air as Air);
     this.snapVertices(this.grid);
     // A texture can only be changed once three has uploaded it, so look again when there are more.
     const uploaded = renderer.info.memory.textures;
@@ -146,11 +148,10 @@ export class RetroPipeline implements PostPipeline {
     renderer.render(scene, camera);
     if (fog) fog.density = density;
 
-    const facing = camera.getWorldDirection(this.sun).dot(SUN_DIR);
-    this.sun.copy(SUN_DIR).multiplyScalar(1000).add(camera.position).project(camera);
+    const facing = camera.getWorldDirection(this.sun).dot(sunDir);
+    this.sun.copy(sunDir).multiplyScalar(1000).add(camera.position).project(camera);
     const x = (this.sun.x * 0.5 + 0.5) * target.width, y = (this.sun.y * 0.5 + 0.5) * target.height;
-    const glare = this.tube.uniforms.sun.value as Vector3;
-    glare.set(x, y, facing > 0.2 ? 1 : 0);
+    (this.tube.uniforms.sun.value as Vector3).set(x, y, glare > 0 && facing > 0.2 ? 1 : 0);
     this.tube.render(renderer, null);
   }
 

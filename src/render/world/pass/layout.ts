@@ -1,4 +1,5 @@
-import type { Track } from '../../track/track';
+import type { Track } from '../../../track/track';
+import { within, type Range, type Roadside, type Stretch } from '../roadside';
 
 /**
  * What stands where on Amber Pass. Every part of the lap has one thing the driver can
@@ -17,12 +18,6 @@ import type { Track } from '../../track/track';
  *   3215..3330  campsite by the water
  *   3540..3700  poplar avenue
  */
-export interface Stretch {
-  from: number;
-  to: number;
-  side: 1 | -1;
-}
-
 /** No rock face and hardly any trees beside the road: a view, or a line of sight through a corner. */
 export const OPEN: Stretch[] = [
   { from: 3860, to: 520, side: -1 },
@@ -53,8 +48,7 @@ export const PADS: Record<'stand' | 'paddock' | 'farm' | 'bank' | 'camp', Pad> =
   camp: { from: 3225, to: 3322, side: -1, near: 1, far: 30 },
 };
 
-/** Stacks of tyres in front of the rail, on the outside of the corners people run wide in. */
-export const TYRES: Stretch[] = [
+const TYRES: Stretch[] = [
   { from: 632, to: 760, side: -1 },
   { from: 1080, to: 1170, side: -1 },
   { from: 1478, to: 1572, side: -1 },
@@ -65,8 +59,8 @@ export const TYRES: Stretch[] = [
   { from: 3752, to: 3840, side: -1 },
 ];
 
-/** Warning signs, right-hand side unless the corner hides it. `sign` is a cell of the sign atlas. */
-export const SIGNS: { s: number; side: 1 | -1; sign: string }[] = [
+/** On the right-hand side unless the corner hides it. */
+const SIGNS: Roadside['signs'] = [
   { s: 480, side: 1, sign: '150' }, { s: 530, side: 1, sign: '100' }, { s: 580, side: 1, sign: '50' },
   { s: 890, side: -1, sign: 'bends' },
   { s: 1330, side: -1, sign: 'hairpin' },
@@ -82,8 +76,7 @@ export const SIGNS: { s: number; side: 1 | -1; sign: string }[] = [
   { s: 3650, side: -1, sign: 'left' },
 ];
 
-/** Advert boards behind the rail: centre, length in boards, advert row in the atlas. */
-export const ADVERTS: { s: number; side: 1 | -1; count: number }[] = [
+const ADVERTS: Roadside['adverts'] = [
   { s: 180, side: 1, count: 4 },
   { s: 300, side: -1, count: 3 },
   { s: 668, side: -1, count: 6 },
@@ -98,23 +91,39 @@ export const ADVERTS: { s: number; side: 1 | -1; count: number }[] = [
   { s: 3890, side: 1, count: 3 },
 ];
 
-export const MARSHALS: { s: number; side: 1 | -1 }[] = [
+const MARSHALS: Roadside['marshals'] = [
   { s: 590, side: 1 }, { s: 1015, side: -1 }, { s: 1435, side: -1 }, { s: 1935, side: 1 }, { s: 2205, side: 1 }, { s: 2905, side: -1 }, { s: 3205, side: 1 }, { s: 3710, side: 1 },
 ];
 
 /** Tall narrow trees at a fixed step on both sides. */
 export const AVENUE = { from: 3545, to: 3705, step: 11 };
 
-/** Damp or polished road: how much of it mirrors the sky, 0..1. Looks only; the grip is the same. */
-export const DAMP: { from: number; to: number; amount: number }[] = [
+const DAMP: Roadside['damp'] = [
   { from: 960, to: 1060, amount: 0.3 },
   { from: 1560, to: 1650, amount: 0.34 },
   { from: 2200, to: 2570, amount: 0.34 },
   { from: 2570, to: 2960, amount: 0.42 },
   { from: 3400, to: 3560, amount: 0.3 },
 ];
-/** Everywhere else a few polished patches remain. */
-export const DAMP_BASE = 0.1;
+
+/** The mountain part of the lap is a public road. */
+const PUBLIC_ROAD: Range = { from: 830, to: 2240 };
+/** Before the corner after the crest. */
+const TEETH: Range = { from: 1868, to: 1938 };
+
+export const ROADSIDE: Roadside = {
+  // Concrete stands where the pit wall would be; steel rails everywhere else.
+  fence: (track, s) => (track.wrap(s + 190) < 420 ? 'wall' : 'rail'),
+  tyres: TYRES,
+  signs: SIGNS,
+  adverts: ADVERTS,
+  marshals: MARSHALS,
+  damp: DAMP,
+  // A few polished patches remain wherever it is not damp.
+  dampBase: 0.1,
+  centreLine: [PUBLIC_ROAD],
+  teeth: [TEETH],
+};
 
 /** World coordinates. The headland is raised out of the lake; the village sits on it. */
 export const VILLAGE = { x: -905, z: -560, radius: 150, height: 21 };
@@ -125,15 +134,6 @@ export const TURBINES: { x: number; z: number; size: number }[] = [
 ];
 export const MAST = { s: 1765, side: 1 as const, back: 34 };
 export const FOOTBRIDGE = 1215;
-
-/** 0..1 share of a stretch at lap distance s, with soft ends. */
-export function within(track: Track, s: number, z: { from: number; to: number }, soft = 25): number {
-  const len = track.wrap(z.to - z.from);
-  const d = track.wrap(s - z.from);
-  if (d <= len) return 1;
-  const out = Math.min(d - len, track.length - d);
-  return Math.max(0, 1 - out / soft);
-}
 
 /** How open the view beside the road should be, 0..1. */
 export const openAt = (track: Track, s: number, side: number): number => OPEN.reduce((v, o) => (o.side === side ? Math.max(v, within(track, s, o)) : v), 0);

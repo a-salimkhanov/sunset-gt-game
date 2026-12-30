@@ -1,10 +1,10 @@
 import { BoxGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFrame, type Track } from '../../track/track';
-import { TYRES, within } from './layout';
 import { withBakedSun } from './materials';
 import { StripBuilder } from './ribbon';
 import { CHUNK, type Bake } from './road';
+import { within, type Roadside } from './roadside';
 import { buildTunnels } from './tunnel';
 import { bannerTexture, chequerTexture, chevronTexture, concreteTexture, railTexture, tyreTexture } from './textures';
 
@@ -14,15 +14,12 @@ const pos = new Vector3();
 const scale = new Vector3(1, 1, 1);
 const Y = new Vector3(0, 1, 0);
 
-/** Concrete stands where the pit wall would be; steel rails everywhere else. */
-const isWall = (track: Track, s: number): boolean => track.wrap(s + 190) < 420;
-
 const TYRE_RADIUS = 0.34;
 /** The physics barrier is the face of the tyres, so the rail behind them moves back by their depth. */
-const setBack = (track: Track, s: number, side: number): number => TYRES.reduce((v, t) => (t.side === side ? Math.max(v, 0.78 * within(track, s, t, 7)) : v), 0);
+export const setBack = (track: Track, plan: Roadside, s: number, side: number): number => plan.tyres.reduce((v, t) => (t.side === side ? Math.max(v, 0.78 * within(track, s, t, 7)) : v), 0);
 
-/** Guardrails, start-straight walls, tunnel shells, corner boards and the start gantry. */
-export function buildBarriers(track: Track, bake: Bake): Group {
+/** Guardrails, concrete walls, stacks of tyres, tunnel shells and corner boards. */
+export function buildBarriers(track: Track, plan: Roadside, bake: Bake): Group {
   const group = new Group();
   group.name = 'barriers';
   const rail = withBakedSun(new MeshLambertMaterial({ map: railTexture(), vertexColors: true }));
@@ -34,17 +31,17 @@ export function buildBarriers(track: Track, bake: Bake): Group {
   for (let start = 0; start < track.count; start += CHUNK) {
     const end = Math.min(start + CHUNK, track.count);
     const rails = new StripBuilder(), walls = new StripBuilder();
-    for (const side of [1, -1]) {
+    for (const side of [1, -1] as const) {
       let prev: { kind: number; row: number[]; top: number[] } | null = null;
       for (let i = start; i <= end; i++) {
         const s = i * track.ds;
         track.frameAt(s, f);
-        const kind = track.tunnelAt(s) > 0 ? 0 : isWall(track, s) ? 2 : 1;
+        const kind = track.tunnelAt(s) > 0 ? 0 : ({ none: 0, rail: 1, wall: 2 } as const)[plan.fence(track, s, side)];
         if (kind === 0) {
           prev = null;
           continue;
         }
-        const lat = (side > 0 ? f.barrierLeft : f.barrierRight) + side * setBack(track, s, side);
+        const lat = (side > 0 ? f.barrierLeft : f.barrierRight) + side * setBack(track, plan, s, side);
         track.point(s, lat, p);
         const b = bake(p.x, p.y + 0.8, p.z, s);
         const at = (h: number, out: number, u: number, v: number, builder: StripBuilder, tone = 1): number =>
@@ -92,12 +89,12 @@ export function buildBarriers(track: Track, bake: Bake): Group {
     group.add(mesh);
   }
 
-  group.add(tyreWalls(track, bake), buildTunnels(track, bake, wall), boards(track, bake), gantry(track, bake));
+  group.add(tyreWalls(track, plan, bake), buildTunnels(track, bake, wall), boards(track, plan, bake));
   return group;
 }
 
 /** Stacks of three tyres, one instanced mesh per corner. */
-function tyreWalls(track: Track, bake: Bake): Group {
+function tyreWalls(track: Track, plan: Roadside, bake: Bake): Group {
   const group = new Group();
   group.name = 'tyres';
   const h = 1.02;
@@ -110,7 +107,7 @@ function tyreWalls(track: Track, bake: Bake): Group {
   const mat = withBakedSun(new MeshLambertMaterial({ map: tyreTexture() }));
   const f = makeFrame();
   const p = { x: 0, y: 0, z: 0 };
-  for (const zone of TYRES) {
+  for (const zone of plan.tyres) {
     const len = track.wrap(zone.to - zone.from);
     const spots: { x: number; y: number; z: number; sun: number; yaw: number }[] = [];
     // The outside of a corner is longer than its centre line, so step by real distance.
@@ -140,7 +137,7 @@ function tyreWalls(track: Track, bake: Bake): Group {
 }
 
 /** Arrow boards on the outside of tight corners. */
-function boards(track: Track, bake: Bake): Group {
+function boards(track: Track, plan: Roadside, bake: Bake): Group {
   const group = new Group();
   const f = makeFrame();
   const mats = [1, -1].map((turn) => {
@@ -171,7 +168,7 @@ function boards(track: Track, bake: Bake): Group {
     list.forEach((b, i) => {
       track.frameAt(b.s, f);
       // Outside of the corner, facing the cars that arrive.
-      const back = 0.5 + setBack(track, b.s, -turn);
+      const back = 0.5 + setBack(track, plan, b.s, -turn);
       const lat = turn > 0 ? f.barrierRight - back : f.barrierLeft + back;
       const y = f.y + lat * f.bank * 0.3 + 1.75;
       const x = f.x + f.lx * lat, z = f.z + f.lz * lat;
@@ -188,7 +185,7 @@ function boards(track: Track, bake: Bake): Group {
 }
 
 /** Truss with a banner over the line, and the painted line itself. */
-function gantry(track: Track, bake: Bake): Group {
+export function buildGantry(track: Track, bake: Bake): Group {
   const group = new Group();
   const f = track.frameAt(0, makeFrame());
   const yaw = Math.atan2(f.tx, f.tz);

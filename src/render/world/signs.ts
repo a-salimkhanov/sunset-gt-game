@@ -1,10 +1,9 @@
 import { DoubleSide, Group, Mesh, MeshLambertMaterial } from 'three';
 import { makeFrame, type Track } from '../../track/track';
-import { ADVERTS, FOOTBRIDGE, SIGNS, TYRES, within } from './layout';
 import { withBakedSun } from './materials';
-import { Solid, type SunAt } from './props';
+import { Solid, type LightAt, type SunAt } from './props';
 import { StripBuilder } from './ribbon';
-import type { Terrain } from './terrain';
+import { within, type Roadside } from './roadside';
 import { AD_ROWS, SIGN_CELLS, advertTexture, signTexture } from './textures';
 
 const AD_W = 5.4, AD_H = 1.35;
@@ -32,18 +31,24 @@ export function board(b: StripBuilder, x: number, y: number, z: number, rx: numb
   );
 }
 
-/** Warning signs, distance boards, advert hoardings and the footbridge. */
-export function buildSigns(track: Track, terrain: Terrain, sunAt: SunAt): Group {
+/** Meshes of the signs while they are being built: landmarks that carry adverts add theirs and cost no draw call. */
+export interface SignKit {
+  solid: Solid;
+  adverts: StripBuilder;
+}
+
+/** Warning signs, distance boards and advert hoardings. `light` is the baked light on their posts where the sun is not enough. */
+export function buildSigns(track: Track, plan: Roadside, sunAt: SunAt, extra?: (kit: SignKit) => void, light?: LightAt): Group {
   const group = new Group();
   group.name = 'signs';
   const f = makeFrame();
   const p = { x: 0, y: 0, z: 0 };
   const signs = new StripBuilder(), adverts = new StripBuilder();
-  const solid = new Solid(sunAt);
+  const solid = new Solid(sunAt, light);
   const yawOf = (): number => Math.atan2(f.tx, f.tz);
-  const wall = (s: number, side: number): number => (side > 0 ? f.barrierLeft : -f.barrierRight) + (TYRES.some((t) => t.side === side && within(track, s, t, 7) > 0) ? 0.95 : 0);
+  const wall = (s: number, side: number): number => (side > 0 ? f.barrierLeft : -f.barrierRight) + (plan.tyres.some((t) => t.side === side && within(track, s, t, 7) > 0) ? 0.95 : 0);
 
-  for (const { s, side, sign } of SIGNS) {
+  for (const { s, side, sign } of plan.signs) {
     track.frameAt(s, f);
     const lat = side * (wall(s, side) + 0.75);
     track.point(s, lat, p);
@@ -57,7 +62,7 @@ export function buildSigns(track: Track, terrain: Terrain, sunAt: SunAt): Group 
     for (const x of number ? [0.4, -0.4] : [0]) solid.box(x, -0.4, 0.05, 0.07, up + 0.75, 0.07, '#6d6660');
   }
 
-  ADVERTS.forEach(({ s, side, count }, n) => {
+  plan.adverts.forEach(({ s, side, count }, n) => {
     for (let i = 0; i < count; i++) {
       const at = track.wrap(s + (i - (count - 1) / 2) * (AD_W + 0.35));
       track.frameAt(at, f);
@@ -72,42 +77,7 @@ export function buildSigns(track: Track, terrain: Terrain, sunAt: SunAt): Group 
     }
   });
 
-  // The big board outside the corner after the crest: visible from the top of the hill.
-  {
-    track.frameAt(2012, f);
-    const lat = f.barrierLeft + 7;
-    const x = f.x + f.lx * lat, z = f.z + f.lz * lat, y = Math.max(terrain.height(x, z), f.y) + 2.6;
-    // Square to the straight that comes over the crest.
-    const from = track.frameAt(1880, makeFrame());
-    const rx = -from.lx * 7, rz = -from.lz * 7;
-    board(adverts, x, y, z, rx, rz, 3.6, adCell(0), 1, sunAt(x, y + 2, z));
-    solid.at(x, y, z, Math.atan2(from.tx, from.tz));
-    for (const k of [-5.2, 0, 5.2]) solid.box(k, -6, 0.3, 0.3, 9.4, 0.3, '#5a524e');
-  }
-
-  // Footbridge with an advert across the road.
-  {
-    track.frameAt(FOOTBRIDGE, f);
-    solid.at(f.x, f.y, f.z, yawOf());
-    const l = f.barrierLeft + 1.7, r = f.barrierRight - 1.7, w = l - r, mid = (l + r) / 2, deck = 5.6;
-    for (const x of [l, r]) {
-      for (const z of [-0.9, 0.9]) solid.box(x, -1.5, z, 0.34, deck + 1.5, 0.34, '#7a4038');
-      solid.beam([x, 0.4, -0.9], [x, deck - 0.6, 0.9], 0.12, '#7a4038').beam([x, 0.4, 0.9], [x, deck - 0.6, -0.9], 0.12, '#7a4038');
-      // Stairs down to the bank.
-      const o = Math.sign(x);
-      solid.beam([x + o * 0.6, deck, 0], [x + o * 6.4, 0.3, 0], 1.3, '#8a5a4c');
-    }
-    solid.box(mid, deck, 0, w + 1.4, 0.32, 2.3, '#8d4a3e', '#6f6258');
-    for (const z of [-1.1, 1.1]) {
-      solid.box(mid, deck + 1.35, z, w + 1.4, 0.09, 0.07, '#8d4a3e');
-      for (let x = r; x <= l + 0.01; x += w / 9) solid.box(x, deck + 0.3, z, 0.07, 1.1, 0.07, '#8d4a3e');
-    }
-    for (const dir of [1, -1]) {
-      const sun = sunAt(f.x, f.y + 6, f.z);
-      const bx = f.x + f.lx * mid - f.tx * dir * 1.2, bz = f.z + f.lz * mid - f.tz * dir * 1.2;
-      for (const k of [-1, 0, 1]) board(adverts, bx - f.lx * k * dir * 4.6, f.y + deck + 0.25, bz - f.lz * k * dir * 4.6, -f.lx * dir * 2.28, -f.lz * dir * 2.28, 1.14, adCell(k === 0 ? 10 : 4 + k), 1, sun);
-    }
-  }
+  extra?.({ solid, adverts });
 
   const frame = new Mesh(solid.build(), withBakedSun(new MeshLambertMaterial({ vertexColors: true })));
   const signMesh = new Mesh(signs.build(), withBakedSun(new MeshLambertMaterial({ map: signTexture(), vertexColors: true, alphaTest: 0.5, side: DoubleSide })));

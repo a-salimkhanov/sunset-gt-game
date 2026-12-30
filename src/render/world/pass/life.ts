@@ -1,8 +1,8 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, Points, ShaderMaterial, UniformsLib, UniformsUtils, Vector4, type WebGLRenderer } from 'three';
-import { makeRng } from '../../core/math';
-import type { Track } from '../../track/track';
-import { within } from './layout';
-import { SUN_DIR, TIME } from './materials';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, Points, ShaderMaterial, UniformsLib, UniformsUtils, Vector4, type Vector3, type WebGLRenderer } from 'three';
+import { makeRng } from '../../../core/math';
+import type { Track } from '../../../track/track';
+import { AIR, TIME } from '../materials';
+import { within } from '../roadside';
 
 export interface Life {
   readonly group: Group;
@@ -14,13 +14,13 @@ export interface Life {
 const LEAFY = [{ from: 2960, to: 3210 }, { from: 3520, to: 3720 }, { from: 560, to: 700 }];
 
 /** Things that move by themselves: birds, dust in the low sun, falling leaves. All in vertex shaders. */
-export function buildLife(track: Track): Life {
+export function buildLife(track: Track, sunDir: Vector3): Life {
   const group = new Group();
   group.name = 'life';
   const rng = makeRng(88);
   group.add(birds(rng));
-  const dust = motes(rng, 260, 24, 0.022, new Color(2.6, 1.5, 0.7), true);
-  const leaves = motes(rng, 110, 30, 0.042, new Color(0.42, 0.13, 0.03), false);
+  const dust = motes(sunDir, rng, 260, 24, 0.022, new Color(2.6, 1.5, 0.7), true);
+  const leaves = motes(sunDir, rng, 110, 30, 0.042, new Color(0.42, 0.13, 0.03), false);
   group.add(dust.points, leaves.points);
   return {
     group,
@@ -88,7 +88,7 @@ function birds(rng: () => number): Mesh {
         #include <colorspace_fragment>
       }`,
   });
-  material.uniforms.time = TIME;
+  Object.assign(material.uniforms, { time: TIME, uAir: AIR });
   const mesh = new Mesh(g, material);
   mesh.name = 'birds';
   mesh.frustumCulled = false;
@@ -96,7 +96,7 @@ function birds(rng: () => number): Mesh {
 }
 
 /** A cube of particles that travels with the camera; each one wraps around to the other side. */
-function motes(rng: () => number, count: number, box: number, size: number, colour: Color, glow: boolean): { points: Points; amount: { value: number } } {
+function motes(sunDir: Vector3, rng: () => number, count: number, box: number, size: number, colour: Color, glow: boolean): { points: Points; amount: { value: number } } {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(Array.from({ length: count * 3 }, () => rng())), 3));
   const amount = { value: 1 };
@@ -104,7 +104,7 @@ function motes(rng: () => number, count: number, box: number, size: number, colo
     transparent: true,
     depthWrite: false,
     blending: glow ? AdditiveBlending : NormalBlending,
-    uniforms: { time: TIME, amount, box: { value: box }, size: { value: size }, colour: { value: colour }, sunDir: { value: SUN_DIR.clone() }, lines: { value: 1080 } },
+    uniforms: { time: TIME, amount, box: { value: box }, size: { value: size }, colour: { value: colour }, sunDir: { value: sunDir.clone() }, uAir: AIR, lines: { value: 1080 } },
     vertexShader: /* glsl */ `
       uniform float time;
       uniform float box;
