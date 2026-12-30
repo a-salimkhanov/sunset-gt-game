@@ -29,6 +29,10 @@ export class PauseScreen extends Screen {
     this.close();
   }
 
+  override replay(): void {
+    this.front.replay();
+  }
+
   render(): (Node | string)[] {
     return [
       el('section.sheet.ask', {}, el('h2', {}, T.pause.title),

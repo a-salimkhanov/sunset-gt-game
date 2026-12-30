@@ -29,6 +29,8 @@ class Show {
   private readonly view: string;
   /** The world lights a car by its place on the lap, so that place follows the recording too. */
   private readonly live: number[];
+  /** Opened from the pause screen, which is also where it ends: no hurry to take the wheel. */
+  private readonly paused = now.pace === 0;
   private leaving = 0;
   over = false;
 
@@ -114,7 +116,7 @@ class Show {
   private leave(): void {
     const { ctx } = this;
     this.restore();
-    if (ctx.session.race?.phase === 'finished' || Math.abs(this.player.car.speed) < 4) this.end();
+    if (this.paused || ctx.session.race?.phase === 'finished' || Math.abs(this.player.car.speed) < 4) this.end();
     else this.leaving = HANDOVER;
   }
 
