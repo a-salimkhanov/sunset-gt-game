@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RepeatWrapping, UnsignedByteType, type Texture, type WebGLRenderer } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RedFormat, RepeatWrapping, UnsignedByteType, type PixelFormat, type Texture, type WebGLRenderer } from 'three';
 import { makeRng } from '../../../core/math';
 import { Brush, type RGB } from './brush';
 
@@ -65,25 +65,38 @@ export function litterTexture(renderer: WebGLRenderer, sun: { x: number; z: numb
   return b.paint(renderer, [66, 47, 28], 1, 24);
 }
 
-/** Tileable value noise in four octaves, red channel: uneven edges, puddles, dapples of light. */
+/**
+ * Tileable value noise in four octaves: uneven edges, puddles, dapples of light. Red is the noise,
+ * green the same one twice as fine, blue another one a third finer, so that one look at the picture
+ * answers three questions.
+ */
 export function noiseTexture(): Texture {
-  const S = 256, rng = makeRng(74), lattice = Array.from({ length: 64 * 64 }, () => rng()), data = new Uint8Array(S * S);
+  const S = 256, rng = makeRng(74), lattice = Array.from({ length: 64 * 64 }, () => rng());
   const at = (a: number, b: number, p: number): number => lattice[(b % p) * 64 + (a % p)];
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      let n = 0;
-      for (const [p, a] of [[7, 0.42], [15, 0.27], [31, 0.19], [61, 0.12]] as const) {
-        const u = (x / S) * p, v = (y / S) * p, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, k = s * s * (3 - 2 * s), l = t * t * (3 - 2 * t);
-        n += a * ((at(i, j, p) * (1 - k) + at(i + 1, j, p) * k) * (1 - l) + (at(i, j + 1, p) * (1 - k) + at(i + 1, j + 1, p) * k) * l);
+  const field = (octaves: readonly (readonly [number, number])[]): Uint8Array => {
+    const data = new Uint8Array(S * S);
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++) {
+        let n = 0;
+        for (const [p, a] of octaves) {
+          const u = (x / S) * p, v = (y / S) * p, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, k = s * s * (3 - 2 * s), l = t * t * (3 - 2 * t);
+          n += a * ((at(i, j, p) * (1 - k) + at(i + 1, j, p) * k) * (1 - l) + (at(i, j + 1, p) * (1 - k) + at(i + 1, j + 1, p) * k) * l);
+        }
+        data[y * S + x] = Math.max(0, Math.min(255, 255 * (0.5 + (n - 0.5) * 2.1)));
       }
-      data[y * S + x] = Math.max(0, Math.min(255, 255 * (0.5 + (n - 0.5) * 2.1)));
-    }
-  return grey(data, S, S, true);
+    return data;
+  };
+  const one = field([[7, 0.42], [15, 0.27], [31, 0.19], [61, 0.12]]), other = field([[9, 0.42], [20, 0.27], [41, 0.19], [63, 0.12]]), data = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) data.set([one[y * S + x], one[((y * 2) % S) * S + ((x * 2) % S)], other[y * S + x], 255], (y * S + x) * 4);
+  return bitmap(data, S, S, true, RGBAFormat);
 }
 
-/** One channel from bytes; `tiles` repeats it. Row 0 is v = 0. */
-export function grey(data: Uint8Array, w: number, h: number, tiles: boolean): Texture {
-  const t = new DataTexture(data, w, h, RedFormat, UnsignedByteType);
+/** One channel from bytes. Row 0 is v = 0. */
+export const grey = (data: Uint8Array, w: number, h: number): Texture => bitmap(data, w, h, false, RedFormat);
+
+function bitmap(data: Uint8Array, w: number, h: number, tiles: boolean, format: PixelFormat): Texture {
+  const t = new DataTexture(data, w, h, format, UnsignedByteType);
   if (tiles) t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = NoColorSpace;
   t.magFilter = LinearFilter;
@@ -108,6 +121,20 @@ export type Cell = keyof typeof CELLS;
 export const cellUv = (cell: Cell): [number, number, number, number] => {
   const [x, y, w, h] = CELLS[cell], bark = h === ATLAS_H, e = bark ? 6 : 1.5, t = bark ? 0 : 1.5;
   return [(x + e) / ATLAS_W, 1 - (y + h - t) / ATLAS_H, (x + w - e) / ATLAS_W, 1 - (y + t) / ATLAS_H];
+};
+
+/**
+ * What the leaves of a cell cover, as a polygon in shares of the cell, v up. Empty corners cost as
+ * much time as leaves: a wood is many layers of them. Taken from the picture with 9 px to spare; a
+ * cell that is not here is full.
+ */
+export const OUTLINE: Partial<Record<Cell, readonly (readonly [number, number])[]>> = {
+  sprayA: [[0.328, 0], [0.803, 0], [0.941, 0.708], [0.552, 0.914], [0.175, 0.846], [0.073, 0.125]],
+  sprayB: [[0.571, 0], [0.724, 0], [0.889, 0.596], [0.62, 0.933], [0.219, 0.925], [0.147, 0.284]],
+  round: [[0.022, 0.269], [0.477, 0.096], [0.989, 0.171], [0.989, 0.501], [0.785, 0.903], [0.022, 0.859]],
+  bush: [[0.018, 0.268], [0.435, 0], [0.784, 0], [0.998, 0.392], [0.769, 0.959], [0.018, 0.715]],
+  tuft: [[0.04, 0], [0.712, 0], [0.976, 0.297], [0.989, 0.813], [0.243, 0.868], [0.033, 0.558]],
+  top: [[0.167, 0], [0.889, 0], [0.808, 0.445], [0.59, 0.979], [0.39, 0.979], [0.123, 0.339]],
 };
 
 type Sketch = (b: Brush, w: number, h: number, rng: () => number) => void;

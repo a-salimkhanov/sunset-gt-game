@@ -77,9 +77,8 @@ void main() {
 	vec3 foot = place.xyz, eye = foot + uSunDir * 12.0 - cameraPosition;
 	float far = length( eye );
 	vec3 across = normalize( cross( uSunDir, eye ) );
-	float show = smoothstep( 7.0, 17.0, far ) * smoothstep( 105.0, 60.0, far );
+	float ahead = max( dot( eye / far, uSunDir ), 0.0 ), show = smoothstep( 7.0, 17.0, far ) * smoothstep( 90.0, 50.0, far ) * smoothstep( 0.1, 0.45, ahead );
 	vec3 world = foot + uSunDir * ( position.y * 0.5 + 0.5 ) * 26.0 * step( 0.001, show ) + across * position.x * place.w * step( 0.001, show );
-	float ahead = max( dot( eye / far, uSunDir ), 0.0 );
 	vCard = position.xy;
 	vTone = vec4( uSunLight * ( 0.012 + 0.036 * ahead * ahead * ahead ) * show * ( 0.75 + 0.25 * sin( uTime * 0.4 + foot.x ) ), 1.0 );
 	${END}

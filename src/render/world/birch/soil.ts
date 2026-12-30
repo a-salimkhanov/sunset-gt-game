@@ -29,7 +29,7 @@ function bytes(map: Float32Array): Uint8Array {
 export function makeSkin(renderer: WebGLRenderer, shade: Shade, sun: { x: number; z: number }, mirror: Texture): Skin {
   return {
     gravel: gravelTexture(renderer, sun), turf: turfTexture(renderer, sun), litter: litterTexture(renderer, sun), noise: noiseTexture(), mirror,
-    crowns: grey(bytes(shade.crowns), shade.soft, shade.soft, false), trunks: grey(bytes(shade.trunks), shade.size, shade.size, false),
+    crowns: grey(bytes(shade.crowns), shade.soft, shade.soft), trunks: grey(bytes(shade.trunks), shade.size, shade.size),
     shade: new Vector3(shade.x0, shade.z0, 1 / (shade.size * shade.cell)), way: new Vector2(shade.dx, shade.dz),
   };
 }
@@ -59,7 +59,7 @@ ${road ? 'attribute vec4 lane;\nattribute vec4 rim;\nvarying vec4 vLane;\nvaryin
 	vGround = position.xz;
 	${road ? 'vLane = lane;\n\tvRim = rim;' : ''}`);
     shader.fragmentShader = sunMultiplier(shader.fragmentShader, PARS + (road ? 'varying vec4 vLane;\nvarying vec4 vRim;' : ''), 'gSun')
-      .replace('#include <map_fragment>', LAND + (road ? ROAD : '') + SHADE)
+      .replace('#include <map_fragment>', NOISE + (road ? ROAD + land(true) + ROAD_OVER_LAND : land(false)) + SHADE)
       .replace('#include <normal_fragment_maps>', road ? '#include <normal_fragment_maps>\n\tnormal = normalize( normal - gSlope * ( viewMatrix * vec4( vRim.x, 0.0, vRim.y, 0.0 ) ).xyz );' : '')
       .replace('#include <aomap_fragment>', `	reflectedLight.indirectDiffuse *= gOpen;${GLINT}${road ? POOL : ''}`);
   };
@@ -87,63 +87,78 @@ float gDew = 1.0;
 
 const f = (v: number): string => v.toFixed(5);
 
-const LAND = /* glsl */ `
+/** Two looks at the noise serve everything on the ground: red, green and blue are three different ones. */
+const NOISE = /* glsl */ `
 	vec2 onMap = vMapUv / vRetroW;
-	float broad = texture2D( noiseMap, vGround * ${f(1 / 83)} ).r, patchy = texture2D( noiseMap, vGround * ${f(1 / 17)} + 0.37 ).r;
-	vec3 turf = texture2D( turfMap, onMap * ${f(GRAVEL_M / TURF_M)} ).rgb;
-	vec3 fallen = texture2D( litterMap, onMap * ${f(GRAVEL_M / LITTER_M)} ).rgb;
-	// Green in the shade and in hollows, straw where the summer sun has been.
-	turf *= mix( vec3( 0.80, 1.02, 0.74 ), vec3( 1.34, 1.10, 0.92 ), smoothstep( 0.3, 0.72, broad ) ) * ( 0.78 + 0.44 * patchy );
-	float leafy = smoothstep( 0.34, 0.62, vCover.x + ( patchy - 0.5 ) * 0.75 );
-	vec3 land = mix( turf, fallen * ( 0.86 + 0.3 * broad ), leafy );
-	if ( vCover.y > 0.01 ) {
-		// Stubble in rows, and the double track of the harvester.
-		float row = vGround.x * 0.34 + vGround.y * 0.94, drills = 0.5 + 0.5 * sin( row * 17.0 ), track = smoothstep( 0.44, 0.49, abs( fract( row / 11.0 ) - 0.5 ) );
-		float fine = 1.0 - smoothstep( 30.0, 110.0, vFogDepth );
-		vec3 straw = vec3( 0.52, 0.375, 0.165 ) * ( 0.5 + 2.1 * turf.g ) * mix( 1.0, 0.72 + 0.5 * drills, fine ) * ( 0.84 + 0.32 * broad );
-		land = mix( land, mix( straw, vec3( 0.27, 0.185, 0.105 ), 0.6 * track ), smoothstep( 0.2, 0.8, vCover.y + ( patchy - 0.5 ) * 0.5 ) );
-	}
+	vec4 wide = texture2D( noiseMap, vGround * ${f(1 / 83)} ), close = texture2D( noiseMap, vGround * ${f(1 / 17)} + 0.37 );
+	float broad = wide.r, patchy = close.r;
 	gOpen = vCover.w;
-	diffuseColor.rgb *= land;
 `;
 
-const ROAD = /* glsl */ `
+/** Grass, leaves and stubble. On the road mesh only where any of it shows: three pictures at a flat angle are dear. */
+const land = (road: boolean): string => {
+  const look = (map: string, m: number): string => (road ? `textureGrad( ${map}, onMap * ${f(GRAVEL_M / m)}, alongX * ${f(GRAVEL_M / m)}, alongY * ${f(GRAVEL_M / m)} )` : `texture2D( ${map}, onMap * ${f(GRAVEL_M / m)} )`);
+  return /* glsl */ `
+	vec3 land = vec3( 0.0 ), fallen = vec3( 0.0 );
+	${road ? 'vec2 alongX = dFdx( onMap ), alongY = dFdy( onMap );\n\tif ( grass > 0.004 || drift > 0.004 )' : ''}
 	{
-		vec3 stones = texture2D( map, onMap ).rgb;
-		float lat = vLane.x, beside = abs( lat ) - vLane.y, off = lat - vLane.z + ( patchy - 0.5 ) * 0.55;
-		float rutAt = ( abs( off ) - 0.79 ) / 0.31, rut = exp( - rutAt * rutAt ), lane = exp( - off * off * 0.23 );
-		float side = lat > 0.0 ? 1.0 : - 1.0, heap = lat > 0.0 ? vRim.z : vRim.w;
-		float ridgeAt = ( beside - 0.25 - ( broad - 0.5 ) * 0.9 ) / 0.34, ridge = exp( - ridgeAt * ridgeAt ) * heap;
-		gSlope = 0.10 * rut * rutAt * sign( off ) * ( 0.55 + 0.9 * broad ) - 0.62 * ridge * ridgeAt * side;
-		// Rolled hard and pale where wheels run, loose and stony elsewhere.
-		vec3 fines = vec3( 0.50, 0.405, 0.285 ) * ( 0.86 + 0.28 * patchy );
-		float loose = clamp( 1.05 - 0.75 * rut - 0.28 * lane + 0.6 * smoothstep( - 1.4, 0.2, beside ), 0.0, 1.25 );
-		vec3 gravel = max( mix( fines, stones * vec3( 0.98, 0.94, 0.9 ), loose ), 0.0 ) * mix( 1.0, 0.86, smoothstep( 0.2, 1.0, loose ) );
-		gravel *= 1.0 - 0.16 * smoothstep( 0.4, 0.0, abs( off ) ) * ( 1.0 - ridge );
-		// Tarmac of the village, patched many times, dust along its edges and where the gravel begins.
-		if ( vLane.w < 0.999 ) {
-			float mended = smoothstep( 0.55, 0.6, texture2D( noiseMap, vGround.yx * 0.021 + 0.2 ).r );
-			vec3 tar = mix( vec3( 0.150, 0.142, 0.134 ), vec3( 0.094, 0.090, 0.088 ), mended ) * ( 0.62 + 1.1 * stones.g ) * ( 1.0 + 0.25 * lane );
-			float dust = smoothstep( 0.25, 0.95, vLane.w * 1.25 + ( patchy - 0.5 ) * 0.9 * step( 0.001, vLane.w ) + 0.75 * smoothstep( - 0.9, 0.15, beside + ( patchy - 0.5 ) * 0.9 ) );
-			gravel = mix( tar, gravel, dust );
-			gSlope *= dust;
+		fallen = ${look('litterMap', LITTER_M)}.rgb;
+		vec3 turf = ${look('turfMap', TURF_M)}.rgb;
+		// Green in the shade and in hollows, straw where the summer sun has been.
+		turf *= mix( vec3( 0.80, 1.02, 0.74 ), vec3( 1.34, 1.10, 0.92 ), smoothstep( 0.3, 0.72, broad ) ) * ( 0.78 + 0.44 * patchy );
+		float leafy = smoothstep( 0.34, 0.62, vCover.x + ( patchy - 0.5 ) * 0.75 );
+		land = mix( turf, fallen * ( 0.86 + 0.3 * broad ), leafy );
+		if ( vCover.y > 0.01 ) {
+			// Stubble in rows, and the double track of the harvester.
+			float row = vGround.x * 0.34 + vGround.y * 0.94, drills = 0.5 + 0.5 * sin( row * 17.0 ), track = smoothstep( 0.44, 0.49, abs( fract( row / 11.0 ) - 0.5 ) );
+			float fine = 1.0 - smoothstep( 30.0, 110.0, vFogDepth );
+			vec3 straw = vec3( 0.52, 0.375, 0.165 ) * ( 0.5 + 2.1 * turf.g ) * mix( 1.0, 0.72 + 0.5 * drills, fine ) * ( 0.84 + 0.32 * broad );
+			land = mix( land, mix( straw, vec3( 0.27, 0.185, 0.105 ), 0.6 * track ), smoothstep( 0.2, 0.8, vCover.y + ( patchy - 0.5 ) * 0.5 ) );
 		}
-		// The shoulder: gravel thins out in the grass.
-		float grass = smoothstep( 0.1, 1.25, beside + ( patchy - 0.5 ) * 1.9 + ( stones.g - 0.36 ) * 1.6 - 0.8 * ridge );
-		// Leaves gather at the edges and between the ruts.
-		float drift = vCover.x * smoothstep( 0.62, 0.86, texture2D( noiseMap, vGround * 0.11 ).r + 0.22 * smoothstep( - 1.6, 0.0, beside ) - 0.35 * rut - 0.12 * lane );
-		gravel = mix( gravel, fallen * 1.15, 0.85 * drift );
-		// Water stands in the ruts of low places.
+	}
+	${road ? '' : 'diffuseColor.rgb *= land;'}
+`;
+};
+
+const ROAD = /* glsl */ `
+	vec3 stones = texture2D( map, onMap ).rgb;
+	float lat = vLane.x, beside = abs( lat ) - vLane.y, off = lat - vLane.z + ( patchy - 0.5 ) * 0.55;
+	float rutAt = ( abs( off ) - 0.79 ) / 0.31, rut = exp( - rutAt * rutAt ), lane = exp( - off * off * 0.23 );
+	float side = lat > 0.0 ? 1.0 : - 1.0, heap = lat > 0.0 ? vRim.z : vRim.w;
+	float ridgeAt = ( beside - 0.25 - ( broad - 0.5 ) * 0.9 ) / 0.34, ridge = exp( - ridgeAt * ridgeAt ) * heap;
+	gSlope = 0.10 * rut * rutAt * sign( off ) * ( 0.55 + 0.9 * broad ) - 0.62 * ridge * ridgeAt * side;
+	// Rolled hard and pale where wheels run, loose and stony elsewhere.
+	vec3 fines = vec3( 0.50, 0.405, 0.285 ) * ( 0.86 + 0.28 * patchy );
+	float loose = clamp( 1.05 - 0.75 * rut - 0.28 * lane + 0.6 * smoothstep( - 1.4, 0.2, beside ), 0.0, 1.25 );
+	vec3 gravel = max( mix( fines, stones * vec3( 0.98, 0.94, 0.9 ), loose ), 0.0 ) * mix( 1.0, 0.86, smoothstep( 0.2, 1.0, loose ) );
+	gravel *= 1.0 - 0.16 * smoothstep( 0.4, 0.0, abs( off ) ) * ( 1.0 - ridge );
+	// Tarmac of the village, patched many times, dust along its edges and where the gravel begins.
+	if ( vLane.w < 0.999 ) {
+		vec3 tar = mix( vec3( 0.150, 0.142, 0.134 ), vec3( 0.094, 0.090, 0.088 ), smoothstep( 0.55, 0.6, wide.g ) ) * ( 0.62 + 1.1 * stones.g ) * ( 1.0 + 0.25 * lane );
+		float dust = smoothstep( 0.25, 0.95, vLane.w * 1.25 + ( patchy - 0.5 ) * 0.9 * step( 0.001, vLane.w ) + 0.75 * smoothstep( - 0.9, 0.15, beside + ( patchy - 0.5 ) * 0.9 ) );
+		gravel = mix( tar, gravel, dust );
+		gSlope *= dust;
+	}
+	// The shoulder: gravel thins out in the grass.
+	float grass = smoothstep( 0.1, 1.25, beside + ( patchy - 0.5 ) * 1.9 + ( stones.g - 0.36 ) * 1.6 - 0.8 * ridge );
+	// Leaves gather at the edges and between the ruts.
+	float drift = vCover.x * smoothstep( 0.62, 0.86, close.g + 0.22 * smoothstep( - 1.6, 0.0, beside ) - 0.35 * rut - 0.12 * lane );
+`;
+
+const ROAD_OVER_LAND = /* glsl */ `
+	gravel = mix( gravel, fallen * 1.15, 0.85 * drift );
+	// Water stands in the ruts of low places.
+	if ( vCover.z > 0.0 ) {
 		gPool = vCover.z * ( 1.0 - grass );
-		float water = texture2D( noiseMap, vGround * vec2( 0.071, 0.083 ) + 0.61 ).r + 0.2 * rut - 0.1;
+		float water = close.b + 0.2 * rut - 0.1;
 		float damp = smoothstep( 1.0 - 1.25 * gPool, 1.35 - 1.25 * gPool, water + 0.25 ) * min( 1.0, gPool * 5.0 );
 		gPool = smoothstep( 1.0 - 0.72 * gPool, 1.045 - 0.72 * gPool, water ) * step( 0.02, gPool );
 		gravel *= 1.0 - 0.5 * damp;
 		gSlope *= 1.0 - gPool;
-		gDew = grass;
-		gOpen = mix( min( 1.0, vCover.w * 1.12 ), vCover.w, grass );
-		diffuseColor.rgb = mix( gravel, diffuseColor.rgb, grass );
 	}
+	gDew = grass;
+	gOpen = mix( min( 1.0, vCover.w * 1.12 ), vCover.w, grass );
+	diffuseColor.rgb = mix( gravel, diffuseColor.rgb * land, grass );
 `;
 
 /** Light past crowns: the map knows how much, the noise breaks it into flecks drawn out along the way of the sun. */

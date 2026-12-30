@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, MeshBasicMaterial, Vector3, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, MeshBasicMaterial, Vector3, type Texture, type Vector2 } from 'three';
 import { makeRng } from '../../../core/math';
 import { TIME } from '../materials';
-import { cellUv, type Cell } from './textures';
+import { OUTLINE, cellUv, type Cell } from './textures';
 
 /** Light of the morning for everything that is not lit by three: sun and sky as a plain surface sends them back, linear. */
 export interface Morning {
@@ -11,10 +11,9 @@ export interface Morning {
   earth: Vector3;
 }
 
-/** Plants are made for a height of 1. Index range of the wood comes first: only that goes into the shadow map. */
+/** Plants are made for a height of 1. */
 export interface Plant {
   geometry: BufferGeometry;
-  wood: number;
 }
 
 /** Collects bark and boughs of one plant. `part`: 1 = leaf, and how open the spot is, 0..1. */
@@ -24,7 +23,6 @@ class Sprout {
   private readonly uv: number[] = [];
   private readonly part: number[] = [];
   private readonly idx: number[] = [];
-  private wood = 0;
 
   private push(p: Vector3, n: Vector3, u: number, v: number, leaf: number, open: number): number {
     this.pos.push(p.x, p.y, p.z);
@@ -50,24 +48,19 @@ class Sprout {
     return this;
   }
 
-  endWood(): this {
-    this.wood = this.idx.length;
-    return this;
-  }
-
   /** A flat bough: middle, half width, half height, turn, lean. Lit as a part of a round crown about `core`. */
   card(cell: Cell, at: Vector3, w: number, h: number, yaw: number, lean: number, core: Vector3, flat: number, open: number, mirror = false, taper = 1): this {
     const [u0, v0, u1, v1] = cellUv(cell), c = Math.cos(yaw), s = Math.sin(yaw), k: number[] = [];
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const up = y * h, out = lean * up, side = x * w * (y > 0 ? taper : 1), p = new Vector3(at.x + c * side + s * out, at.y + up * Math.sqrt(Math.max(0.05, 1 - lean * lean)), at.z - s * side + c * out);
+    const lie = Math.sqrt(Math.max(0.05, 1 - lean * lean)), cut = (1 - taper) / 2;
+    for (const [u, v] of OUTLINE[cell] ?? [[0, 0], [1, 0], [1 - cut, 1], [cut, 1]]) {
+      const up = (v * 2 - 1) * h, out = lean * up, side = (u * 2 - 1) * (mirror ? -w : w), p = new Vector3(at.x + c * side + s * out, at.y + up * lie, at.z - s * side + c * out);
       const n = p.clone().sub(core);
       n.y *= flat;
       if (n.lengthSq() < 1e-8) n.set(0, 1, 0);
       n.normalize();
-      const u = 0.5 + (x * (y > 0 ? taper : 1)) / 2;
-      k.push(this.push(p, n, u0 + (u1 - u0) * (mirror ? 1 - u : u), v0 + ((v1 - v0) * (y + 1)) / 2, 1, open * (0.78 + 0.22 * ((y + 1) / 2))));
+      k.push(this.push(p, n, u0 + (u1 - u0) * u, v0 + (v1 - v0) * v, 1, open * (0.78 + 0.22 * v)));
     }
-    this.idx.push(k[0], k[1], k[2], k[0], k[2], k[3]);
+    for (let i = 1; i + 1 < k.length; i++) this.idx.push(k[0], k[i], k[i + 1]);
     return this;
   }
 
@@ -92,7 +85,7 @@ class Sprout {
     g.setAttribute('part', new BufferAttribute(new Float32Array(this.part), 2));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
-    return { geometry: g, wood: this.wood };
+    return { geometry: g };
   }
 }
 
@@ -111,7 +104,6 @@ export function birch(seed: number): Plant {
     if (i < 6) t.limb('darkBark', [{ p: from, r: 0.0032 }, { p: to, r: 0.0009 }], 3, 0.7);
     boughs.push(to);
   }
-  t.endWood();
   const core = V(0, 0.6, 0);
   boughs.forEach((p, i) => {
     const u = i / n, size = (0.098 - 0.03 * u) * (0.9 + 0.3 * rng()), a = Math.atan2(p.x, p.z);
@@ -125,7 +117,7 @@ export function birch(seed: number): Plant {
 /** Tiers of drooping boughs around a dark trunk. */
 export function spruce(seed: number): Plant {
   const rng = makeRng(seed), t = new Sprout();
-  t.limb('darkBark', [{ p: V(0, -0.03, 0), r: 0.016 }, { p: V(0, 0.4, 0), r: 0.009 }, { p: V(0, 0.98, 0), r: 0.001 }], 5).endWood();
+  t.limb('darkBark', [{ p: V(0, -0.03, 0), r: 0.016 }, { p: V(0, 0.4, 0), r: 0.009 }, { p: V(0, 0.98, 0), r: 0.001 }], 5);
   const core = V(0, 0.42, 0), tiers = 9;
   for (let i = 0; i < tiers; i++) {
     const u = i / (tiers - 1), y = 0.14 + 0.77 * u, wide = 0.172 * (1 - u) ** 0.9 + 0.016, sides = i < 4 ? 5 : 4, taper = Math.max(0.12, 0.62 - 0.5 * u);
@@ -148,7 +140,6 @@ export function round(seed: number, o: { low: number; half: number; trunk: numbe
     const a = i * 1.257 + rng() * 0.6, reach = o.half * (0.4 + 0.3 * rng());
     t.limb('darkBark', [{ p: V(-0.01, o.low + 0.05 + 0.03 * i * 0.5, 0.01), r: o.trunk * 0.5 }, { p: V(Math.cos(a) * reach, mid + 0.1 * rng(), Math.sin(a) * reach), r: o.trunk * 0.12 }], 4, 0.7);
   }
-  t.endWood();
   const core = V(0, mid, 0);
   // Dark leaves inside, so that nobody looks through the crown.
   for (let i = 0; i < 4; i++) t.card(o.cell, V((rng() - 0.5) * o.half * 0.5, mid + (i - 1.5) * (1 - o.low) * 0.13, (rng() - 0.5) * o.half * 0.5), o.half * 0.62, (1 - o.low) * 0.3, i * 0.8, 0, core, 0.9, 0.42, i % 2 > 0);
@@ -160,9 +151,14 @@ export function round(seed: number, o: { low: number; half: number; trunk: numbe
   return t.build();
 }
 
+/** What a trunk of any kind looks like to the sun: height 1, radius 1 above the roots. */
+export function pole(): BufferGeometry {
+  return new Sprout().limb('darkBark', [{ p: V(0, -0.03, 0), r: 1.6 }, { p: V(0, 0.1, 0), r: 1 }, { p: V(0, 0.92, 0), r: 0.15 }], 4).build().geometry;
+}
+
 /** Two or three crossed pictures that stand on the ground: bushes, tufts of grass, reeds. */
 export function crossed(cell: Cell, half: number, n: number, open = 0.5): Plant {
-  const t = new Sprout().endWood();
+  const t = new Sprout();
   for (let i = 0; i < n; i++) t.card(cell, V(0, 0.48, 0), half, 0.5, (i / n) * Math.PI + 0.3, 0, V(0, 0.1, 0), 0.8, open + 0.4, i % 2 === 1);
   return t.build();
 }
@@ -191,7 +187,8 @@ const LEAF_ALPHA = (size: string): string => /* glsl */ `
 
 /** Distance where a plant changes from boughs to a picture, m. Every plant has its own, a little off. */
 export const NEAR = 84;
-const switchAt = (reach: number): string => `${reach.toFixed(1)} * ( 0.88 + 0.24 * fract( root.x * 0.37 + root.z * 0.61 ) )`;
+export const REACH = { value: NEAR };
+const switchAt = (reach: number): string => `${reach === NEAR ? 'uReach' : reach.toFixed(1)} * ( 0.88 + 0.24 * fract( root.x * 0.37 + root.z * 0.61 ) )`;
 
 /**
  * Plants close to the camera. Instanced: `tint` is the colour of the leaves, `lit` the sun on the
@@ -200,10 +197,11 @@ const switchAt = (reach: number): string => `${reach.toFixed(1)} * ( 0.88 + 0.24
 export function boughs(map: Texture, morning: Morning, reach = NEAR, sway = 0.012): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ map, alphaTest: 0.42, side: DoubleSide, alphaToCoverage: true });
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lights(morning), { uTime: TIME });
+    Object.assign(shader.uniforms, lights(morning), { uTime: TIME, uReach: REACH });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${LIGHT}
 uniform float uTime;
+uniform float uReach;
 attribute vec2 part;
 attribute vec3 tint;
 attribute vec3 lit;
@@ -247,21 +245,33 @@ export function portraitMaterial(map: Texture): MeshBasicMaterial {
   return m;
 }
 
-/** Plants far away: one upright picture each, turned to the camera. `cell`: rectangle in the picture, `lit` as above with the width over the height in z. */
-export function pictures(map: Texture, morning: Morning, reach = NEAR): MeshBasicMaterial {
-  const m = new MeshBasicMaterial({ map, alphaTest: 0.4, alphaToCoverage: true });
+/** Heights at which the outline of a far plant is known. */
+export const LEVELS = [0, 0.17, 0.32, 0.55, 0.8, 1] as const;
+
+/**
+ * Plants far away: one upright picture each, turned to the camera and cut along the plant. `cell`:
+ * rectangle in the picture; `lit`: sun on crown and foot, width over height (negative: mirrored) and
+ * which plant it is; `edges`: left and right end of every plant at every level, in widths.
+ */
+export function pictures(map: Texture, morning: Morning, edges: readonly Vector2[], reach = NEAR): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: DoubleSide });
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lights(morning));
+    Object.assign(shader.uniforms, lights(morning), { uReach: REACH, uEdge: { value: edges } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
+uniform float uReach;
+uniform vec2 uEdge[${edges.length}];
 attribute vec4 place;
 attribute vec4 cell;
 attribute vec3 tint;
-attribute vec3 lit;
+attribute vec4 lit;
 varying vec3 vTint;
 varying vec4 vLit;
 varying vec3 vAside;`)
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n\tvMapUv = mix( cell.xy, cell.zw, uv );')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+	vec2 edge = uEdge[int( lit.w ) * ${LEVELS.length} + int( position.z )];
+	float aside = mix( edge.x, edge.y, position.x );
+	vMapUv = mix( cell.xy, cell.zw, vec2( aside + 0.5, position.y ) );`)
       .replace('#include <begin_vertex>', `
 	vec3 root = place.xyz, transformed;
 	{
@@ -269,10 +279,10 @@ varying vec3 vAside;`)
 		float far = length( way );
 		way /= max( far, 0.01 );
 		vAside = vec3( - way.y, way );
-		float show = far > ${switchAt(reach)} || lit.z > 1.2 ? 1.0 : 0.0;
-		transformed = root + vec3( - way.y, 0.0, way.x ) * ( position.x * place.w * abs( lit.z ) * show ) + vec3( 0.0, position.y * place.w * show, 0.0 );
+		float show = far > ${switchAt(reach)} || abs( lit.z ) > 1.2 ? 1.0 : 0.0;
+		transformed = root + vec3( - way.y, 0.0, way.x ) * ( aside * place.w * lit.z * show ) + vec3( 0.0, position.y * place.w * show, 0.0 );
 		vTint = tint;
-		vLit = vec4( lit, position.y );
+		vLit = vec4( lit.xyz, position.y );
 	}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>${LIGHT}\nvarying vec3 vTint;\nvarying vec4 vLit;\nvarying vec3 vAside;`)
@@ -283,7 +293,7 @@ varying vec3 vAside;`)
 	{
 		// The picture is stored with its colours already thinned by the holes.
 		seen.rgb /= max( seen.a, 0.02 );
-		float x = seen.b * 2.0 - 1.0, leaf = clamp( seen.r / max( seen.r + seen.g, 0.001 ), 0.0, 1.0 );
+		float x = ( seen.b * 2.0 - 1.0 ) * sign( vLit.z ), leaf = clamp( seen.r / max( seen.r + seen.g, 0.001 ), 0.0, 1.0 );
 		vec3 to = vec3( vAside.y, 0.0, vAside.z ), n = normalize( vec3( vAside.x, 0.0, vAside.y ) * x - to * sqrt( max( 0.0, 1.0 - x * x ) ) * 0.8 + vec3( 0.0, ( vLit.w - 0.45 ) * leaf, 0.0 ) );
 		diffuseColor.rgb = daylight( n, to, leaf, 0.9, mix( vLit.y, vLit.x, smoothstep( 0.0, 0.55, vLit.w ) ) ) * ( vTint * seen.r + vec3( seen.g ) );
 	}`);
