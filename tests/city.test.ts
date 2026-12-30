@@ -4,7 +4,7 @@ import { createRivals } from '../src/ai/rivals';
 import { CARS, carById } from '../src/data/cars';
 import { TRACKS } from '../src/data/tracks';
 import { Session } from '../src/game/session';
-import { planHouses } from '../src/render/world/city/houses';
+import { APART, planHouses } from '../src/render/world/city/houses';
 import { Crowd, planLandmarks } from '../src/render/world/city/landmarks';
 import { placeLamps } from '../src/render/world/city/lighting';
 import type { Around } from '../src/render/world/city/lamps';
@@ -29,6 +29,26 @@ describe('Neon Bay', () => {
         const l = f.barrierRight + (f.barrierLeft - f.barrierRight) * k;
         for (const up of [0.5, 2.5, 4.5]) expect(site.blocked(f.x + f.lx * l, f.y + up, f.z + f.lz * l, 0), `s ${s}, lateral ${l.toFixed(1)}, ${up} m up`).toBe(false);
       }
+    }
+  });
+
+  it('no shop window stands next to its twin', () => {
+    const shops = houses.filter((h) => h.fronts.length);
+    expect(shops.length).toBeGreaterThan(50);
+    // Houses come street by street, the fronts of each one left to right: on the right of the road that is against the lap.
+    for (const side of [1, -1]) {
+      const row = shops.filter((h) => h.end === -side);
+      const windows = row.flatMap((h) => (side > 0 ? h.fronts[0] : [...h.fronts[0]].reverse()).map((c) => ({ c, s: h.s })));
+      windows.forEach((a, i) => windows.slice(i + 1, i + APART).forEach((b) => {
+        if (track.delta(a.s, b.s) > 60) return;
+        expect(a.c, `the same window twice at s ${a.s.toFixed(0)} and ${b.s.toFixed(0)}`).not.toBe(b.c);
+      }));
+    }
+    // Round the corner as well.
+    for (const h of shops) {
+      const [front, right, left] = h.fronts;
+      const around = [...left, ...front, ...right];
+      around.forEach((c, i) => expect(c, `s ${h.s.toFixed(0)}`).not.toBe(around[i + 1]));
     }
   });
 

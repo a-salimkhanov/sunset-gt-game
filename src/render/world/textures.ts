@@ -159,7 +159,7 @@ export const advertTexture = (): Texture =>
   lettered(1024, 192 * AD_ROWS, 9, (c, _w, _h, rng) => {
     const W = 512, H = 192;
     const ads: [string, string, string, string, 'stripe' | 'disc' | 'plain' | 'slash'][] = [
-      ['PELLARO', 'TYRES', '#f2c230', '#1b1a1e', 'slash'],
+      ['DORVANE', 'TYRES', '#f2c230', '#1b1a1e', 'slash'],
       ['OKTAVIN 98', '', '#b3201c', '#fff1da', 'disc'],
       ['TESSARO', 'MOTORI', '#f4ead6', '#a11a20', 'stripe'],
       ['BRINKA', 'COLA', '#d8342a', '#fff5e2', 'slash'],
@@ -170,7 +170,7 @@ export const advertTexture = (): Texture =>
       ['NOMI', 'MOTOR', '#f4ead6', '#e0521d', 'disc'],
       ['RADIO KORDA', '', '#5a2a78', '#ffd9a0', 'stripe'],
       ['SUNSET GT', '1999', '#241a30', '#ff7a45', 'plain'],
-      ['MARELLE', 'WATCHES', '#101418', '#e8d8b0', 'stripe'],
+      ['FELDORA', 'WATCHES', '#101418', '#e8d8b0', 'stripe'],
     ];
     ads.forEach(([name, line, back, ink, style], i) => {
       const x = (i % 2) * W, y = Math.floor(i / 2) * H;

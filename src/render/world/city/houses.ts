@@ -27,6 +27,8 @@ interface House {
   tint: RGB;
   /** Row of the shop skin, -1 for none. */
   shop: number;
+  /** Shop windows on the front and on the walls at local +X and -X, see `chooseFronts`. */
+  fronts: readonly number[][];
   /** Sign over the shop and one that hangs from the wall: rows of the sign skins, -1 for none. */
   wide: number;
   tall: number;
@@ -83,12 +85,43 @@ const SHOP_LIGHT: readonly RGB[] = [lin('#ffdfe6'), lin('#ff9a58'), lin('#ffe0b0
 const SHOP_H = 4.4;
 /** What moves in between shops of a kind. */
 const NEXT_DOOR = [1, 2, 1, 1];
+/** Windows painted per kind of shop. */
+const WINDOWS = 4;
+/** Along a street the same window does not come back within this many shops. */
+export const APART = 4;
+
+/**
+ * Windows for the walls of one house, as kind * WINDOWS + window, left to right as seen from the road. `street` holds
+ * the fronts already chosen along this side of the street and grows by those of this house. `along`: whether the
+ * houses are planned from left to right.
+ */
+function chooseFronts(street: number[], shop: number, w: number, d: number, seed: number, along: boolean): number[][] {
+  const count = (len: number): number => Math.max(1, Math.round(len / 6));
+  const next = (used: readonly number[], q: number): number => {
+    const all = Array.from({ length: WINDOWS * 2 }, (_, i) => ((i + q * 3) % WINDOWS) + WINDOWS * ((q % 3 === 2) !== (i >= WINDOWS) ? NEXT_DOOR[shop] : shop));
+    // The first choice that nobody near has; with too few windows for that, the one seen longest ago.
+    return all.find((c) => !used.slice(-APART).includes(c)) ?? all.reduce((a, b) => (used.lastIndexOf(b) < used.lastIndexOf(a) ? b : a));
+  };
+  const start = Math.floor(seed * 97), front = count(w), row: number[] = [];
+  for (let k = 0; k < front; k++) {
+    const c = next(street, start + k);
+    street.push(c);
+    if (along) row.push(c);
+    else row.unshift(c);
+  }
+  const side = (used: number[], from: number): number[] => Array.from({ length: count(d) }, (_, k) => (used.push(next(used, from + k)), used[used.length - 1]));
+  // The wall at +X goes on where the front ends, the other one comes up to where it starts.
+  const right = side([...row], start + 1);
+  return [row, right, side([...row].reverse(), start + 2).reverse()];
+}
 const WIDE_COLOUR: readonly RGB[] = [NEON.pink, NEON.cyan, NEON.white, NEON.violet, NEON.amber, NEON.lime, NEON.pink, NEON.red];
 const TALL_COLOUR: readonly RGB[] = [NEON.pink, NEON.red, NEON.amber, NEON.cyan, NEON.red, NEON.lime, lin('#38ff8e'), NEON.violet];
 
 /** Chooses houses for every street and lets their shops and signs shine. */
 export function planHouses(site: Site): House[] {
   const { track, rng, pick, range, lamps, glows } = site, out: House[] = [];
+  /** Shop windows so far on each side: one street goes over into the next. */
+  const windows = { 1: [] as number[], [-1]: [] as number[] };
   let n = 0;
   for (const st of STREETS) {
     const len = track.wrap(st.zone.to - st.zone.from);
@@ -107,10 +140,12 @@ export function planHouses(site: Site): House[] {
       if (!site.claim(b.x, b.z, yaw, w, depth, y - 8, y + h, 3.4)) continue;
       const has = (p: number): boolean => rng() < p;
       const house: House = {
-        s, x: b.x, z: b.z, yaw, y, w, d: depth, h, skin: pick(st.skins), tint: lin(pick(st.tints)), shop: st.shops.length ? pick(st.shops) : -1,
+        s, x: b.x, z: b.z, yaw, y, w, d: depth, h, skin: pick(st.skins), tint: lin(pick(st.tints)), shop: st.shops.length ? pick(st.shops) : -1, fronts: [],
         wide: has(st.wide) && w > 8 ? n % WIDE.length : -1, tall: has(st.tall) && h > 9 ? (n * 3 + 1) % TALL.length : -1, end: st.side > 0 ? -1 : 1, poster: has(st.poster) ? n % 8 : -1, roof: st.roof ?? 'flat', glow: rng(),
       };
       n++;
+      // From the road, local +X is ahead along the lap on the left side of it and behind on the right.
+      if (house.shop >= 0) house.fronts = chooseFronts(windows[st.side], house.shop, w, depth, house.glow, st.side > 0);
       out.push(house);
       const ahead = (across: number, away: number, up: number): [number, number, number] => [b.x + Math.cos(yaw) * across + Math.sin(yaw) * (depth / 2 + away), y + up, b.z - Math.sin(yaw) * across + Math.cos(yaw) * (depth / 2 + away)];
       if (house.shop >= 0) for (let k = -w / 2 + 4; k < w / 2; k += 8) lamps.add(...ahead(k, 1.4, 2.6), SHOP_LIGHT[house.shop], 9, 15);
@@ -145,17 +180,13 @@ export function buildHouses(site: Site, houses: readonly House[]): void {
     f.quad([x, base, -z], [-x, base, -z], [-x, h, -z], [x, h, -z], { ...face(w, 0.125), cuts: [1, 1] });
     if (shop) {
       // Shop next to shop, every one of them somebody else's.
-      const row = (len: number, turn: number, at: (u: number) => [number, number]): void => {
-        const n = Math.max(1, Math.round(len / 6));
-        for (let k = 0; k < n; k++) {
-          const q = Math.floor(o.glow * 97) + k + turn, kind = q % 3 === 2 ? NEXT_DOOR[o.shop] : o.shop, cell = (q * 3 + (q >> 2)) % 4;
-          const u = (cell % 2) / 2, v = cell < 2 ? 0.5 : 0, [x0, z0] = at(k / n), [x1, z1] = at((k + 1) / n);
-          f.quad([x0, 0, z0], [x1, 0, z1], [x1, SHOP_H, z1], [x0, SHOP_H, z0], { skin: Skin.Shops + kind, emit: 1.45, uv: [u + 0.001, v + 0.001, u + 0.499, v + 0.499] });
-        }
-      };
-      row(w, 0, (u) => [-x + u * w, z]);
-      row(d, 1, (u) => [x, z - u * d]);
-      row(d, 2, (u) => [-x, -z + u * d]);
+      o.fronts.forEach((row, side) => {
+        const at = (u: number): [number, number] => (side === 0 ? [-x + u * w, z] : side === 1 ? [x, z - u * d] : [-x, -z + u * d]);
+        row.forEach((c, k) => {
+          const cell = c % WINDOWS, u = (cell % 2) / 2, v = cell < 2 ? 0.5 : 0, [x0, z0] = at(k / row.length), [x1, z1] = at((k + 1) / row.length);
+          f.quad([x0, 0, z0], [x1, 0, z1], [x1, SHOP_H, z1], [x0, SHOP_H, z0], { skin: Skin.Shops + Math.floor(c / WINDOWS), emit: 1.45, uv: [u + 0.001, v + 0.001, u + 0.499, v + 0.499] });
+        });
+      });
       f.box(0, SHOP_H, 0, w + 0.9, 0.5, d + 0.9, { tint: [tint[0] * 0.5, tint[1] * 0.5, tint[2] * 0.5] });
     }
     // Down to the land behind, which may be lower than the street.

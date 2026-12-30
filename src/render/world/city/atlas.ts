@@ -201,7 +201,7 @@ const far: Painter = (b) => {
 const boxes: Painter = ({ c, rng }) => {
   const list: [string, string, string][] = [
     ['#a8352c', '#f6e6d4', 'NORDLUME'], ['#24568c', '#e8f0f6', 'HALDEN'], ['#d8862a', '#2a1c18', 'VIRREL'], ['#3b6f58', '#efe6c8', 'KORDA LINE'],
-    ['#8d9298', '#22262e', 'ZUNDAR'], ['#7a3a5e', '#ffd9c0', 'MARELLE'], ['#d9cfba', '#8c2c24', 'BRINKA'], ['#2f7f8c', '#f2f2e6', 'OKTAVIN'],
+    ['#8d9298', '#22262e', 'ZUNDAR'], ['#7a3a5e', '#ffd9c0', 'FELDORA'], ['#d9cfba', '#8c2c24', 'BRINKA'], ['#2f7f8c', '#f2f2e6', 'OKTAVIN'],
   ];
   list.forEach(([back, ink, name], i) => {
     const x = (i % 2) * 256, y = Math.floor(i / 2) * 128;
@@ -250,14 +250,14 @@ const PINK = '#ff2f8e', CYAN = '#22e6ff', AMBER = '#ffa12e', LIME = '#7dff4a', R
 
 /** Signs over shops: text and colour. Rows of the skin from the top. */
 export const WIDE: readonly [string, string, string][] = [
-  ['BAR SIRENA', PINK, CYAN], ['КИНО ОРБИТА', CYAN, PINK], ['MARELLE', WHITE, AMBER], ['РАДИО КОРДА', VIOLET, CYAN],
+  ['BAR SIRENA', PINK, CYAN], ['КИНО ОРБИТА', CYAN, PINK], ['FELDORA', WHITE, AMBER], ['РАДИО КОРДА', VIOLET, CYAN],
   ['NOMI MOTOR', AMBER, RED], ['КАФЕ ЛУНА', LIME, AMBER], ['DISCO VOLTARA', PINK, BLUE], ['OKTAVIN 98', RED, WHITE],
 ];
 /** Signs that hang from a wall and are read from top to bottom. */
-export const TALL: readonly [string, string][] = [['ОТЕЛЬ', PINK], ['BRINKA', RED], ['ТЕАТР', AMBER], ['PELLARO', CYAN], ['РЫНОК', RED], ['TESSARO', LIME], ['АПТЕКА', '#38ff8e'], ['VIRREL', VIOLET]];
+export const TALL: readonly [string, string][] = [['ОТЕЛЬ', PINK], ['BRINKA', RED], ['ТЕАТР', AMBER], ['DORVANE', CYAN], ['РЫНОК', RED], ['TESSARO', LIME], ['АПТЕКА', '#38ff8e'], ['VIRREL', VIOLET]];
 /** Long names on landmarks, 512 by 64 each. */
 export const TITLES: readonly [string, string][] = [
-  ['НЕОНОВАЯ БУХТА', PINK], ['ГРАНД ОТЕЛЬ', AMBER], ['ПРИЧАЛ 4', WHITE], ['НОЧНОЙ РЫНОК', RED], ['SUNSET GT', AMBER], ['КОЛЕСО 60', CYAN], ['HALDEN TOWER', BLUE], ['MIRELLA', WHITE],
+  ['НЕОНОВАЯ БУХТА', PINK], ['ГРАНД ОТЕЛЬ', AMBER], ['ПРИЧАЛ 4', WHITE], ['НОЧНОЙ РЫНОК', RED], ['SUNSET GT', AMBER], ['КОЛЕСО 60', CYAN], ['HALDEN TOWER', BLUE], ['ЛЮСИНДА', WHITE],
 ];
 
 const signsWide: Painter = (b) => {
@@ -302,9 +302,9 @@ const titles: Painter = (b) => {
 const posters: Painter = (b) => {
   const { c, e, rng } = b;
   const list: [string, string, string, string, string][] = [
-    ['BRINKA', 'COLA', '#d92332', '#fff2dc', '#ff9a3c'], ['PELLARO', 'TYRES', '#f0b428', '#17141c', '#fff0c0'],
+    ['BRINKA', 'COLA', '#d92332', '#fff2dc', '#ff9a3c'], ['DORVANE', 'TYRES', '#f0b428', '#17141c', '#fff0c0'],
     ['NOMI', 'MOTOR', '#f1e9da', '#e2501c', '#2a5fa8'], ['OKTAVIN', '98', '#1c3fa8', '#fff4d8', '#38d8ff'],
-    ['MARELLE', 'WATCHES', '#12151d', '#f0dcae', '#8c6a3c'], ['ZUNDAR', 'PLUGS', '#0f8f86', '#fff6d0', '#063c44'],
+    ['FELDORA', 'WATCHES', '#12151d', '#f0dcae', '#8c6a3c'], ['ZUNDAR', 'PLUGS', '#0f8f86', '#fff6d0', '#063c44'],
     ['KORDA', '99.9 FM', '#7a2bb0', '#ffe0f4', '#ff4aa0'], ['TESSARO', 'MOTORI', '#b01524', '#fdf0da', '#4a0812'],
   ];
   list.forEach(([name, line, back, ink, third], i) => {

@@ -167,7 +167,7 @@ const boutiques: readonly Front[] = [
     dummy(b, 304, '#d49a2c', true);
     guest(b, 190, 104, '#3c1c2e');
     frames(b, [84, 156, 226], undefined, [160, 66]);
-    board(b, 'MIRELLA', '#ff5aa0', 'rgb(26,12,22)');
+    board(b, 'ЛЮСИНДА', '#ff5aa0', 'rgb(26,12,22)');
   },
   (b) => {
     // Watches and rings: dark velvet, small islands of light.
@@ -180,7 +180,7 @@ const boutiques: readonly Front[] = [
     }
     guest(b, 176, 106, '#16141f', 0.1);
     frames(b, [92, 148, 204, 264], 'rgb(120,92,46)', [150, 52]);
-    board(b, 'MARELLE', '#ffd79a', 'rgb(16,16,26)');
+    board(b, 'FELDORA', '#ffd79a', 'rgb(16,16,26)');
   },
   (b) => {
     // Trainers on glass shelves and a wall that is one big screen.
@@ -195,7 +195,7 @@ const boutiques: readonly Front[] = [
     }
     guest(b, 160, 102, '#22303c');
     frames(b, [148, 190], undefined, [150, 42]);
-    board(b, 'NOVA SPORT', '#eaf8ff', 'rgb(18,52,120)', 'box');
+    board(b, 'СПОРТТОВАРЫ', '#eaf8ff', 'rgb(18,52,120)', 'box');
   },
   (b) => {
     // Records and posters under violet light.
@@ -386,7 +386,7 @@ const lobbies: readonly Front[] = [
     guest(b, 236, 104, '#2a2430', 0.18);
     spots(b, [96, 196, 262], '#fff0d0');
     frames(b, [118, 184, 280], 'rgb(214,204,188)');
-    board(b, 'LAGUNA', '#7af0ff', 'rgb(22,40,48)');
+    board(b, 'КОРАЛЛ', '#7af0ff', 'rgb(22,40,48)');
   },
   (b) => {
     // Piano bar in blue and gold.
