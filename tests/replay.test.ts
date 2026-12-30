@@ -182,12 +182,15 @@ it('no tripod stands with a sign in front of the lens, even one the sight line j
     return sightLine(world)({ x: 0, y: 1.7, z: 0, s: 0, lateral: 0 }, 0, 0.9, 60);
   };
   expect(look('plates', 0, 2)).toBe(false);
-  expect(look('plates', 0.9, 2)).toBe(false);
-  expect(look('plates', -0.9, 5)).toBe(false);
-  // Out of the way, or far enough to be small.
-  expect(look('plates', 2.4, 2)).toBe(true);
-  expect(look('plates', 0.9, 20)).toBe(true);
-  expect(look('rail', 0.9, 2)).toBe(true);
+  expect(look('plates', 0.6, 5)).toBe(false);
+  // 14 m from a long lens a sign takes a quarter of the picture.
+  expect(look('plates', -1.7, 14)).toBe(false);
+  expect(look('plates', 1.7, 14)).toBe(false);
+  // Outside of the picture, or so far away that it is small.
+  expect(look('plates', 1.4, 2)).toBe(true);
+  expect(look('plates', -3, 14)).toBe(true);
+  expect(look('plates', 2, 40)).toBe(true);
+  expect(look('rail', 0.9, 14)).toBe(true);
 });
 
 describe('operator', () => {

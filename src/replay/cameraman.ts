@@ -196,28 +196,32 @@ function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { b
   camera.fov = kind === 'nose' ? 52 : 58;
 }
 
-/** Half of the picture right in front of the lens that has to be free of signs, m, and how far that matters. */
-const ELBOW = 0.7, NEAR_SIGN = 9;
+/**
+ * Half of the picture that no sign may reach into, m around the car: the operator frames about 12 m, or more when his
+ * longest lens is too short for the distance. Only the first part of the way counts: further on a sign is small.
+ */
+const halfFrame = (distance: number): number => Math.max(5.4, distance * 0.1);
+const FRONT = 0.4;
 
 /**
  * Looks through the world as it is drawn: land, trees, rails and whatever else stands there. Signs stand on the same
- * line behind the rail as the tripods: one that is not in the way of the line itself can still fill the picture.
+ * line behind the rail as the tripods: one that is not in the way of the car itself can still fill half of the picture.
  */
 export function sightLine(world: Object3D): Sees {
   const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(), aside = new Vector3(), signs = world.getObjectByName('plates');
   return (spot, x, y, z) => {
     from.set(spot.x, spot.y, spot.z);
     dir.set(x, y, z).sub(from);
-    const d = dir.length();
-    dir.divideScalar(d);
+    const d = dir.length(), flat = Math.hypot(dir.x, dir.z) || 1;
     ray.near = 0;
-    ray.far = Math.min(NEAR_SIGN, d);
+    ray.far = d * FRONT;
     if (signs)
-      for (const k of [ELBOW, -ELBOW]) {
-        ray.set(aside.set(from.x + dir.z * k, from.y, from.z - dir.x * k), dir);
+      for (const share of [-1, -0.5, 0.5, 1]) {
+        const k = (share * halfFrame(d)) / flat;
+        ray.set(from, aside.set(dir.x + dir.z * k, dir.y, dir.z - dir.x * k).normalize());
         if (ray.intersectObject(signs, true).length) return false;
       }
-    ray.set(from, dir);
+    ray.set(from, dir.divideScalar(d));
     ray.near = 0.5;
     ray.far = d - 1.2;
     return ray.intersectObject(world, true).length === 0;
