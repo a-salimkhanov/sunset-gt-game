@@ -68,6 +68,8 @@ export class Session {
       this.prev.push(makeCarState());
       this.curr.push(makeCarState());
       this.toGrid(index);
+      // A driver may come from an earlier session.
+      entry.driver.reset?.();
     });
     this.race = rules ? new Race(rules, track.length, this.participants) : null;
   }
@@ -125,6 +127,8 @@ export class Session {
       if (i === 11) this.placeAt(index, s, 0);
     }
     entry.driver.reset?.();
+    // His race is over: he goes on cooling down.
+    if (this.race?.finished(index)) entry.driver.finish?.();
   }
 
   /** Call after teleporting a car so the renderer does not blend across the jump. */

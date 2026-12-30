@@ -22,9 +22,9 @@ export class Other {
   speed = 0;
   /** Speed change he shows right now, m/s². */
   accel = 0;
-  /** Bumper to bumper and side to side at contact, m: half lengths and half widths of both cars. */
-  readonly long: number;
-  readonly wide: number;
+  /** Bumper to bumper and side to side at contact, m: the reach of both cars along and across the road. */
+  long: number;
+  wide: number;
   near = false;
   /** 1 when he follows the swing of the racing line, 0 when he keeps to his lane. Learned by watching. */
   habit = 1;
@@ -40,7 +40,7 @@ export class Other {
   readonly lo = new Float64Array(STEPS);
   readonly hi = new Float64Array(STEPS);
 
-  constructor(readonly car: Vehicle, me: CarSpec) {
+  constructor(readonly car: Vehicle, private readonly me: CarSpec) {
     this.long = (car.spec.body.length + me.body.length) / 2;
     this.wide = (car.spec.body.width + me.body.width) / 2;
   }
@@ -52,6 +52,12 @@ export class Other {
     this.lateral = car.ground.lateral;
     // Along the lap: a car sliding sideways or facing the wrong way is judged by where it goes.
     this.speed = car.vel.z * car.ground.leftX - car.vel.x * car.ground.leftZ;
+    // Standing across the road he takes up more of it than his width.
+    const { length, width } = car.spec.body;
+    const turned = clamp((Math.abs(car.fwd.x * car.ground.leftX + car.fwd.z * car.ground.leftZ) - 0.1) / 0.9, 0, 1);
+    const straight = Math.sqrt(1 - turned * turned);
+    this.long = (straight * length + turned * width + this.me.body.length) / 2;
+    this.wide = (straight * width + turned * length + this.me.body.width) / 2;
     const v = Math.max(0, me.speed);
     this.near = this.along > -BEHIND && this.along < 45 + (v * v) / 13;
   }
@@ -136,7 +142,7 @@ export class Tactics {
   }
 
   see(me: Vehicle, cars: readonly Vehicle[]): void {
-    if (this.others.length !== cars.length - 1) {
+    if (this.others.length !== cars.length - 1 || this.others.some((o) => cars[o.car.index] !== o.car)) {
       this.urge = 0;
       this.others.length = 0;
       for (const c of cars) if (c !== me) this.others.push(new Other(c, this.spec));

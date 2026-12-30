@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
+import { Autopilot } from '../../src/ai/autopilot';
 import { createRivals } from '../../src/ai/rivals';
 import { CARS, carById } from '../../src/data/cars';
 import { Session } from '../../src/game/session';
-import { Dawdler, line, runRace, track } from '../helpers';
+import { DEG, Dawdler, line, runRace, track } from '../helpers';
 
 it.each([
   [14, 1],
@@ -25,6 +26,27 @@ it.each([
   expect(Math.max(0, ...mine.map((c) => c.speed))).toBeLessThan(3);
   // They come round again later and still see him.
   expect(race.progress(s.participants[race.standings[0].index]) - race.progress(s.participants[0])).toBeGreaterThan(1000);
+});
+
+it('a car standing at any angle anywhere on the road is seen for what it is', () => {
+  const spec = carById('vela');
+  let worst = 0, hits = 0;
+  for (const s0 of [250, 700, 1150, 1700, 2450, 3050, 3650]) for (const lateral of [-2, 0, 2]) for (const yaw of [0, 45, 90]) {
+    const s = new Session(track, line, [{ spec, driver: { drive: (car) => void (car.controls.brake = 1) } }, { spec, driver: new Autopilot(line, spec, 0.88) }]);
+    const p = { x: 0, y: 0, z: 0 };
+    track.point(s0, lateral, p);
+    s.participants[0].car.place(track, p.x, p.z, track.yawAt(s0) + yaw / DEG, s0);
+    const [, { car, entry }] = s.participants;
+    s.placeAt(1, track.wrap(s0 - 220), line.offsetAt(s0 - 220));
+    car.launchAt((entry.driver as Autopilot).plan.at(s0 - 220) * 0.95);
+    for (let i = 0; i < 120 * 12; i++) {
+      s.step();
+      for (const e of s.events) if (e.type === 'impact' && e.with === 'car') [hits, worst] = [hits + 1, Math.max(worst, e.speed)];
+    }
+    expect(track.delta(s0, car.ground.s), `s ${s0} lateral ${lateral} yaw ${yaw}`).toBeGreaterThan(-40);
+  }
+  expect(worst).toBeLessThan(8);
+  expect(hits).toBeLessThan(8);
 });
 
 it('a player parked across the road does not stop the race', () => {

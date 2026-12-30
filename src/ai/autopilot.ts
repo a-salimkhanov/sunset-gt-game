@@ -225,7 +225,7 @@ export class Autopilot implements Driver {
       let y = clamp(there + this.asideAhead, -edge, edge);
       // Far from his path he works his way back instead of swerving, on the grass more gently still.
       const err = lateral - aim;
-      const shift = ((car.wheels.some((w) => w.surface === Surface.Grass) ? 0.6 : 1.2) * DRIFT * ahead) / Math.max(v, 8);
+      const shift = ((car.wheels.some((w) => w.surface === Surface.Grass) ? 0.6 : 1.2) * DRIFT * ahead) / Math.max(v, 4);
       if (Math.abs(err) > shift) y += err - Math.sign(err) * shift;
       this.target.x = sampleAt(line, track.px, s + ahead) + sampleAt(line, track.tz, s + ahead) * y;
       this.target.z = sampleAt(line, track.pz, s + ahead) - sampleAt(line, track.tx, s + ahead) * y;
@@ -315,7 +315,8 @@ export class Autopilot implements Driver {
         const clear = now / DRIFT;
         if (gap > (v - his) * clear * 1.2 + 0.5) continue;
       }
-      const keep = this.tactics.headway(v) * 0.6;
+      // Squeezing past somebody who stands still takes less than following him.
+      const keep = this.tactics.headway(v) * (his < 0.5 && later <= 0 ? 0.25 : 0.6);
       const spare = gap - keep;
       const soft = 5.5 + 1.5 * this.tactics.nerve;
       limit = Math.min(limit, spare > 0 ? his + Math.sqrt(2 * soft * spare) * 0.8 : Math.max(0, his + spare * 0.8));

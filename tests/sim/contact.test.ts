@@ -10,8 +10,8 @@ import { DEG } from '../helpers';
 
 type Start = [id: string, x: number, z: number, yaw: number, speed: number];
 
-function field(list: Start[], wall = Infinity): World {
-  const ground = new PlaneGround(0, Surface.Asphalt, wall);
+function field(list: Start[], wall = Infinity, grade = 0): World {
+  const ground = new PlaneGround(grade, Surface.Asphalt, wall);
   const world = new World(ground);
   for (const [id, x, z, yaw, v] of list) {
     const car = world.addCar(carById(id));
@@ -51,6 +51,56 @@ describe('contacts between cars', () => {
     // Only air and rolling drag take momentum away.
     expect(momentum(world.cars)).toBeGreaterThan(before * 0.97);
     expect(momentum(world.cars)).toBeLessThan(before);
+  });
+
+  it('a blow passed on by a car that was touching already is reported for the last one too', () => {
+    const world = field([['vela', 0, -16, 0, 34], ['vela', 0, 0, 0, 20], ['vela', 0, 4.42, 0, 20]]);
+    const [, b, c] = world.cars;
+    let last = c.speed, jolt = 0;
+    const reported = new Set<number>();
+    for (let i = 0; i < 240; i++) {
+      b.controls.throttle = 1;
+      world.step();
+      jolt = Math.max(jolt, c.speed - last);
+      last = c.speed;
+      for (const e of crashes(world)) if (e.speed > 1.5) reported.add(e.car);
+    }
+    expect(jolt).toBeGreaterThan(1.5);
+    expect([...reported].sort()).toEqual([0, 1, 2]);
+  });
+
+  it.each([-0.08, 0.08])('a hard hit on a slope of %f keeps both cars on the road', (grade) => {
+    const world = field([['vela', 0, 0, 0, 45], ['vela', 0.2, 12, 0, 0]], Infinity, grade);
+    let hits = 0;
+    for (let i = 0; i < 180; i++) {
+      world.step();
+      hits += crashes(world).length;
+      for (const car of world.cars) {
+        expect(car.pos.y - car.ground.height).toBeLessThan(car.spec.cgHeight + 0.12);
+        expect(car.wheels.some((w) => w.contact)).toBe(true);
+      }
+    }
+    expect(hits).toBeGreaterThan(0);
+  });
+
+  it('a car put back on the road remembers nothing of the slide before', () => {
+    const world = field([['vela', 0, 0, 0, 25]]);
+    const [car] = world.cars;
+    let open = 0;
+    const count = (): void => world.events.forEach((e) => (open += e.type === 'skidStart' ? 1 : e.type === 'skidEnd' ? -1 : 0));
+    for (let i = 0; i < 120; i++) {
+      car.controls.handbrake = 1;
+      car.controls.steer = 0.6;
+      world.step();
+      count();
+    }
+    expect(open).toBeGreaterThan(0);
+    car.place(world.ground, 0, 0, 0);
+    expect(car.wheels.every((w) => w.slide === 0 && w.contact && w.surface === Surface.Asphalt)).toBe(true);
+    world.step();
+    count();
+    expect(open).toBe(0);
+    expect(world.events.some((e) => e.type === 'surface')).toBe(false);
   });
 
   it('a heavy car moves a light one more than the other way round', () => {

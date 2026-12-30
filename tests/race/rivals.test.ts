@@ -44,6 +44,17 @@ describe('createRivals', () => {
     expect(field(1, { pool }).every((r) => pool.includes(r.spec))).toBe(true);
   });
 
+  it('copes with odd events: a crowd, one car for all, no car at all', () => {
+    for (const [count, pool] of [[30, CARS], [14, [carById('vela')]], [3, []]] as const) {
+      const f = field(1, { count, pool });
+      expect(f.length).toBe(count);
+      for (const r of f) {
+        expect(r.name).toBeTruthy();
+        expect(r.paint).toMatch(/^#/);
+      }
+    }
+  });
+
   it('harder rivals lap clearly faster', () => {
     const pool = [carById('vela')];
     const lap = (difficulty: number): number => {

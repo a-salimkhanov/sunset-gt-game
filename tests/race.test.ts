@@ -95,6 +95,38 @@ it('restart runs the same race again, step for step', () => {
   expect(trace()).toEqual(first);
 });
 
+it('sent back to the grid on lap two, a car keeps its lap and its place in the table makes sense', () => {
+  const s = start(2, 3, 2);
+  const race = s.race!;
+  const [p] = s.participants;
+  for (let i = 0; i < 120 * 200 && (p.laps.laps < 1 || p.car.ground.s < 300); i++) s.step();
+  s.toGrid(0);
+  s.step();
+  const st = race.standings.find((x) => x.index === 0)!;
+  expect(race.progress(p)).toBeGreaterThan(track.length - 80);
+  expect(race.progress(p)).toBeLessThan(track.length);
+  expect(st.position).toBe(4);
+  expect(st.gap).toBeLessThan(30);
+  runRace(s, 200);
+  expect(race.complete).toBe(true);
+  const table = race.results();
+  expect(table.find((r) => r.index === 0)!.gap).toBeLessThan(40);
+});
+
+it('the same drivers can race again in another session', () => {
+  const rivals = createRivals({ line, player, pool: CARS, count: 3, difficulty: 0.5, seed: 6 });
+  const once = (): number[] => {
+    const s = new Session(track, line, [{ spec: player, driver: new Autopilot(line, player), grid: 3 }, ...rivals], { laps: 1, countdown: 1 });
+    runRace(s, 200);
+    // One of them ends up in trouble after the flag: he must not start racing again.
+    s.recover(2);
+    for (let i = 0; i < 120 * 40; i++) s.step();
+    expect(s.participants[2].car.speed).toBeLessThan(0.85 * rivals[1].driver.plan.at(s.participants[2].car.ground.s));
+    return s.race!.results().map((r) => r.time);
+  };
+  expect(once()).toEqual(once());
+});
+
 it('no lap for rolling back over the line and driving over it again', () => {
   const s = new Session(track, line, [{ spec: player, driver: { drive: (car) => void (car.controls.throttle = 0) } }], { laps: 2, countdown: 0 });
   const [p] = s.participants;

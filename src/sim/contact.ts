@@ -1,4 +1,4 @@
-import { clamp, setV, smoothstep, v3 } from '../core/math';
+import { clamp, cross, normalize, setV, smoothstep, v3, type Vec3 } from '../core/math';
 import type { EmitEvent } from './types';
 import type { Vehicle } from './vehicle';
 
@@ -32,7 +32,7 @@ const makeHull = (): Hull => ({
 interface Contact {
   a: Vehicle;
   b: Vehicle;
-  /** Contact point relative to each centre of mass, horizontal. */
+  /** Contact point relative to each centre of mass, in the plane of the road. */
   readonly ra: { x: number; y: number; z: number };
   readonly rb: { x: number; y: number; z: number };
   /** From a to b. */
@@ -47,8 +47,16 @@ interface Contact {
   jt: number;
 }
 
+/** Up direction of the road under a pair. */
+const road = v3();
 const va = v3();
 const vb = v3();
+
+/** Wheels on or near the road, whatever way up. */
+const grounded = (car: Vehicle): boolean => car.pos.y - car.ground.height < car.spec.cgHeight + 0.5;
+
+/** Lifts a horizontal vector into the plane of the road. */
+const onRoad = (out: Vec3, x: number, z: number): Vec3 => setV(out, x, -(road.x * x + road.z * z) / road.y, z);
 
 function outline(car: Vehicle, out: Hull): void {
   const b = car.spec.body;
@@ -98,8 +106,8 @@ function separation(p: Hull, q: Hull): { depth: number; edge: number } {
 
 /**
  * Car against car. Bodies are upright prisms, so a hit pushes, slows and turns the cars but
- * never throws them into the air; impulses act at the height of the centre of mass, like those of
- * the barriers. All contacts of a step are solved together, which keeps a pile-up calm.
+ * never throws them into the air; impulses act along the road at the height of the centre of mass,
+ * like those of the barriers. All contacts of a step are solved together, which keeps a pile-up calm.
  */
 export class CarContacts {
   private readonly hulls: Hull[] = [];
@@ -169,16 +177,22 @@ export class CarContacts {
     }
 
     const sign = flip ? -1 : 1;
+    // On a slope the push follows the slope, or the car behind would fly off the top of the hit.
+    if (grounded(a) && grounded(b)) {
+      const g = a.ground.normal, h = b.ground.normal;
+      const l = Math.hypot(g.x + h.x, g.y + h.y, g.z + h.z);
+      setV(road, (g.x + h.x) / l, (g.y + h.y) / l, (g.z + h.z) / l);
+    } else setV(road, 0, 1, 0);
     for (let i = 0; i < found; i++) {
       if (this.pool.length <= count)
         this.pool.push({ a, b, ra: v3(), rb: v3(), n: v3(), t: v3(), mass: 0, massT: 0, target: 0, closing: 0, j: 0, jt: 0 });
       const c = this.pool[count++];
       c.a = a;
       c.b = b;
-      setV(c.ra, pts[i * 2] - a.pos.x, 0, pts[i * 2 + 1] - a.pos.z);
-      setV(c.rb, pts[i * 2] - b.pos.x, 0, pts[i * 2 + 1] - b.pos.z);
-      setV(c.n, nx * sign, 0, nz * sign);
-      setV(c.t, nz * sign, 0, -nx * sign);
+      onRoad(c.ra, pts[i * 2] - a.pos.x, pts[i * 2 + 1] - a.pos.z);
+      onRoad(c.rb, pts[i * 2] - b.pos.x, pts[i * 2 + 1] - b.pos.z);
+      normalize(onRoad(c.n, nx * sign, nz * sign));
+      cross(c.t, road, c.n);
       c.mass = 1 / (a.inverseMassAt(c.ra, c.n) + b.inverseMassAt(c.rb, c.n));
       c.massT = 1 / (a.inverseMassAt(c.ra, c.t) + b.inverseMassAt(c.rb, c.t));
       const vn = this.relative(c, c.n);
@@ -228,7 +242,10 @@ export class CarContacts {
       // The two points of one pair are neighbours in the list and make one event per car.
       const next = i + 1 < count && this.pool[i + 1].a === c.a && this.pool[i + 1].b === c.b ? this.pool[i + 1] : null;
       const impulse = c.j + (next?.j ?? 0);
-      const speed = Math.max(c.closing, next?.closing ?? 0);
+      const closing = Math.max(c.closing, next?.closing ?? 0);
+      // A blow handed on by a car that was touching already comes without any closing speed.
+      const passed = impulse * (1 / c.a.spec.mass + 1 / c.b.spec.mass);
+      const speed = passed > closing * 1.2 ? passed : closing;
       const at = next && next.j > c.j ? next : c;
       if (impulse > 0 && speed > 0.6) {
         const x = at.a.pos.x + at.ra.x, y = (at.a.pos.y + at.b.pos.y) / 2, z = at.a.pos.z + at.ra.z;

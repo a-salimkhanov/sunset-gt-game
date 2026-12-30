@@ -81,17 +81,22 @@ export class Race {
     this.countdown = this.rules.countdown;
     this.phase = this.countdown > 0 ? 'grid' : 'racing';
     this.time = 0;
-    for (const p of this.participants) this.regrid(p.index);
     this.standings = this.participants.map((p) => ({ index: p.index, position: p.index + 1, lap: 1, gap: 0, interval: 0, finish: null, bestLap: null }));
+    for (const p of this.participants) this.regrid(p.index);
+    this.marks.fill(0);
     this.rank();
   }
 
-  /** The car was put on its grid slot: it starts from there again. */
+  /** The car was put on its grid slot. The laps it has completed count, the one it was on starts again. */
   regrid(index: number): void {
-    const { s } = this.participants[index].car.ground;
-    this.last[index] = s;
-    this.covered[index] = this.toLine(s);
-    this.marks[index] = 0;
+    const { car, laps } = this.participants[index];
+    this.last[index] = car.ground.s;
+    if (this.standings.find((st) => st.index === index)?.finish == null) this.covered[index] = laps.laps * this.trackLength + this.toLine(car.ground.s);
+  }
+
+  /** Whether this car has taken the flag. */
+  finished(index: number): boolean {
+    return this.standings.some((st) => st.index === index && st.finish !== null);
   }
 
   /** Metres covered since the line was crossed for the first time; negative on the grid. */

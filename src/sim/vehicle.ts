@@ -181,10 +181,14 @@ export class Vehicle {
     setV(this.angVel, 0, 0, 0);
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
-      w.omega = w.slipX = w.slipY = w.steer = w.travel = 0;
+      w.omega = w.spin = w.slipX = w.slipY = w.steer = w.travel = 0;
+      w.load = w.fx = w.fy = w.rho = w.slide = w.slipSpeed = 0;
       w.abs = 1;
-      w.skidding = false;
-      this.wheelGround[i].s = g.s;
+      // `skidding` stays: the next step sees no slide and reports the end of the skid.
+      const hub = this.localToWorld(this.tmp, w.x, w.y, w.z);
+      ground.sample(hub.x, hub.z, g.s, this.wheelGround[i]);
+      w.surface = this.wheelGround[i].surface;
+      w.contact = true;
     }
     this.gear = 1;
     this.shiftTimer = 0;
