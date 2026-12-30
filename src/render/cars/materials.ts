@@ -136,10 +136,11 @@ function patch(shader: WebGLProgramParametersWithUniforms, uniforms: Uniforms, g
     .replace('return PI * envMapColor.rgb * envMapIntensity;', 'return PI * envMapColor.rgb * envMapIntensity * 0.5;')
     .replace(/(vec3 getIBLRadiance\([\s\S]*?)return envMapColor\.rgb \* envMapIntensity;/, '$1return envMapColor.rgb * envMapIntensity * ( 2.0 * vSurf.z ) * surroundings( reflectVec ) + streetLights( reflectVec ) * vSurf.z;');
   if (!env.includes('surroundings(')) console.warn('three.js changed its environment chunk: cars lose moving reflections');
+  // The hemisphere light is in both halves here: what the paint scatters and what it mirrors.
   const lights = `${ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
     'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= uSunVis * uLamp;',
-  )}\n#if defined( RE_IndirectDiffuse )\n\tirradiance *= uAround;\n#endif`;
+  )}\n#if defined( RE_IndirectDiffuse )\n\tirradiance *= uAround;\n#endif\n#if defined( RE_IndirectSpecular )\n\tradiance *= uAround;\n#endif`;
   fs = replace(fs, '#include <common>', `#include <common>${FRAGMENT_HEAD}`);
   fs = replace(fs, '#include <envmap_physical_pars_fragment>', env);
   fs = replace(fs, '#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;');
