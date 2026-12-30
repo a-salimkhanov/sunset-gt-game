@@ -7,38 +7,38 @@
   "model": "ostra.glb",
   "paint": "#23262b",
   "mass": 1580,
-  "frontWeight": 0.53,
+  "frontWeight": 0.55,
   "wheelbase": 2.78,
-  "cgHeight": 0.49,
-  "inertia": { "pitch": 2551, "yaw": 2861, "roll": 657 },
+  "cgHeight": 0.52,
+  "inertia": { "pitch": 3100, "yaw": 3900, "roll": 760 },
   "body": { "length": 4.8, "width": 1.86, "height": 1.34, "clearance": 0.13, "centerZ": 0.0 },
   "suspension": {
-    "front": { "track": 1.56, "springRate": 38500.0, "bump": 2900.0, "rebound": 4600.0, "antiRoll": 23600.0, "bumpTravel": 0.075 },
-    "rear": { "track": 1.56, "springRate": 36200.0, "bump": 2700.0, "rebound": 4400.0, "antiRoll": 11600.0, "bumpTravel": 0.08 }
+    "front": { "track": 1.56, "springRate": 30000, "bump": 2400, "rebound": 3800, "antiRoll": 20000, "bumpTravel": 0.075 },
+    "rear": { "track": 1.56, "springRate": 26500, "bump": 2100, "rebound": 3500, "antiRoll": 4000, "bumpTravel": 0.08 }
   },
   "wheel": { "radius": 0.325, "width": 0.245, "inertia": 1.41 },
   "tires": {
-    "front": { "mu": 1.08, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.105, "peakSlipAngle": 0.14, "shape": 1.32, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 },
-    "rear": { "mu": 1.112, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.115, "peakSlipAngle": 0.145, "shape": 1.28, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 }
+    "front": { "mu": 1.08, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.105, "peakSlipAngle": 0.18, "shape": 1.32, "relaxLong": 0.16, "relaxLat": 0.55, "rollingResistance": 0.012 },
+    "rear": { "mu": 1.13, "longGrip": 0.925, "loadSensitivity": 0.12, "peakSlipRatio": 0.115, "peakSlipAngle": 0.17, "shape": 1.2, "relaxLong": 0.16, "relaxLat": 0.45, "rollingResistance": 0.012 }
   },
   "engine": {
-    "torque": [[900, 185], [1850, 289], [2750, 370], [3650, 412], [4400, 422], [5100, 416], [5850, 400], [6300, 379], [6650, 329], [7150, 192]],
+    "torque": [[800, 240], [1500, 350], [2300, 415], [3200, 445], [4000, 448], [4700, 440], [5300, 425], [5800, 411], [6200, 376], [6700, 260]],
     "idleRpm": 900,
-    "redlineRpm": 6400,
-    "limiterRpm": 6800,
+    "redlineRpm": 6100,
+    "limiterRpm": 6500,
     "inertia": 0.215,
     "brakingBase": 22.8,
     "brakingSlope": 8.9,
-    "turboLag": 0.05
+    "turboLag": 0
   },
-  "gearbox": { "ratios": [3.32, 1.97, 1.38, 1.06, 0.86, 0.72], "reverse": 3.3, "final": 3.3, "shiftTime": 0.22, "efficiency": 0.92, "clutchTorque": 717, "launchRpm": 2300 },
+  "gearbox": { "ratios": [3.15, 1.9, 1.32, 1.0, 0.74], "reverse": 3.3, "final": 3.25, "shiftTime": 0.27, "efficiency": 0.92, "clutchTorque": 717, "launchRpm": 2000 },
   "differential": {
     "front": { "preload": 0, "lockPower": 0, "lockCoast": 0 },
     "rear": { "preload": 70, "lockPower": 0.32, "lockCoast": 0.18 },
     "centerFront": 0,
     "center": { "preload": 0, "lockPower": 0, "lockCoast": 0 }
   },
-  "brakes": { "maxTorque": 7510.0, "frontBias": 0.66, "handbrakeTorque": 3790.0, "abs": true },
+  "brakes": { "maxTorque": 7200, "frontBias": 0.66, "handbrakeTorque": 3790, "abs": true },
   "steering": { "maxAngle": 0.66, "ackermann": 0.5 },
-  "aero": { "cdA": 0.7, "clAFront": 0.05, "clARear": 0.03 }
+  "aero": { "cdA": 0.74, "clAFront": 0.05, "clARear": 0.03 }
 }
