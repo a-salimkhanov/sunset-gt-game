@@ -87,7 +87,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   };
 
   const gloss = glossTexture();
-  const lit = <T extends Material>(m: T): T => litByCars(m, beams.uniforms);
+  const lit = <T extends Material>(m: T, upright = false): T => litByCars(m, beams.uniforms, upright);
   const lambert = (map: MeshLambertMaterial['map']): MeshLambertMaterial => lit(withBakedSun(new MeshLambertMaterial({ map, vertexColors: true })));
   const road = buildRoad(track, line, ROADSIDE, {
     asphalt: wetRoad(new MeshLambertMaterial({ map: asphaltTexture(), vertexColors: true }), gloss, mirror, wet.uniforms, beams.uniforms),
@@ -114,7 +114,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
       const m = o.material as Material;
       if (done.has(m)) return;
       done.add(m);
-      lit(m);
+      lit(m, g !== decals && g !== start);
     });
   group.add(road, decals, fences, signs, fans, start, buildBay(bayWater(gloss, mirror, wet.uniforms)));
 

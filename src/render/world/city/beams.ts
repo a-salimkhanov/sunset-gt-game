@@ -21,6 +21,11 @@ export const BEAM_LIGHT = /* glsl */ `
     vec2 q = ( p - beamBox.xy ) * beamBox.z;
     if ( max( abs( q.x ), abs( q.y ) ) > 0.5 ) return vec3( 0.0 );
     return texture2D( beams, q + 0.5 ).rgb * beamBox.w;
+  }
+  // Tarmac needs all of it. A pale wall right in front of the lamps would only turn into a white hole.
+  vec3 beamOnWall( vec2 p ) {
+    vec3 b = beamAt( p );
+    return b / ( 1.0 + 0.3 * max( b.r, b.g ) );
   }`;
 
 /**
@@ -116,8 +121,8 @@ export class Beams {
   }
 }
 
-/** Adds the light of car lamps to a Lambert material that was patched already. */
-export function litByCars<T extends Material>(material: T, uniforms: BeamUniforms): T {
+/** Adds the light of car lamps to a Lambert material that was patched already. `upright`: a fence, a sign, a person, not the road. */
+export function litByCars<T extends Material>(material: T, uniforms: BeamUniforms, upright = false): T {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
@@ -134,8 +139,8 @@ export function litByCars<T extends Material>(material: T, uniforms: BeamUniform
 	}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vStreet;\n${BEAM_LIGHT}`)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directDiffuse += beamAt( vStreet.xz ) * diffuseColor.rgb;');
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n\treflectedLight.directDiffuse += ${upright ? 'beamOnWall' : 'beamAt'}( vStreet.xz ) * diffuseColor.rgb;`);
   };
-  material.customProgramCacheKey = () => `${key} beams`;
+  material.customProgramCacheKey = () => `${key} beams${upright ? ' upright' : ''}`;
   return material;
 }

@@ -213,7 +213,7 @@ const FRAGMENT = /* glsl */ `
     } else t = texture( skins, vec3( vTile, vSkin ) );
     vec3 light = vLight;
     #ifndef MIRROR
-      if ( vHigh < 5.0 ) light += beamAt( vPlace.xz ) * clamp( 1.15 - vHigh * 0.34, 0.0, 1.0 );
+      if ( vHigh < 5.0 ) light += beamOnWall( vPlace.xz ) * clamp( 1.15 - vHigh * 0.34, 0.0, 1.0 );
     #endif
     float own = t.a * vEmit;
     #ifdef MIRROR
