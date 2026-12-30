@@ -169,7 +169,7 @@ export class Cameraman {
 }
 
 /** Cameras screwed to the bodywork: position and target in the frame of the car, m from the ground and the middle of the wheelbase. */
-function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { body, cgHeight, wheelbase, frontWeight }: CarSpec): void {
+function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { body, cgHeight, lift = 0, wheelbase, frontWeight }: CarSpec): void {
   const mid = -wheelbase * (frontWeight - 0.5), half = body.width / 2, nose = body.centerZ + body.length / 2, end = body.centerZ - body.length / 2;
   // +X is left.
   if (kind === 'left' || kind === 'right') {
@@ -185,7 +185,7 @@ function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { b
   }
   q.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
   for (const p of [v, w]) {
-    p.y -= cgHeight;
+    p.y += lift - cgHeight;
     p.z += mid;
     p.applyQuaternion(q);
   }
