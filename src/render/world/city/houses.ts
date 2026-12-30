@@ -81,6 +81,8 @@ const STREETS: readonly Street[] = [
 
 const SHOP_LIGHT: readonly RGB[] = [lin('#ffdfe6'), lin('#ff9a58'), lin('#ffe0b0'), lin('#ffcf90')];
 const SHOP_H = 4.4;
+/** What moves in between shops of a kind. */
+const NEXT_DOOR = [1, 2, 1, 1];
 const WIDE_COLOUR: readonly RGB[] = [NEON.pink, NEON.cyan, NEON.white, NEON.violet, NEON.amber, NEON.lime, NEON.pink, NEON.red];
 const TALL_COLOUR: readonly RGB[] = [NEON.pink, NEON.red, NEON.amber, NEON.cyan, NEON.red, NEON.lime, lin('#38ff8e'), NEON.violet];
 
@@ -142,10 +144,18 @@ export function buildHouses(site: Site, houses: readonly House[]): void {
     f.quad([-x, base, -z], [-x, base, z], [-x, h, z], [-x, h, -z], face(d, 0.5));
     f.quad([x, base, -z], [-x, base, -z], [-x, h, -z], [x, h, -z], { ...face(w, 0.125), cuts: [1, 1] });
     if (shop) {
-      const v0 = 1 - (o.shop + 1) / 4, v1 = 1 - o.shop / 4, u = Math.floor(o.glow * 4) / 4;
-      const front = (len: number, k: number): Look => ({ skin: Skin.Shops, emit: 2.1, uv: [u + k, v0 + 0.004, u + k + Math.max(1, Math.round(len / 6)) / 4, v1 - 0.004], cuts: [Math.max(1, Math.round(len / 7)), 1] });
-      f.quad([-x, 0, z], [x, 0, z], [x, SHOP_H, z], [-x, SHOP_H, z], front(w, 0));
-      f.quad([x, 0, z], [x, 0, -z], [x, SHOP_H, -z], [x, SHOP_H, z], front(d, 0.25)).quad([-x, 0, -z], [-x, 0, z], [-x, SHOP_H, z], [-x, SHOP_H, -z], front(d, 0.5));
+      // Shop next to shop, every one of them somebody else's.
+      const row = (len: number, turn: number, at: (u: number) => [number, number]): void => {
+        const n = Math.max(1, Math.round(len / 6));
+        for (let k = 0; k < n; k++) {
+          const q = Math.floor(o.glow * 97) + k + turn, kind = q % 3 === 2 ? NEXT_DOOR[o.shop] : o.shop, cell = (q * 3 + (q >> 2)) % 4;
+          const u = (cell % 2) / 2, v = cell < 2 ? 0.5 : 0, [x0, z0] = at(k / n), [x1, z1] = at((k + 1) / n);
+          f.quad([x0, 0, z0], [x1, 0, z1], [x1, SHOP_H, z1], [x0, SHOP_H, z0], { skin: Skin.Shops + kind, emit: 1.45, uv: [u + 0.001, v + 0.001, u + 0.499, v + 0.499] });
+        }
+      };
+      row(w, 0, (u) => [-x + u * w, z]);
+      row(d, 1, (u) => [x, z - u * d]);
+      row(d, 2, (u) => [-x, -z + u * d]);
       f.box(0, SHOP_H, 0, w + 0.9, 0.5, d + 0.9, { tint: [tint[0] * 0.5, tint[1] * 0.5, tint[2] * 0.5] });
     }
     // Down to the land behind, which may be lower than the street.
@@ -154,14 +164,14 @@ export function buildHouses(site: Site, houses: readonly House[]): void {
     else roof(f, o);
 
     if (o.wide >= 0) {
-      const v1 = 1 - o.wide / 8, sw = Math.min(w * 0.8, 13), sh = sw / 8;
+      const v1 = 1 - o.wide / 8, sw = Math.min(w * 0.8, 15), sh = sw / 8;
       f.box(0, 5.0, z + 0.32, sw + 0.2, sh + 0.2, 0.3, { tint: [0.05, 0.05, 0.06] });
-      f.quad([-sw / 2, 5.1, z + 0.5], [sw / 2, 5.1, z + 0.5], [sw / 2, 5.1 + sh, z + 0.5], [-sw / 2, 5.1 + sh, z + 0.5], { skin: Skin.SignsWide, emit: 4.2, uv: [0, v1 - 0.125, 1, v1], flat: 0.15 });
+      f.quad([-sw / 2, 5.1, z + 0.5], [sw / 2, 5.1, z + 0.5], [sw / 2, 5.1 + sh, z + 0.5], [-sw / 2, 5.1 + sh, z + 0.5], { skin: Skin.SignsWide, emit: 1.9, uv: [0, v1 - 0.125, 1, v1], flat: 0.15 });
     }
     if (o.tall >= 0) {
       // Sticks out over the pavement, so it is read by those who drive along the street.
       const room = h - 6.5, sh = Math.min(room, 11.5), sw = sh / 8, sx = o.end * (x - 0.7), u = o.tall / 8, y0 = 6 + (room - sh) * 0.35;
-      const uv = [u, 0, u + 0.125, 1] as const, look: Look = { skin: Skin.SignsTall, emit: 4.4, uv, flat: 0.15 };
+      const uv = [u, 0, u + 0.125, 1] as const, look: Look = { skin: Skin.SignsTall, emit: 1.9, uv, flat: 0.15 };
       const near = z + 0.35, far = near + Math.max(1.25, sw);
       f.quad([sx + 0.13, y0, far], [sx + 0.13, y0, near], [sx + 0.13, y0 + sh, near], [sx + 0.13, y0 + sh, far], look);
       f.quad([sx - 0.13, y0, near], [sx - 0.13, y0, far], [sx - 0.13, y0 + sh, far], [sx - 0.13, y0 + sh, near], look);

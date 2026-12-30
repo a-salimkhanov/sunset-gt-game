@@ -8,7 +8,7 @@ import { TIME, withBakedSun, type Air } from '../materials';
 import { buildRoad, type Bake } from '../road';
 import { buildSigns } from '../signs';
 import { Eye, followingSun, shadowMover, stageOf, sunDirection, type WorldView } from '../stage';
-import { asphaltTexture, glossTexture, kerbTexture, peopleTexture, vergeTexture } from '../textures';
+import { asphaltTexture, glossTexture, kerbTexture, vergeTexture } from '../textures';
 import { cityAtlas } from './atlas';
 import { Beams, litByCars } from './beams';
 import { cityMaterials, mirrored, type Fabric } from './fabric';
@@ -19,6 +19,7 @@ import { ROADSIDE } from './layout';
 import { buildLines, buildPoles, placeLamps } from './lighting';
 import { WetMirror } from './mirror';
 import { HAZE, makeEnvironment, makeMirror, makeSky } from './sky';
+import { strollers } from './people';
 import { Site } from './site';
 import { bayWater, wetRoad } from './wet';
 
@@ -30,7 +31,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   const group = new Group();
   group.name = 'world';
   const glowDir = sunDirection(track.data.sun.azimuth, track.data.sun.elevation);
-  const air: Air = { sunDir: glowDir, fog: HAZE, grade: { dark: [0.90, 0.95, 1.16], light: [1.04, 1.0, 0.97] }, glare: 0, bloom: 0.16 };
+  const air: Air = { sunDir: glowDir, fog: HAZE, grade: { dark: [0.90, 0.95, 1.16], light: [1.04, 1.0, 0.97] }, glare: 0, bloom: 0.05 };
   const environment = makeEnvironment(renderer, glowDir), sky = makeSky(renderer, glowDir), mirror = makeMirror(renderer, glowDir);
 
   // First everything that shines, then everything it shines on.
@@ -73,7 +74,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   // Fences stand upright: light from the road side reaches them, and no shadow of the lamp.
   const onFence: Bake = (x, y, z) => {
     lamps.around(x, y, z, here);
-    return { sun: 0, r: here.r, g: here.g, b: here.b };
+    return { sun: 0, r: here.r * 0.7, g: here.g * 0.7, b: here.b * 0.7 };
   };
 
   const gloss = glossTexture();
@@ -86,7 +87,7 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
   }, onRoad, () => 1);
   const decals = buildDecals(track, line, ROADSIDE, onRoad), fences = buildBarriers(track, ROADSIDE, onFence);
   const signs = buildSigns(track, ROADSIDE, () => 0, undefined, (x, y, z, nx, ny, nz) => lamps.on(x, y, z, nx, ny, nz));
-  const fans = new Mesh(crowd.strip.build(), withBakedSun(new MeshLambertMaterial({ map: peopleTexture(), vertexColors: true, alphaTest: 0.5, side: DoubleSide }), { crowd: true }));
+  const fans = new Mesh(crowd.strip.build(), withBakedSun(new MeshLambertMaterial({ map: strollers(), vertexColors: true, alphaTest: 0.5, side: DoubleSide }), { crowd: true }));
   fans.name = 'crowd';
   fans.raycast = () => {};
   const zero = track.frameAt(0, makeFrame()), start = new Group();
@@ -115,9 +116,9 @@ export function buildCity(track: Track, line: RacingLine, renderer: WebGLRendere
     meet(car, out: StreetLight) {
       cars.push({ ...car });
       lamps.around(car.x, car.y + 0.6, car.z, here);
-      const { lamp: l, share } = here, k = 1 - 0.7 * share;
+      const { lamp: l, share } = here, k = 0.6 * (1 - 0.7 * share);
       out.around = [here.r * k, here.g * k, here.b * k];
-      const e = l ? share * (here.r + here.g + here.b) * 0.5 : 0;
+      const e = l ? share * (here.r + here.g + here.b) * 0.3 : 0;
       out.lamp = l ? [e * l.colour[0], e * l.colour[1], e * l.colour[2]] : [0, 0, 0];
       out.row = [8, 6, 31, 1];
       out.rowColour = l ? [...l.colour] : [1, 0.7, 0.4];

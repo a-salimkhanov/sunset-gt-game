@@ -38,7 +38,7 @@ export class Beams {
   private readonly quads: InstancedBufferGeometry;
 
   constructor() {
-    this.uniforms = { beams: { value: this.target.texture }, beamBox: { value: new Vector4(0, 0, 1 / SIDE, 3.2) } };
+    this.uniforms = { beams: { value: this.target.texture }, beamBox: { value: new Vector4(0, 0, 1 / SIDE, 6.5) } };
     const g = (this.quads = new InstancedBufferGeometry());
     // Two rectangles per car in its own frame, metres: x to the left, y ahead. z tells them apart.
     const rect = (x: number, y0: number, y1: number, k: number): number[] => [-x, y0, k, x, y0, k, x, y1, k, -x, y0, k, x, y1, k, -x, y1, k];

@@ -215,7 +215,12 @@ const FRAGMENT = /* glsl */ `
     #ifndef MIRROR
       if ( vHigh < 5.0 ) light += beamAt( vPlace.xz ) * clamp( 1.15 - vHigh * 0.34, 0.0, 1.0 );
     #endif
-    gl_FragColor = vec4( t.rgb * ( light + t.a * vEmit ), 1.0 );
+    float own = t.a * vEmit;
+    #ifdef MIRROR
+      // Neon is far brighter than a screen can show; the film of water only gives a part of it back.
+      if ( vSkin >= ${FIRST_LETTERED.toFixed(1)} ) own *= 2.2;
+    #endif
+    gl_FragColor = vec4( t.rgb * ( light + own ), 1.0 );
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;

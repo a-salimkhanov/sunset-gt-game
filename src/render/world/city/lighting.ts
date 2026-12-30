@@ -74,7 +74,7 @@ export function placeLamps(site: Site): Pole[] {
         }
         const x = b.x + b.inX * row.arm, z = b.z + b.inZ * row.arm, y = b.y + row.height;
         lamps.add(x, y - 0.1, z, row.colour, row.power, row.kind === 'mast' ? 92 : undefined);
-        glows.add(x, y - 0.12, z, row.kind === 'mast' ? 5 : row.kind === 'globe' ? 1.5 : row.kind === 'lantern' ? 1.6 : 2.3, row.colour, row.kind === 'mast' ? 1.5 : 1, b.y);
+        glows.add(x, y - 0.12, z, row.kind === 'mast' ? 5 : row.kind === 'globe' ? 1.5 : row.kind === 'lantern' ? 1.6 : 2.3, row.colour, row.kind === 'mast' ? 1.2 : row.kind === 'globe' ? 0.7 : 0.8, b.y);
       }
     }
   }
@@ -137,7 +137,7 @@ export function buildPoles(site: Site, poles: readonly Pole[]): void {
           if (Math.abs(u) > 1) continue;
           const paper = u === 0 || Math.abs(u) > 0.7 ? PAPER : ([1, 0.5, 0.2] as const);
           f.at(next[0], next[1], next[2], track.yawAt(p.s), p.y);
-          f.post(0, -0.62, 0, 0.17, 0.34, 0.2, 7, { tint: paper, flat: 2.6 }).post(0, -0.42, 0, 0.34, 0.34, 0.26, 7, { tint: paper, flat: 3.4 }).post(0, -0.16, 0, 0.34, 0.15, 0.2, 7, { tint: paper, flat: 2.6 });
+          f.post(0, -0.62, 0, 0.17, 0.34, 0.2, 7, { tint: paper, flat: 1.5 }).post(0, -0.42, 0, 0.34, 0.34, 0.26, 7, { tint: paper, flat: 1.9 }).post(0, -0.16, 0, 0.34, 0.15, 0.2, 7, { tint: paper, flat: 1.5 });
         }
         break;
       }
@@ -158,7 +158,7 @@ export function buildLines(site: Site): void {
       };
       const e = Math.min(len, d + 4);
       fabric.ground = track.py[Math.floor(s / track.ds) % track.count];
-      const look: Look = { tint: colour, flat: 2.6 };
+      const look: Look = { tint: colour, flat: 1.25 };
       const face = side > 0 ? [d, e] : [e, d];
       // A tube on the edge of the wall, seen from the road and from above.
       fabric.sheet(at(face[0], 0.02, 0.96), at(face[1], 0.02, 0.96), at(face[1], 0.05, 1.07), at(face[0], 0.05, 1.07), look);

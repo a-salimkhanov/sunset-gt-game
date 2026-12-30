@@ -15,7 +15,7 @@ const IRON: Look = { tint: [0.09, 0.09, 0.12] }, PALE: Look = { skin: Skin.Steel
 const RED: RGB = [1, 0.05, 0.03], CYAN: RGB = [0.05, 0.80, 1.0], PINK: RGB = [1.0, 0.05, 0.36], GOLD: RGB = [1.0, 0.60, 0.22], WHITE: RGB = [1.0, 0.95, 0.86];
 
 /** Row of the skin with long names. */
-const title = (row: number, emit = 3.4): Look => ({ skin: Skin.Titles, emit, flat: 0.12, uv: [0, 1 - (row + 1) / 8 + 0.004, 1, 1 - row / 8 - 0.004] });
+const title = (row: number, emit = 1.9): Look => ({ skin: Skin.Titles, emit, flat: 0.12, uv: [0, 1 - (row + 1) / 8 + 0.004, 1, 1 - row / 8 - 0.004] });
 
 /** Spectators: flat figures that face the road and cheer now and then. */
 export class Crowd {
@@ -25,7 +25,7 @@ export class Crowd {
   person(x: number, y: number, z: number, rx: number, rz: number, size = 1): void {
     const { rng, lamps } = this.site, u = Math.floor(rng() * PEOPLE) / PEOPLE, w = 0.45 * size, h = 1.82 * size;
     const [r, g, b] = lamps.on(x, y + 1.2, z, rz, 0.3, -rx), first = 4;
-    board(this.strip, x, y, z, rx * w, rz * w, h, [u, 0.5, u + 1 / PEOPLE, 1], Math.min(1.3, 0.12 + 0.4 * (r + g + b)), 0);
+    board(this.strip, x, y, z, rx * w, rz * w, h, [u, 0.5, u + 1 / PEOPLE, 1], Math.min(0.85, 0.08 + 0.26 * (r + g + b)), 0);
     const phase = rng();
     for (let k = 0; k < first; k++) this.strip.shine(phase, 0);
   }
@@ -75,7 +75,7 @@ const start: Plan = (site, crowd) => {
       fab.quad([bx, top, d0 - part / 2], [bx, top, d0 + part / 2], [0.8, top - 0.6, d0 + part / 2], [0.8, top - 0.6, d0 - part / 2], { tint: [0.2, 0.2, 0.24] });
       fab.quad([0.8, top - 0.75, d0 - part / 2], [0.8, top - 0.75, d0 + part / 2], [bx, top - 0.15, d0 + part / 2], [bx, top - 0.15, d0 - part / 2], { tint: [0.6, 0.6, 0.64], cuts: [3, 1] });
       // A line of light along the edge of the roof, adverts on the front wall.
-      fab.box(0.85, top - 0.95, d0, 0.12, 0.35, part, { tint: PINK, flat: 2.4 });
+      fab.box(0.85, top - 0.95, d0, 0.12, 0.35, part, { tint: PINK, flat: 1.35 });
       for (let i = 0; i < 4; i++) {
         const p = (k * 4 + i) % 8, u = (p % 2) / 2, v = 1 - (Math.floor(p / 2) + 1) / 4, z0 = d0 - part / 2 + i * 8 + 1, z1 = z0 + 6;
         fab.quad([0.14, -0.05, z1], [0.14, -0.05, z0], [0.14, 1.15, z0], [0.14, 1.15, z1], { skin: Skin.Posters, emit: 1.1, flat: 0.1, uv: [u + 0.01, v + 0.05, u + 0.49, v + 0.24] });
@@ -96,10 +96,10 @@ const start: Plan = (site, crowd) => {
       for (let y = 0; y < 8.6; y += 1.1) for (const b of [-0.4, 0.4]) fab.beam([x - 0.4, y, b], [x + 0.4, y + 1.1, b], 0.07, PALE);
     }
     fab.box(mx, 6.1, 0, w, 2.5, 0.7, { tint: [0.05, 0.05, 0.07] });
-    fab.box(mx, 8.75, 0, w + 0.9, 0.16, 0.95, { tint: PINK, flat: 2.6 }).box(mx, 5.9, 0, w + 0.9, 0.16, 0.95, { tint: CYAN, flat: 2.2 });
+    fab.box(mx, 8.75, 0, w + 0.9, 0.16, 0.95, { tint: PINK, flat: 1.35 }).box(mx, 5.9, 0, w + 0.9, 0.16, 0.95, { tint: CYAN, flat: 1.35 });
     const wide = w - 0.5, high = wide / 8;
-    fab.quad([mx + wide / 2, 6.25, -0.38], [mx - wide / 2, 6.25, -0.38], [mx - wide / 2, 6.25 + high, -0.38], [mx + wide / 2, 6.25 + high, -0.38], title(0, 3.8));
-    fab.quad([mx - wide / 2, 6.25, 0.38], [mx + wide / 2, 6.25, 0.38], [mx + wide / 2, 6.25 + high, 0.38], [mx - wide / 2, 6.25 + high, 0.38], title(4, 3.8));
+    fab.quad([mx + wide / 2, 6.25, -0.38], [mx - wide / 2, 6.25, -0.38], [mx - wide / 2, 6.25 + high, -0.38], [mx + wide / 2, 6.25 + high, -0.38], title(0));
+    fab.quad([mx - wide / 2, 6.25, 0.38], [mx + wide / 2, 6.25, 0.38], [mx + wide / 2, 6.25 + high, 0.38], [mx - wide / 2, 6.25 + high, 0.38], title(4));
   };
 };
 
@@ -115,7 +115,7 @@ const arches: Plan = (site) => {
     for (const { s, x, y, z, yaw, l, r, colour } of list) {
       const fab = site.at(s), mid = (l + r) / 2, half = (l - r) / 2;
       fab.at(x, y, z, yaw, y);
-      for (const [grow, up, t, look] of [[0, 0, 0.16, { tint: colour, flat: 2.8 }], [-0.7, -0.7, 0.09, { tint: [1, 0.85, 0.6], flat: 1.8 }]] as const) {
+      for (const [grow, up, t, look] of [[0, 0, 0.16, { tint: colour, flat: 1.35 }], [-0.7, -0.7, 0.09, { tint: [1, 0.85, 0.6], flat: 1.8 }]] as const) {
         let last: P3 | null = null;
         for (let k = 0; k <= 12; k++) {
           const a = (k / 12) * Math.PI, p: P3 = [mid + Math.cos(a) * (half + grow), 2.6 + Math.sin(a) ** 0.8 * (6.1 + up), 0];
@@ -145,14 +145,21 @@ const palms: Plan = (site) => {
       const bend = (t: number): P3 => [0, t * h, 0.9 * t * t];
       for (let k = 0; k < 4; k++) f.beam(bend(k / 4), bend((k + 1) / 4), 0.36 - k * 0.04, bark);
       const top = bend(1);
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * Math.PI * 2 + 0.3, c = Math.cos(a), n = Math.sin(a), r = 2.5 + (k % 3) * 0.4;
-        // Every leaf is a bent strip that can be seen from both sides.
-        const at = (u: number, w: number, d: number): P3 => [top[0] + c * u * r - n * w, top[1] + 0.35 + d, top[2] + n * u * r + c * w];
-        const leaf: Look = { tint: k % 2 ? [0.20, 0.42, 0.13] : [0.15, 0.34, 0.12] };
-        for (const [p, q, wp, wq, dp, dq] of [[0, 0.55, 0.16, 0.42, 0, 0.34], [0.55, 1, 0.42, 0.03, 0.34, -0.75]] as const) {
-          f.quad(at(p, -wp, dp), at(p, wp, dp), at(q, wq, dq), at(q, -wq, dq), leaf);
-          f.quad(at(p, wp, dp), at(p, -wp, dp), at(q, -wq, dq), at(q, wq, dq), leaf);
+      // Fronds rise, bend over and hang; each is folded along its middle.
+      for (let k = 0; k < 11; k++) {
+        const a = k * 2.4, c = Math.cos(a), n = Math.sin(a), young = k / 11, r = 3.1 - 0.7 * young;
+        const at = (u: number, wide: number, fold: number): P3 => {
+          const out = r * (u - 0.12 * u * u), up = 0.3 + (0.9 + 1.5 * young) * u - (2.7 - 0.6 * young) * u * u;
+          return [top[0] + c * out - n * wide, top[1] + up - fold, top[2] + n * out + c * wide];
+        };
+        const leaf: Look = { tint: k % 2 ? [0.24, 0.50, 0.17] : [0.17, 0.40, 0.15] };
+        const ribs = [[0, 0.05], [0.3, 0.34], [0.65, 0.30], [1, 0.02]] as const;
+        for (let i = 0; i + 1 < ribs.length; i++) {
+          const [u0, w0] = ribs[i], [u1, w1] = ribs[i + 1];
+          for (const m of [1, -1]) {
+            const p = [at(u0, 0, 0), at(u0, m * w0, w0 * 0.55), at(u1, m * w1, w1 * 0.55), at(u1, 0, 0)] as const;
+            f.quad(p[0], p[1], p[2], p[3], leaf).quad(p[1], p[0], p[3], p[2], leaf);
+          }
         }
       }
     }
@@ -280,7 +287,7 @@ const port: Plan = (site) => {
     for (const x of [gate.l, gate.r]) g.box(x, -0.4, 0, 0.5, 8, 0.5, PALE);
     g.box(m, 6.2, 0, w + 1, 2.4, 0.5, { tint: [0.06, 0.06, 0.08] });
     const wide = Math.min(w, 17), high = wide / 8;
-    g.quad([m + wide / 2, 6.35, -0.28], [m - wide / 2, 6.35, -0.28], [m - wide / 2, 6.35 + high, -0.28], [m + wide / 2, 6.35 + high, -0.28], title(2, 2.6));
+    g.quad([m + wide / 2, 6.35, -0.28], [m - wide / 2, 6.35, -0.28], [m - wide / 2, 6.35 + high, -0.28], [m + wide / 2, 6.35 + high, -0.28], title(2));
     for (let k = 0; k < 14; k++) g.box(gate.r + (k + 0.5) * (w / 14), 5.85, 0, w / 14, 0.3, 0.56, k % 2 ? { tint: [1, 0.6, 0.05], flat: 1.3 } : IRON);
   };
 };
@@ -312,7 +319,7 @@ const bridge: Plan = (site) => {
       fab.sheet(at(s0, -1, 0, 1.9), at(s1, -1, 0, 1.9), at(s1, -1, 0, -0.02), at(s0, -1, 0, -0.02), side);
       fab.sheet(at(s0, 1, 0, 1.9), at(s1, 1, 0, 1.9), at(s1, -1, 0, 1.9), at(s0, -1, 0, 1.9), under);
       // A band of light on the outside: the bridge is seen from half the lap.
-      const band: Look = { tint: CYAN, flat: 1.7 };
+      const band: Look = { tint: CYAN, flat: 1.35 };
       fab.sheet(at(s1, 1, 0.05, 0.75), at(s0, 1, 0.05, 0.75), at(s0, 1, 0.05, 0.5), at(s1, 1, 0.05, 0.5), band);
       fab.sheet(at(s0, -1, 0.05, 0.75), at(s1, -1, 0.05, 0.75), at(s1, -1, 0.05, 0.5), at(s0, -1, 0.05, 0.5), band);
       if (d % 42 === 0 && !PYLONS.some((q) => Math.abs(q - s0) < 26)) {
@@ -331,7 +338,7 @@ const bridge: Plan = (site) => {
         // Legs lean towards each other; light runs up from the deck and gets weaker.
         const lower: P3 = [m * foot, -y - 5, 0], deck: P3 = [m * foot, 6, 0], half: P3 = [m * foot * 0.72, 27, 0], high: P3 = [m * foot * 0.36, top, 0];
         fab.beam(lower, deck, 2.3, { tint: [0.30, 0.42, 0.55] }).beam(deck, half, 2.1, { tint: [0.36, 0.66, 0.86], flat: 0.75 }).beam(half, high, 1.8, { tint: [0.40, 0.46, 0.86], flat: 0.55 });
-        fab.beam([m * (foot - 1.2), 2, -1.2], [m * (foot * 0.36 - 0.9), top, -1.0], 0.2, { tint: CYAN, flat: 2.6 }).beam([m * (foot - 1.2), 2, 1.2], [m * (foot * 0.36 - 0.9), top, 1.0], 0.2, { tint: CYAN, flat: 2.6 });
+        fab.beam([m * (foot - 1.2), 2, -1.2], [m * (foot * 0.36 - 0.9), top, -1.0], 0.2, { tint: CYAN, flat: 1.35 }).beam([m * (foot - 1.2), 2, 1.2], [m * (foot * 0.36 - 0.9), top, 1.0], 0.2, { tint: CYAN, flat: 1.35 });
       }
       fab.box(0, 11.5, 0, foot * 1.86, 1.6, 1.7, { tint: [0.36, 0.60, 0.80], flat: 0.7 }).box(0, 36, 0, foot * 1.1, 1.4, 1.5, { tint: [0.4, 0.46, 0.86], flat: 0.55 }).box(0, top - 0.6, 0, foot * 0.9, 1.6, 2.2, { tint: [0.45, 0.5, 0.9], flat: 0.7 });
       for (const m of [1, -1])
@@ -390,7 +397,7 @@ const tunnel: Plan = (site) => {
       fab.sheet(place(b, rb, 5.4), place(a, ra, 5.4), place(a, ra + 1.6, 6.5), place(b, rb + 1.6, 6.5), tile(0.7));
       fab.sheet(place(a, la - 1.6, 6.5), place(b, lb - 1.6, 6.5), place(b, rb + 1.6, 6.5), place(a, ra + 1.6, 6.5), tile(0.42));
       for (const [y, c] of [[1.35, PINK], [4.9, CYAN]] as const) {
-        const line: Look = { tint: c, flat: 2.3 };
+        const line: Look = { tint: c, flat: 1.35 };
         fab.sheet(place(a, la - 0.05, y), place(b, lb - 0.05, y), place(b, lb - 0.05, y + 0.13), place(a, la - 0.05, y + 0.13), line);
         fab.sheet(place(b, rb + 0.05, y), place(a, ra + 0.05, y), place(a, ra + 0.05, y + 0.13), place(b, rb + 0.05, y + 0.13), line);
       }
@@ -398,7 +405,7 @@ const tunnel: Plan = (site) => {
 
       // The hotel above and beside it.
       const [tw, th] = SPAN[Skin.Hotel], front = (side: number): void => {
-        const look: Look = { skin: Skin.Hotel, tint: [0.86, 0.72, 0.60], emit: 1.5, uv: [(k * step) / tw, 0, ((k + 1) * step) / tw, (TALL - 5) / th], cuts: [1, 3] }, base: Look = { skin: Skin.Shops, emit: 1.8, uv: [k / 4, 0.004, (k + 1) / 4, 0.246] };
+        const look: Look = { skin: Skin.Hotel, tint: [0.86, 0.72, 0.60], emit: 1.5, uv: [(k * step) / tw, 0, ((k + 1) * step) / tw, (TALL - 5) / th], cuts: [1, 3] }, base: Look = { skin: Skin.Lobbies, emit: 1.45, uv: [(k % 2) / 2 + 0.001, (k >> 1) % 2 ? 0.001 : 0.501, (k % 2) / 2 + 0.499, (k >> 1) % 2 ? 0.499 : 0.999] };
         const p = side > 0 ? ([b, a] as const) : ([a, b] as const), y0 = -4;
         const q = (y: number): [P3, P3] => [place(p[0], side * DEEP, y), place(p[1], side * DEEP, y)];
         const [l0, r0] = q(y0), [l1, r1] = q(0), [l2, r2] = q(5), [l3, r3] = q(TALL);
@@ -429,13 +436,13 @@ const tunnel: Plan = (site) => {
       face(-DEEP, DEEP, 9.6, TALL, { skin: Skin.Hotel, tint: [0.86, 0.72, 0.60], emit: 1.5, uv: [0, 0, Math.round(((DEEP * 2) / tw) * 8) / 8, (TALL - 9.6) / th], cuts: [5, 3] });
       // A frame of neon around the mouth, the name above it.
       for (const [grow, c] of [[0.35, PINK], [0.95, CYAN]] as const) {
-        const t = 0.17, look: Look = { tint: c, flat: 3 };
+        const t = 0.17, look: Look = { tint: c, flat: 1.35 };
         face(la + grow, la + grow + t, 0, 6.6 + grow, look, 0.1);
         face(ra - grow - t, ra - grow, 0, 6.6 + grow, look, 0.1);
         face(ra - grow - t, la + grow + t, 6.6 + grow, 6.6 + grow + t, look, 0.1);
       }
       face(-13, 13, 10.4, 14.4, { tint: [0.03, 0.03, 0.05], flat: 1 }, 0.3);
-      face(-12.6, 12.6, 10.8, 13.95, title(1, 3.6), 0.4);
+      face(-12.6, 12.6, 10.8, 13.95, title(1), 0.4);
       fab.box(0, 9.4, out * 0.8, DEEP * 2 + 1, 0.5, 1.8, { tint: [0.9, 0.76, 0.6] }).box(0, TALL, 0, DEEP * 2 + 1.2, 0.9, 1.4, { tint: GOLD, flat: 0.9 });
       for (const x of [-19, 19]) fab.post(x, TALL, out * -4, 4, 4, 5, 8, { skin: Skin.Hotel, tint: [0.86, 0.72, 0.6], emit: 1.6, uv: [0, 0, 0.125, 0.25] }).post(x, TALL + 5, out * -4, 4.6, 0.2, 5.5, 8, { tint: [0.12, 0.30, 0.26], flat: 0.7 });
     }
