@@ -66,7 +66,8 @@ export class SpeedPlan {
     const v = new Float64Array(N);
     const power = wheelPower(spec);
     const traction = spec.layout === 'AWD' ? 0.62 : 0.42;
-    const pull = Float64Array.from(mus, (mu, i) => mu * GRAVITY * (track.gravel[i] > 0.5 ? dirtPull(spec, gravel) : traction));
+    const dirt = dirtPull(spec, gravel);
+    const pull = Float64Array.from(mus, (mu, i) => mu * GRAVITY * (track.gravel[i] > 0.5 ? dirt : traction));
     // Downforce adds grip with the square of the speed; lift takes some away.
     const press = airPress(spec);
 

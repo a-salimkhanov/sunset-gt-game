@@ -2,6 +2,7 @@ import { Color, CustomBlending, DataTexture, LinearFilter, LinearMipmapLinearFil
 import { makeRng } from '../../core/math';
 import type { StreetLight } from '../street';
 import { carAtlas } from './atlas';
+import { dress, liveryUniforms, paintLivery, type LiveryUniforms } from './livery';
 import { Kind } from './parts';
 
 /**
@@ -111,7 +112,7 @@ function replace(src: string, what: string, by: string): string {
 }
 
 /** Uniforms of one car, shared by its two materials. */
-interface Uniforms {
+interface Uniforms extends LiveryUniforms {
   uSunVis: { value: number };
   uPaint: { value: Color };
   uFinish: { value: Vector2 };
@@ -155,6 +156,7 @@ function patch(shader: WebGLProgramParametersWithUniforms, uniforms: Uniforms, g
 	gl_FragColor = vec4( totalSpecular + totalDiffuse * pane, pane );`);
   shader.vertexShader = vs;
   shader.fragmentShader = fs;
+  if (!glass) paintLivery(shader);
 }
 
 export class CarMaterials {
@@ -164,6 +166,7 @@ export class CarMaterials {
 
   constructor(paint: string, metallic: boolean, environment: Texture | null) {
     this.uniforms = {
+      ...liveryUniforms(paint),
       uSunVis: { value: 1 },
       uPaint: { value: new Color(paint) },
       uFinish: { value: new Vector2(metallic ? 0.27 : 0.17, metallic ? 0.42 : 0) },
@@ -187,6 +190,7 @@ export class CarMaterials {
   }
 
   setPaint(color: string, metallic: boolean): void {
+    dress(this.uniforms, color);
     this.uniforms.uPaint.value.set(color);
     this.uniforms.uFinish.value.set(metallic ? 0.27 : 0.17, metallic ? 0.42 : 0);
   }

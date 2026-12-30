@@ -4,7 +4,7 @@ import { peaks } from '../../career/measure';
 import { dressed } from '../../career/tune';
 import { load, save } from '../../core/storage';
 import { CARS } from '../../data/cars';
-import { TRACKS } from '../../data/tracks';
+import { TRACKS, trackById } from '../../data/tracks';
 import { formatTime } from '../../game/laps';
 import type { CarSpec } from '../../sim/spec';
 import { el, svg } from '../dom';
@@ -72,7 +72,7 @@ export class QuickScreen extends Screen {
     const { front, car, setup } = this;
     if (setup.race) return new QuickDrive(front, car, setup).begin();
     await front.app.goTo(setup.track);
-    await front.app.start(dressed(car, front.app.track.data));
+    await front.app.start(dressed(car, trackById(setup.track)));
   }
 
   /** Where and how: the track with its map, then one line per choice. */
