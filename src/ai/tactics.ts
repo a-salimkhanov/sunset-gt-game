@@ -32,10 +32,11 @@ export class Other {
   private lastY = 0;
   private lastV = 0;
   private drift = 0;
-  /** Guess per look-ahead step: distance ahead of where I am now, lateral position, speed. */
+  /** Guess per look-ahead step: distance ahead of where I am now, speed, and the strip of road he may be on. */
   readonly s = new Float64Array(STEPS);
-  readonly y = new Float64Array(STEPS);
   readonly v = new Float64Array(STEPS);
+  readonly lo = new Float64Array(STEPS);
+  readonly hi = new Float64Array(STEPS);
 
   constructor(readonly car: Vehicle, me: CarSpec) {
     this.long = (car.spec.body.length + me.body.length) / 2;
@@ -54,7 +55,7 @@ export class Other {
   }
 
   /** Call once per plan, `dt` seconds after the last one: learns his habits and guesses his next seconds. */
-  predict(lanes: Lanes, plan: SpeedPlan, dt: number): void {
+  predict(me: Vehicle, lanes: Lanes, plan: SpeedPlan, dt: number): void {
     const { line } = lanes;
     const { s } = this.car.ground;
     const here = sampleAt(line, line.offset, s);
@@ -70,6 +71,9 @@ export class Other {
     this.lastV = this.speed;
 
     const { track } = line;
+    // Door to door he may hold his lane or swing with the line, but he stays on his side of me.
+    const beside = Math.abs(this.along) < this.long + 1.5;
+    const left = this.lateral > me.ground.lateral;
     let at = this.along, v = this.speed;
     for (let k = 0; k < STEPS; k++) {
       const t = (k + 1) * STEP;
@@ -82,7 +86,15 @@ export class Other {
       this.v[k] = v;
       const swing = line.offset[Math.floor(track.wrap(s + at - this.along) / track.ds) % track.count] - here;
       const edge = track.half[i] - 0.6;
-      this.y[k] = clamp(this.lateral + this.habit * swing + this.drift * Math.min(t, 0.7), -edge, edge);
+      const push = this.lateral + this.drift * Math.min(t, 0.7);
+      const guess = clamp(push + this.habit * swing, -edge, edge);
+      this.lo[k] = this.hi[k] = guess;
+      if (beside) {
+        const free = push + swing;
+        const his = left ? Math.max(free, Math.min(push, me.ground.lateral + this.wide)) : Math.min(free, Math.max(push, me.ground.lateral - this.wide));
+        this.lo[k] = clamp(Math.min(push, his), -edge, edge);
+        this.hi[k] = clamp(Math.max(push, his), -edge, edge);
+      }
     }
   }
 }
@@ -134,7 +146,7 @@ export class Tactics {
   choose(me: Vehicle, now: number, dt: number, pace: number): number {
     const near = this.others.filter((o) => o.near);
     if (!near.length) return LINE;
-    for (const o of near) o.predict(this.lanes, this.plans[LINE], dt);
+    for (const o of near) o.predict(me, this.lanes, this.plans[LINE], dt);
     const stuck = near.some((o) => o.along > 0 && o.along - o.long < 4 + me.speed * 0.4);
     this.urge = clamp(this.urge + (stuck ? dt / 25 : -dt / 6), 0, 1);
     let best = now, top = -Infinity;
@@ -167,7 +179,7 @@ export class Tactics {
       let tow = 0;
       for (const o of near) {
         const d = (k ? o.s[k - 1] : o.along) - s - o.long;
-        if (d > 0 && d < 40 && Math.abs(y - (k ? o.y[k - 1] : o.lateral)) < 0.9) tow = Math.max(tow, 0.35 * (1 - d / 45));
+        if (d > 0 && d < 40 && Math.abs(y - (k ? o.lo[k - 1] : o.lateral)) < 0.9) tow = Math.max(tow, 0.35 * (1 - d / 45));
       }
       const push = Math.min(this.power / Math.max(v, 4), this.launch) - this.drag * v * v * (1 - tow) - GRAVITY * track.grade[i];
       v = v < want ? Math.min(want, v + push * STEP) : Math.max(want, v - 9 * STEP);
@@ -181,17 +193,16 @@ export class Tactics {
         const ahead = o.s[k] - s;
         if (ahead > o.long + gap || ahead < -o.long - 3) continue;
         const need = o.wide + room;
-        const side = Math.abs(y - o.y[k]);
+        const side = Math.max(o.lo[k] - y, y - o.hi[k], 0);
         if (side >= need) continue;
         const bite = (need - side) / need;
-        if (o.along > o.long * 0.6) {
+        if (o.along > o.long - 0.3) {
           // Stuck behind him.
           const hold = o.s[k] - o.long - gap * 0.6;
           if (s > hold) {
             s = Math.max(before, hold);
             v = Math.min(v, o.v[k]);
           }
-          if (ahead < o.long) cost += 5 * bite * soon;
         } else if (o.along > -o.long) {
           // Door to door: this way leads into him.
           cost += 22 * bite * soon;

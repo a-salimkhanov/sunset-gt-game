@@ -150,31 +150,34 @@ export class Autopilot implements Driver {
   // ------------------------------------------------------------------ steering
 
   private steer(car: Vehicle, dt: number, racing: boolean): void {
-    const { line, mix, from } = this;
+    const { line, mix } = this;
     const { track } = line;
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendTime);
       const b = smoothstep(0, 1, this.blend);
-      for (let i = 0; i <= LINE; i++) mix[i] = from[i] * (1 - b) + (i === this.path ? b : 0);
+      for (let i = 0; i <= LINE; i++) mix[i] = this.from[i] * (1 - b) + (i === this.path ? b : 0);
     }
     const { s, lateral } = car.ground;
     const v = Math.max(0, car.speed);
 
-    // Lean away from whoever is alongside.
-    let away = 0;
+    // Whoever is alongside keeps his strip of road: never steer into it, and lean away when it gets tight.
+    let away = 0, from = -Infinity, to = Infinity;
     if (racing)
       for (const o of this.tactics.others) {
         if (Math.abs(o.along) > o.long + 0.6) continue;
         const side = lateral - o.lateral;
         const free = Math.abs(side) - o.wide;
         away += Math.max(0, 0.35 + this.who.room - free) * (side >= 0 ? 1 : -1);
+        if (side >= 0) from = Math.max(from, o.lateral + o.wide + this.who.room);
+        else to = Math.min(to, o.lateral - o.wide - this.who.room);
       }
     this.aside += (clamp(away, -1.6, 1.6) - this.aside) * Math.min(1, dt * 7);
 
     // Pure pursuit from the rear axle towards a point ahead.
     const ahead = 5 + v * 0.42;
     const at = s + ahead - (this.slip === 'wide' ? this.slipSize : 0);
-    let aim = this.mixed(s) + this.aside;
+    if (from > to) from = to = (from + to) / 2;
+    let aim = clamp(this.mixed(s), from, to) + this.aside;
     const waiting = racing && this.mustWait(car);
     if (waiting) {
       // Beside the road with traffic coming: stay there until it has gone by.
@@ -183,10 +186,10 @@ export class Autopilot implements Driver {
       aim = y;
       this.target.x = sampleAt(line, track.px, p) + sampleAt(line, track.tz, p) * y;
       this.target.z = sampleAt(line, track.pz, p) - sampleAt(line, track.tx, p) * y;
-    } else if (mix[LINE] === 1 && Math.abs(this.aside) < 0.01 && this.slip !== 'wide') line.pointAt(s + ahead, this.target);
+    } else if (mix[LINE] === 1 && Math.abs(this.aside) < 0.01 && this.slip !== 'wide' && from === -Infinity && to === Infinity) line.pointAt(s + ahead, this.target);
     else {
       const edge = sampleAt(line, track.half, s + ahead) - car.spec.body.width / 2 + 0.1;
-      const y = clamp(this.mixed(at) + this.aside, -edge, edge);
+      const y = clamp(clamp(this.mixed(at), from, to) + this.aside, -edge, edge);
       this.target.x = sampleAt(line, track.px, s + ahead) + sampleAt(line, track.tz, s + ahead) * y;
       this.target.z = sampleAt(line, track.pz, s + ahead) - sampleAt(line, track.tx, s + ahead) * y;
     }
