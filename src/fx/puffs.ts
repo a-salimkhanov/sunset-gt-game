@@ -40,8 +40,11 @@ export class Puffs {
 
   constructor(sunDir: Vector3) {
     const g = new InstancedBufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    // An octagon just around the visible part: every pixel of smoke is paid for, seen or not.
+    const rim = new Float32Array(24), reach = 0.92 / Math.cos(Math.PI / 8);
+    for (let i = 0; i < 8; i++) rim.set([Math.cos((i * Math.PI) / 4) * reach, Math.sin((i * Math.PI) / 4) * reach, 0], i * 3);
+    g.setAttribute('position', new BufferAttribute(rim, 3));
+    g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
     const attr = (name: string, size: number): InstancedBufferAttribute => {
       const a = new InstancedBufferAttribute(new Float32Array(PUFFS * size), size);
       a.setUsage(DynamicDrawUsage);
@@ -67,10 +70,12 @@ export class Puffs {
         uniform vec3 sunDir;
         varying vec2 vCorner;
         varying vec4 vLook;
+        varying float vHigh;
         void main() {
           float age = time - start.w, t = age / move.w;
           vCorner = position.xy;
           vLook = vec4( 0.0 );
+          vHigh = 0.0;
           gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
           if ( move.w <= 0.0 || t < 0.0 || t >= 1.0 ) return;
           // Air stops the puff quickly, then it only drifts and rises.
@@ -80,12 +85,15 @@ export class Puffs {
           vec4 eye = viewMatrix * vec4( p, 1.0 );
           float d = - eye.z;
           // Puffs right in front of the lens cover everything and cost the most: let them go.
-          float close = smoothstep( 0.8, 3.2, d );
-          float a = look.a * close * min( 1.0, t * 9.0 ) * ( 1.0 - t ) * ( 1.0 - t );
-          if ( a < 0.004 ) return;
+          float close = smoothstep( 1.0, 3.6, d );
+          // The last wisps are the largest and hardly show: they end a little early.
+          float a = look.a * close * min( 1.0, t * 9.0 ) * ( 1.0 - t ) * ( 1.0 - t ) - 0.012;
+          if ( a <= 0.0 ) return;
           float turn = shape.w * 6.283 + age * ( shape.w - 0.5 ) * 1.4;
-          vec2 c = mat2( cos( turn ), sin( turn ), - sin( turn ), cos( turn ) ) * position.xy;
-          eye.xy += c * size;
+          vec2 c = mat2( cos( turn ), sin( turn ), - sin( turn ), cos( turn ) ) * position.xy * size;
+          eye.xy += c;
+          // Height above the road: smoke thins out there instead of being cut by it.
+          vHigh = p.y + viewMatrix[1][0] * c.x + viewMatrix[1][1] * c.y - ( start.y - shape.x * 0.7 );
           gl_Position = projectionMatrix * eye;
           // Against the sun smoke glows.
           vec3 view = normalize( p - cameraPosition );
@@ -95,14 +103,13 @@ export class Puffs {
       fragmentShader: /* glsl */ `
         varying vec2 vCorner;
         varying vec4 vLook;
+        varying float vHigh;
         void main() {
           // A lumpy ball: cheap waves instead of a texture.
           vec2 c = vCorner;
-          float r = dot( c, c );
-          if ( r > 1.0 ) discard;
-          float lump = 0.82 + 0.18 * sin( c.x * 5.3 + 1.7 * sin( c.y * 4.1 ) ) * sin( c.y * 6.1 + c.x * 2.3 );
-          float body = 1.0 - r;
-          gl_FragColor = vec4( vLook.rgb, vLook.a * body * body * lump );
+          float lump = 0.82 + 0.18 * sin( c.x * 5.3 + c.y * 4.1 ) * sin( c.y * 6.1 - c.x * 2.3 );
+          float body = max( 0.0, 1.0 - dot( c, c ) );
+          gl_FragColor = vec4( vLook.rgb, vLook.a * body * body * lump * clamp( vHigh * 3.0, 0.0, 1.0 ) );
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

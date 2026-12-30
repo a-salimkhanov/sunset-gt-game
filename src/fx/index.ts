@@ -79,14 +79,14 @@ class Effects {
         puff.vx = state[S.vx] * drag + (rng() - 0.5) * 1.6;
         puff.vz = state[S.vz] * drag + (rng() - 0.5) * 1.6;
         puff.vy = (earth ? 0.9 : 0.5) + rng() * 0.9;
-        puff.life = earth ? 0.8 + k * 0.7 : 1.1 + k * 1.1;
+        puff.life = earth ? 0.8 + k * 0.7 : 1 + k * 0.9;
         puff.size = 0.22 + 0.12 * rng();
-        puff.grown = earth ? 1.1 + k * 0.8 : 1.4 + k * 1.3;
+        puff.grown = earth ? 1.1 + k * 0.8 : 1.1 + k * 0.85;
         puff.y = ground.height + puff.size * 0.7;
         // Sky from above, lamps in the tunnel; the shader adds the sun.
         if (earth) [puff.r, puff.g, puff.b] = [0.2 * light, 0.145 * light, 0.1 * light];
         else [puff.r, puff.g, puff.b] = [0.42 * light, 0.38 * light, 0.42 * light];
-        puff.alpha = earth ? 0.42 : 0.24 + 0.26 * slide;
+        puff.alpha = earth ? 0.42 : 0.42 + 0.32 * slide;
         puff.sun = sun * (earth ? 0.42 : 0.8);
         puffs.add(puff, k);
       }

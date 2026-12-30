@@ -10,7 +10,7 @@ export const markOf = (slide: number, surface: number): number =>
   surface < 0 ? 0 : surface === Surface.Grass ? 0.25 + 0.5 * saturate(slide * 1.5) : saturate((slide - 0.22) / 0.6);
 
 /** Puffs of tyre smoke per second. A short slip makes none, a burnout a cloud. */
-export const smokeRate = (slide: number, surface: number): number => (surface === Surface.Asphalt || surface === Surface.Kerb ? 26 * saturate((slide - 0.3) / 0.6) : 0);
+export const smokeRate = (slide: number, surface: number): number => (surface === Surface.Asphalt || surface === Surface.Kerb ? 15 * saturate((slide - 0.3) / 0.6) : 0);
 
 /** Puffs of dust per second behind a wheel on the verge. */
 export const dustRate = (slide: number, surface: number, speed: number): number => (surface === Surface.Grass ? saturate((Math.abs(speed) - 3) / 18) * (9 + 14 * slide) : 0);
