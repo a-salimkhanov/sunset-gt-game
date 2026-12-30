@@ -1,0 +1,44 @@
+{
+  "id": "tarn",
+  "maker": "Tessaro",
+  "name": "Tarn Spider",
+  "year": 1996,
+  "layout": "RWD",
+  "model": "tarn.glb",
+  "paint": "#2f6b4f",
+  "mass": 980,
+  "frontWeight": 0.51,
+  "wheelbase": 2.27,
+  "cgHeight": 0.44,
+  "inertia": { "pitch": 1090, "yaw": 1234, "roll": 336 },
+  "body": { "length": 3.95, "width": 1.68, "height": 1.23, "clearance": 0.13, "centerZ": 0.0 },
+  "suspension": {
+    "front": { "track": 1.41, "springRate": 23000.0, "bump": 1700.0, "rebound": 2700.0, "antiRoll": 14100.0, "bumpTravel": 0.075 },
+    "rear": { "track": 1.42, "springRate": 23400.0, "bump": 1800.0, "rebound": 2800.0, "antiRoll": 7500.0, "bumpTravel": 0.08 }
+  },
+  "wheel": { "radius": 0.288, "width": 0.185, "inertia": 0.66 },
+  "tires": {
+    "front": { "mu": 1.03, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.105, "peakSlipAngle": 0.14, "shape": 1.32, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 },
+    "rear": { "mu": 1.061, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.115, "peakSlipAngle": 0.145, "shape": 1.28, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 }
+  },
+  "engine": {
+    "torque": [[900, 67], [2000, 105], [3000, 134], [4000, 149], [4800, 153], [5600, 151], [6400, 145], [6900, 137], [7300, 119], [7800, 70]],
+    "idleRpm": 900,
+    "redlineRpm": 7000,
+    "limiterRpm": 7400,
+    "inertia": 0.117,
+    "brakingBase": 12.4,
+    "brakingSlope": 4.8,
+    "turboLag": 0.05
+  },
+  "gearbox": { "ratios": [3.32, 1.97, 1.38, 1.06, 0.86, 0.72], "reverse": 3.3, "final": 4.3, "shiftTime": 0.22, "efficiency": 0.92, "clutchTorque": 260, "launchRpm": 2300 },
+  "differential": {
+    "front": { "preload": 0, "lockPower": 0, "lockCoast": 0 },
+    "rear": { "preload": 70, "lockPower": 0.32, "lockCoast": 0.18 },
+    "centerFront": 0,
+    "center": { "preload": 0, "lockPower": 0, "lockCoast": 0 }
+  },
+  "brakes": { "maxTorque": 3940.0, "frontBias": 0.66, "handbrakeTorque": 2350.0, "abs": true },
+  "steering": { "maxAngle": 0.66, "ackermann": 0.5 },
+  "aero": { "cdA": 0.66, "clAFront": 0.05, "clARear": 0.04 }
+}

@@ -81,6 +81,8 @@ describe('impacts', () => {
       car.place(ground, 0, 0, yaw);
       car.launchAt(v);
       const energy = 0.5 * spec.mass * v * v;
+      // The throttle stays open, so the engine may add its own work on top.
+      const power = Math.max(...spec.engine.torque.map(([rpm, nm]) => (rpm * nm * Math.PI) / 30));
       let hits = 0;
       for (let i = 0; i < 600; i++) {
         car.controls.throttle = 1;
@@ -90,7 +92,7 @@ describe('impacts', () => {
         expect(Math.abs(car.pos.x)).toBeLessThan(9);
         expect(car.pos.y).toBeLessThan(2.5);
         expect(car.pos.y).toBeGreaterThan(0.1);
-        if (i < 60) expect(0.5 * spec.mass * (car.vel.x ** 2 + car.vel.y ** 2 + car.vel.z ** 2)).toBeLessThan(energy * 1.1);
+        if (i < 60) expect(0.5 * spec.mass * (car.vel.x ** 2 + car.vel.y ** 2 + car.vel.z ** 2)).toBeLessThan(energy * 1.05 + (power * (i + 1)) / 120);
       }
       expect(hits).toBeGreaterThan(0);
     }
@@ -99,7 +101,7 @@ describe('impacts', () => {
   it('survives drops, rolls and landing on the roof', () => {
     const rng = makeRng(7);
     for (let n = 0; n < 24; n++) {
-      const { world, car } = rig(CARS[n % 3]);
+      const { world, car } = rig(CARS[n % CARS.length]);
       car.pos.y += 1 + rng() * 6;
       car.rotate((rng() - 0.5) * 3, 0, (rng() - 0.5) * 3);
       car.vel.x = (rng() - 0.5) * 40;
@@ -163,7 +165,7 @@ it('is deterministic with several cars in one world', () => {
       });
       world.step();
     }
-    const out = new Float32Array(STATE_SIZE * 3);
+    const out = new Float32Array(STATE_SIZE * CARS.length);
     world.cars.forEach((c, k) => c.writeState(out, k * STATE_SIZE));
     return out;
   };

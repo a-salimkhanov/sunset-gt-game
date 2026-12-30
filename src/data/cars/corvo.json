@@ -1,0 +1,44 @@
+{
+  "id": "corvo",
+  "maker": "Tessaro",
+  "name": "Corvo V6",
+  "year": 1998,
+  "layout": "RWD",
+  "model": "corvo.glb",
+  "paint": "#f2d024",
+  "mass": 1240,
+  "frontWeight": 0.43,
+  "wheelbase": 2.5,
+  "cgHeight": 0.43,
+  "inertia": { "pitch": 1599, "yaw": 1841, "roll": 450 },
+  "body": { "length": 4.3, "width": 1.8, "height": 1.16, "clearance": 0.12, "centerZ": 0.0 },
+  "suspension": {
+    "front": { "track": 1.51, "springRate": 24500.0, "bump": 1800.0, "rebound": 2900.0, "antiRoll": 15000.0, "bumpTravel": 0.075 },
+    "rear": { "track": 1.53, "springRate": 34400.0, "bump": 2600.0, "rebound": 4200.0, "antiRoll": 11100.0, "bumpTravel": 0.08 }
+  },
+  "wheel": { "radius": 0.315, "width": 0.24, "inertia": 1.22 },
+  "tires": {
+    "front": { "mu": 1.12, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.105, "peakSlipAngle": 0.14, "shape": 1.32, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 },
+    "rear": { "mu": 1.154, "longGrip": 1.03, "loadSensitivity": 0.12, "peakSlipRatio": 0.115, "peakSlipAngle": 0.145, "shape": 1.28, "relaxLong": 0.16, "relaxLat": 0.36, "rollingResistance": 0.012 }
+  },
+  "engine": {
+    "torque": [[900, 130], [2150, 203], [3250, 261], [4350, 290], [5200, 297], [6100, 293], [6950, 281], [7500, 267], [7950, 231], [8450, 136]],
+    "idleRpm": 900,
+    "redlineRpm": 7600,
+    "limiterRpm": 8000,
+    "inertia": 0.174,
+    "brakingBase": 18.5,
+    "brakingSlope": 7.2,
+    "turboLag": 0.05
+  },
+  "gearbox": { "ratios": [3.32, 1.97, 1.38, 1.06, 0.86, 0.72], "reverse": 3.3, "final": 3.9, "shiftTime": 0.22, "efficiency": 0.92, "clutchTorque": 505, "launchRpm": 2300 },
+  "differential": {
+    "front": { "preload": 0, "lockPower": 0, "lockCoast": 0 },
+    "rear": { "preload": 70, "lockPower": 0.32, "lockCoast": 0.18 },
+    "centerFront": 0,
+    "center": { "preload": 0, "lockPower": 0, "lockCoast": 0 }
+  },
+  "brakes": { "maxTorque": 5930.0, "frontBias": 0.6, "handbrakeTorque": 2980.0, "abs": true },
+  "steering": { "maxAngle": 0.66, "ackermann": 0.5 },
+  "aero": { "cdA": 0.64, "clAFront": 0.02, "clARear": -0.02 }
+}

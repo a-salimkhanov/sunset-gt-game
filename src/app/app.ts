@@ -6,6 +6,7 @@ import type { Driver } from '../core/driver';
 import { load, save } from '../core/storage';
 import { CARS, carById } from '../data/cars';
 import { trackById } from '../data/tracks';
+import type { RaceRules } from '../game/race';
 import { Session, type Entry } from '../game/session';
 import { Devices, type Action } from '../input/devices';
 import { PlayerDriver } from '../input/player';
@@ -105,8 +106,8 @@ export class App {
     this.ui.replaceChildren(this.select.root);
   }
 
-  /** Starts a session: the player's car first on the grid, `rivals` behind it. */
-  async start(spec: CarSpec, driver?: Driver | 'autopilot', rivals: Entry[] = []): Promise<SessionContext> {
+  /** Starts a session with the player as participant 0, last on the grid behind `rivals`. With `rules` it is a race. */
+  async start(spec: CarSpec, driver?: Driver | 'autopilot', rivals: Entry[] = [], rules?: RaceRules): Promise<SessionContext> {
     const models = await Promise.all([spec, ...rivals.map((r) => r.spec)].map(loadCarModel));
     this.endSession();
     this.settings.car = spec.id;
@@ -115,9 +116,9 @@ export class App {
     this.player = new PlayerDriver(this.devices.raw);
     const who = driver === 'autopilot' ? new Autopilot(this.line, spec) : (driver ?? this.player);
     const session = new Session(this.track, this.line, [
-      { spec, driver: who, assists: { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl }, bestLap: this.bestLap(spec) },
-      ...rivals,
-    ]);
+      { spec, driver: who, assists: { automatic: this.settings.automatic, tractionControl: this.settings.tractionControl }, bestLap: this.bestLap(spec), grid: rivals.length },
+      ...rivals.map((r, i) => ({ grid: i, ...r })),
+    ], rules);
     this.views = session.participants.map((p) => {
       const view = new CarView(p.entry.spec, models[p.index], this.world.environment, p.entry.paint);
       this.scene.add(view.root);

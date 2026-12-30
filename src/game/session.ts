@@ -7,6 +7,7 @@ import { World } from '../sim/world';
 import type { RacingLine } from '../track/line';
 import type { Track } from '../track/track';
 import { LapTimer, type LapEvent } from './laps';
+import { Race, type RaceRules } from './race';
 
 export interface Entry {
   spec: CarSpec;
@@ -15,6 +16,8 @@ export interface Entry {
   /** Paint override, #rrggbb. */
   paint?: string;
   bestLap?: number | null;
+  /** Grid slot, 0 at the front. Defaults to the order of the entries. */
+  grid?: number;
 }
 
 /** One car in a session with everything the game knows about it. */
@@ -34,17 +37,19 @@ const GRID_FIRST = 14;
 const GRID_GAP = 9;
 
 /**
- * A run on a track: free practice now, races later. Owns the simulation, the
+ * A run on a track: free practice, or a race when it is given rules. Owns the simulation, the
  * drivers and the lap timers. Knows nothing about rendering or the DOM.
  */
 export class Session {
   readonly world: World;
   readonly participants: Participant[] = [];
+  /** Null in free practice. */
+  readonly race: Race | null;
   private readonly prev: CarState[] = [];
   private readonly curr: CarState[] = [];
   private acc = 0;
 
-  constructor(readonly track: Track, readonly line: RacingLine, entries: Entry[]) {
+  constructor(readonly track: Track, readonly line: RacingLine, entries: Entry[], rules?: RaceRules) {
     this.world = new World(track);
     entries.forEach((entry, index) => {
       const car = this.world.addCar(entry.spec, entry.assists);
@@ -58,6 +63,7 @@ export class Session {
       this.curr.push(makeCarState());
       this.toGrid(index);
     });
+    this.race = rules ? new Race(rules, track.length, this.participants) : null;
   }
 
   get events(): readonly SimEvent[] {
@@ -66,8 +72,9 @@ export class Session {
 
   /** Places a car on its grid slot and voids its lap. */
   toGrid(index: number): void {
-    const s = this.track.wrap(-GRID_FIRST - index * GRID_GAP);
-    this.placeAt(index, s, index % 2 === 0 ? 2.1 : -2.1);
+    const slot = this.participants[index].entry.grid ?? index;
+    const s = this.track.wrap(-GRID_FIRST - slot * GRID_GAP);
+    this.placeAt(index, s, slot % 2 === 0 ? 2.1 : -2.1);
     this.participants[index].laps.reset();
   }
 
@@ -96,13 +103,17 @@ export class Session {
 
   /** Exactly one simulation step. */
   step(): void {
-    for (const p of this.participants) p.entry.driver.drive(p.car, SIM_DT);
+    for (const p of this.participants) {
+      p.entry.driver.drive(p.car, SIM_DT);
+      if (this.race?.phase === 'grid') Object.assign(p.car.controls, { throttle: 0, brake: 0, handbrake: 1 });
+    }
     this.world.step();
     for (const p of this.participants) {
       this.prev[p.index].set(this.curr[p.index]);
       p.car.writeState(this.curr[p.index]);
       p.lapEvent = p.laps.step(p.car.ground.s);
     }
+    this.race?.step();
   }
 
   /** Runs the steps that fit into `dt` of real time, then blends states for rendering. */
