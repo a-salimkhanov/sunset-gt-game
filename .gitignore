@@ -4,3 +4,5 @@ dist/
 *.blend1
 *.log
 __pycache__/
+.dev.vars*
+.wrangler/

@@ -69,8 +69,21 @@ body {
 }
 
 .loading span {
+  max-width: 34em;
   font-size: 1.6em;
   color: var(--haze);
+}
+
+.loading .gate {
+  justify-self: start;
+  margin-top: 0.8em;
+  padding: 0.5em 1em;
+  border: 1px solid var(--haze);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.4em;
+  pointer-events: auto;
 }
 
 /* ---------------------------------------- marks shared by the menus and the hud */

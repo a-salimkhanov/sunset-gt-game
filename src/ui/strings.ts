@@ -18,6 +18,12 @@ const rivals = (n: number): string => plural(n, 'соперник', 'сопер�
 export const T = {
   title: 'Sunset GT',
   loading: 'Готовим трассу…',
+  /** Instead of the game, when it could not be played. */
+  gate: {
+    touch: 'Эта гонка ждёт тебя за компьютером: нужна клавиатура или геймпад.',
+    touchGo: 'Всё равно открыть',
+    broken: 'Браузер не смог включить 3D-графику. Обнови браузер или включи в его настройках аппаратное ускорение.',
+  },
   layout: { FWD: 'Передний привод', RWD: 'Задний привод', AWD: 'Полный привод' },
   power: 'л.с.',
   mass: 'кг',
@@ -110,6 +116,14 @@ export const T = {
     looks: { modern: 'современная', '1999': 'как в 1999' } as Record<string, string>,
     sharpness: 'Чёткость',
     sharp: { auto: 'авто', full: 'полная', light: 'ниже, зато плавнее' } as Record<string, string>,
+    export: 'Прогресс в файл',
+    exportDone: 'Файл сохранения скачан',
+    import: 'Прогресс из файла',
+    importAsk: 'Заменить прогресс?',
+    importText: 'Карьера, рекорды и настройки в этом браузере станут такими, как в файле. Нынешние пропадут.',
+    importYes: 'Заменить',
+    importBad: 'Это не файл сохранения Sunset GT',
+    importFailed: 'Браузер не дал сохранить, всё осталось как было',
     reset: 'Начать карьеру заново',
     resetNote: 'Машины, деньги и лицензии сотрутся',
     resetAsk: 'Стереть карьеру?',

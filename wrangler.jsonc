@@ -1,0 +1,17 @@
+// The beta at https://sunset-gt.example.com: the built game behind a shared login (worker/index.js).
+//
+//   npm run deploy                        build and publish
+//   npx wrangler secret put BASIC_AUTH    change the login, "name:password"
+//   npm run beta                          the same Worker on this machine; the login is in .dev.vars
+//
+// The Worker has nothing in common with the company site on example.com except the domain.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sunset-gt",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-05-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" },
+  "routes": [{ "pattern": "sunset-gt.example.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+}

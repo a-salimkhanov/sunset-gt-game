@@ -1,5 +1,5 @@
 /** localStorage behind try/catch: private windows and blocked storage must not break the game. */
-const PREFIX = 'sunset-gt.';
+export const PREFIX = 'sunset-gt.';
 
 export function load<T>(key: string, fallback: T): T {
   try {

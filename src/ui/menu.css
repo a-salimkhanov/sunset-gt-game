@@ -561,7 +561,18 @@
   .settings .sheet {
     grid-row: 2 / 4;
     align-self: start;
-    width: 42em;
+    width: 46em;
+  }
+
+  .progress {
+    display: flex;
+  }
+
+  .progress .choice {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 0.3em;
+    white-space: nowrap;
   }
 
   .choice {
@@ -590,7 +601,7 @@
 
   .keys div {
     display: grid;
-    grid-template-columns: 7.4em 1fr;
+    grid-template-columns: 6.4em 1fr;
   }
 
   .keys dt {

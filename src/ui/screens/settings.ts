@@ -1,3 +1,4 @@
+import { pack, replace, unpack } from '../../career/backup';
 import { LOOKS } from '../../render/post';
 import { SHARPNESS } from '../../render/quality';
 import { el } from '../dom';
@@ -36,22 +37,23 @@ export class SettingsScreen extends Screen {
       choice('look', s.look, s.looks[settings.look] ?? settings.look, (dir) => app.setLook(LOOKS[(LOOKS.indexOf(settings.look) + dir + LOOKS.length) % LOOKS.length])),
       choice('sharpness', s.sharpness, s.sharp[settings.sharpness], (dir) => app.change({ sharpness: SHARPNESS[(SHARPNESS.indexOf(settings.sharpness) + dir + SHARPNESS.length) % SHARPNESS.length] })),
     ];
-    const list = el('div.choices', {}, ...rows);
+    const act = (key: string, label: string, pick: () => void, cls = ''): HTMLElement =>
+      item(el(`button.choice${cls}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, label)), { key, pick });
+    // One row for all three: with a row each the keys below would not fit on a small laptop.
+    const progress = el('div.progress', {}, act('export', s.export, () => this.export()), act('import', s.import, () => this.import()));
     if (career)
-      list.append(
-        item(el('button.choice.danger', { type: 'button', tabindex: '-1' }, el('span', {}, s.reset), el('b', {}, '')), {
-          key: 'reset',
-          pick: () =>
-            this.front.ask({
-              title: s.resetAsk, text: s.resetText, yes: s.resetYes, no: s.resetNo, careful: true,
-              onYes: () => {
-                this.front.forgetCareer();
-                this.refresh();
-                this.front.say(s.resetDone);
-              },
-            }),
-        }),
+      progress.append(
+        act('reset', s.reset, () =>
+          this.front.ask({
+            title: s.resetAsk, text: s.resetText, yes: s.resetYes, no: s.resetNo, careful: true,
+            onYes: () => {
+              this.front.forgetCareer();
+              this.refresh();
+              this.front.say(s.resetDone);
+            },
+          }), '.danger'),
       );
+    const list = el('div.choices', {}, ...rows, progress);
     return [
       this.bar(s.title),
       el(
@@ -61,5 +63,28 @@ export class SettingsScreen extends Screen {
       ),
       this.hints(true),
     ];
+  }
+
+  /** The whole save as a download. */
+  private export(): void {
+    const url = URL.createObjectURL(new Blob([pack(localStorage)], { type: 'application/json' }));
+    el('a', { href: url, download: `sunset-gt-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    this.front.say(T.settings.exportDone);
+  }
+
+  private import(): void {
+    const { front } = this, s = T.settings;
+    const input = el('input', { type: 'file', accept: '.json,application/json' });
+    input.addEventListener('change', async () => {
+      const data = unpack((await input.files?.[0]?.text()) ?? '');
+      if (!data) return front.say(s.importBad);
+      front.ask({
+        title: s.importAsk, text: s.importText, yes: s.importYes, no: s.resetNo, careful: true,
+        // Everything on the page was made from the old save, so start over with the new one.
+        onYes: () => (replace(localStorage, data) ? location.reload() : front.say(s.importFailed)),
+      });
+    });
+    input.click();
   }
 }

@@ -9,11 +9,28 @@ import { T } from './ui/strings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
-ui.replaceChildren(el('div.loading', {}, el('strong', {}, T.title), el('span', {}, T.loading)));
+const card = (...body: (Node | string)[]): void => ui.replaceChildren(el('div.loading', {}, el('strong', {}, T.title), ...body));
 
-// Let the loading screen paint before the track is built. Not rAF: a background tab never gets one.
-setTimeout(() => {
-  const app = new App(canvas, ui);
-  installHook(app);
-  void app.init();
-}, 30);
+function start(): void {
+  card(el('span', {}, T.loading));
+  // Let the loading screen paint before the track is built. Not rAF: a background tab never gets one.
+  setTimeout(() => {
+    let app: App;
+    try {
+      app = new App(canvas, ui);
+    } catch (e) {
+      // Without a graphics driver there is no WebGL 2, and the card would stay on "loading" forever.
+      card(el('span', {}, T.gate.broken));
+      throw e;
+    }
+    installHook(app);
+    void app.init();
+  }, 30);
+}
+
+// A phone would load the whole city only to find that it has no keys to drive with.
+if (matchMedia('(hover: none) and (pointer: coarse)').matches && !navigator.getGamepads().some(Boolean)) {
+  const go = el('button.gate', { type: 'button' }, T.gate.touchGo);
+  go.addEventListener('click', start);
+  card(el('span', {}, T.gate.touch), go);
+} else start();
