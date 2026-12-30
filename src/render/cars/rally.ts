@@ -159,6 +159,28 @@ function pierce(t: Float32Array, axis: 1 | 2, a: number, b: number, found: (dept
 }
 
 /**
+ * Black walls in the arches, behind the crack between the lining and the wing. The cars stand higher with the kit and
+ * the cameras of a replay lie lower on gravel, so without them the sky shines through a car above its wheels.
+ */
+export function wells(body: readonly Piece[], { wheelbase, wheel, suspension: { front, rear } }: CarSpec): Piece {
+  const f = new Faces(), skin = soup(body, ['under', 'interior', 'seat']), R = wheel.radius, STEPS = 14;
+  for (const [x, hub] of [[front.track / 2, wheelbase / 2], [rear.track / 2, -wheelbase / 2]])
+    for (const s of [-1, 1]) {
+      const at = (k: number, r: number): P3 => {
+        const a = (k / STEPS) * Math.PI, z = hub + Math.cos(a) * r, low = R + Math.sin(a) * (R - 0.02);
+        let y = R + Math.sin(a) * r;
+        // Never out through the bonnet.
+        pierce(skin, 1, x * s, z, (d) => {
+          if (d > low) y = Math.min(y, d - 0.012);
+        });
+        return [x * s, y, z];
+      };
+      for (let k = 0; k < STEPS; k++) f.add([at(k, R - 0.02), at(k + 1, R - 0.02), at(k + 1, R + 0.14), at(k, R + 0.14)], [s, 0, 0]);
+    }
+  return f.piece('under');
+}
+
+/**
  * How far a wheel of each axle, front and rear, can go up into the body before its tread comes out
  * through the wing, m. The long springs of the kit reach further than the arches were drawn for.
  */

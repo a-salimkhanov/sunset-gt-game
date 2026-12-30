@@ -5,7 +5,7 @@ import { WHEEL_NAMES } from '../../sim/vehicle';
 import { toAtlas } from './atlas';
 import { Place } from './dirt';
 import { BLUR, Kind, PARTS, SPOKES } from './parts';
-import { archRoom, band, bare, flaps, pods, tread, type Piece } from './rally';
+import { archRoom, band, bare, flaps, pods, tread, wells, type Piece } from './rally';
 
 /** A lamp for the glow around it: position in the car frame and the way it faces. */
 export interface Lamp {
@@ -178,7 +178,7 @@ export function carGeometry(source: Object3D, car: string, kit?: CarSpec): CarGe
   const bodyShade = (y: number, ny: number): number => (0.42 + 0.58 * smoothstep(0.08, 0.62, y)) * (ny < -0.4 ? 0.5 : 1);
   const screen = kit ? windscreen(body) : null;
   const extra = kit ? pods(car, body) : null;
-  if (kit) body.push(flaps(kit), ...extra!.pieces);
+  if (kit) body.push(wells(body, kit), flaps(kit), ...extra!.pieces);
   const onBody: Soil = kit ? { place: Place.Body, screen: screen! } : null, onWheel: Soil = kit ? { place: Place.Wheel } : null;
   const wheels = wheelNodes.map((w, i) => {
     let list = pieces(w, true), lugs: Piece[] = [], smooth: Piece[] = [];

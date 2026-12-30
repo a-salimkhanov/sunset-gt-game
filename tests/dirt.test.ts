@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Group } from 'three';
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry, type Group } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { S, W, makeCarState, wheelAt } from '../src/core/carstate';
 import { CARS, carById } from '../src/data/cars';
@@ -100,4 +100,24 @@ it('a car without the kit is never dirty', async () => {
   rally.materials.solid.onBeforeCompile(dirty as never, null as never);
   expect(dirty.uniforms.uDirt.value).toBe(1);
   expect(dirty.fragmentShader).toContain(DIRT_FRAGMENT);
+});
+
+it('no sky shines through a rally car above its wheels, seen from the verge', async () => {
+  const spec = carById('fjell'), kit = gravelKit(spec), model = await load(spec), R = spec.wheel.radius;
+  /** Lines of sight past the tyre that go into the body and out of it again without meeting a face. */
+  const holes = (body: BufferGeometry): number => {
+    const front = new Mesh(body, new MeshBasicMaterial()), any = new Mesh(body, new MeshBasicMaterial({ side: DoubleSide })), ray = new Raycaster(), eye = new Vector3(), at = new Vector3();
+    let n = 0;
+    for (const [track, hub] of [[spec.suspension.front.track, spec.wheelbase / 2], [spec.suspension.rear.track, -spec.wheelbase / 2]])
+      for (let a = 0.7; a <= 2.5; a += 0.12)
+        for (const r of [0.012, 0.026, 0.04]) {
+          eye.set(track / 2 + 4, 0.25, hub);
+          at.set((track + spec.wheel.width) / 2, R + Math.sin(a) * (R + r), hub + Math.cos(a) * (R + r));
+          ray.set(eye, at.sub(eye).normalize());
+          if (!ray.intersectObject(front).length && ray.intersectObject(any).length) n++;
+        }
+    return n;
+  };
+  expect(holes(carGeometry(model, 'fjell').body)).toBeGreaterThan(5);
+  expect(holes(carGeometry(model, 'fjell', kit).body)).toBe(0);
 });
