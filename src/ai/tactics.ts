@@ -28,6 +28,8 @@ export class Other {
   near = false;
   /** 1 when he follows the swing of the racing line, 0 when he keeps to his lane. Learned by watching. */
   habit = 1;
+  /** His speed through corners compared with what this driver would do there. Learned as well. */
+  pace = 1;
   private lastS = NaN;
   private lastY = 0;
   private lastV = 0;
@@ -71,6 +73,10 @@ export class Other {
     this.lastV = this.speed;
 
     const { track } = line;
+    // Only corners tell: on a straight everybody is flat out.
+    const mine = plan.speed[Math.floor(track.wrap(s) / track.ds) % track.count];
+    const bend = Math.abs(line.curvature[Math.floor(track.wrap(s) / track.ds) % track.count]) > 0.004;
+    if (bend && this.speed > mine * 0.6) this.pace += (clamp(this.speed / mine, 0.7, 1.05) - this.pace) * 0.06;
     // Door to door he may hold his lane or swing with the line, but he stays on his side of me.
     const beside = Math.abs(this.along) < this.long + 1.5;
     const left = this.lateral > me.ground.lateral;
@@ -80,7 +86,7 @@ export class Other {
       // He keeps doing what he does for a moment, then drives like everybody else.
       const a = this.accel < -1 ? (t < 0.8 ? this.accel : 0) : this.accel * Math.max(0, 1 - t / 4);
       const i = Math.floor(track.wrap(s + at - this.along) / track.ds) % track.count;
-      v = Math.max(0, Math.min(v + a * STEP, Math.max(this.speed * 0.5, plan.speed[i] * 1.03)));
+      v = Math.max(0, Math.min(v + a * STEP, Math.max(this.speed * 0.5, plan.speed[i] * this.pace)));
       at += v * STEP;
       this.s[k] = at;
       this.v[k] = v;
