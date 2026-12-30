@@ -51,6 +51,8 @@ export class Autopilot implements Driver {
   private asideAhead = 0;
   /** Curvature of the arc he is steering, smoothed. */
   private arc = 0;
+  /** 0..1 how far he has given up on the corner to get rid of speed. */
+  private panic = 0;
   private drift = 0;
   private sliding = 0;
   private tick = 0;
@@ -86,7 +88,7 @@ export class Autopilot implements Driver {
     this.mix[LINE] = 1;
     this.path = LINE;
     this.blend = 1;
-    this.pedal = this.aside = this.asideAhead = this.arc = this.drift = this.sliding = this.tick = this.clock = this.cooling = 0;
+    this.pedal = this.aside = this.asideAhead = this.arc = this.panic = this.drift = this.sliding = this.tick = this.clock = this.cooling = 0;
     this.wait = this.who.reaction;
     this.slip = this.due = null;
     this.planSlip();
@@ -233,7 +235,8 @@ export class Autopilot implements Driver {
     const dz = this.target.z - (car.pos.z + car.fwd.z * rear);
     const f = dx * car.fwd.x + dz * car.fwd.z;
     const l = dx * car.left.x + dz * car.left.z;
-    const k = (2 * l) / Math.max(1, f * f + l * l);
+    // Hopelessly fast: open the steering, so the brakes get their share of the grip.
+    const k = ((2 * l) / Math.max(1, f * f + l * l)) * (1 - 0.35 * this.panic);
     this.arc += (k - this.arc) * Math.min(1, dt * 8);
     // Extra lock for the slip angle the front tyres need at this cornering force.
     const use = clamp((v * v * k) / (GRAVITY * car.spec.tires.front.mu), -1, 1);
@@ -329,8 +332,10 @@ export class Autopilot implements Driver {
     const use = saturate((v * Math.abs(car.angVel.y)) / (GRAVITY * car.spec.tires.front.mu * 0.92));
     if (p < 0 && use > 0.5) p = err > -0.5 ? 0.1 : Math.max(p, -Math.max(0.25, Math.sqrt(1 - use * use)));
     // The tail starts to come round: off the brakes before it does. Next to others he takes no chances.
+    this.panic = clamp(this.panic + (err < -5 && use > 0.6 ? 4 : -3) * dt, 0, 1);
     const tail = Math.abs(this.drift + this.sliding * TAIL) - (this.mix[LINE] < 1 ? 0.08 : 0.1);
     if (p < 0 && v > 7 && tail > 0) p = Math.max(p, tail > 0.06 ? 0.06 : -0.25 * (1 - tail / 0.06));
+    if (this.panic > 0.5 && tail < 0.06) p = Math.min(p, -0.5);
     // Two wheels on the grass and a full brake pedal end in a spin.
     if (p < -0.25 && car.wheels[0].surface !== car.wheels[1].surface) p = -0.25;
     // Ease off while the driven end is sliding.
