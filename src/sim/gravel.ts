@@ -3,8 +3,8 @@ import type { AxleSpec, CarSpec, TireSpec } from './spec';
 
 /** How much higher a car stands on gravel springs, m. */
 const LIFT = 0.04;
-/** Gravel tyres come from one shelf: what the road tyres were matters only this much. */
-const OWN = 0.25;
+/** Gravel tyres come from one shelf: what the road tyres were matters only this much. The shelf's grip along against across, and the metres it takes to bite sideways. */
+const OWN = 0.25, ALONG = 1.03, BITE = 0.36;
 /** Friction of a gravel tyre on dry asphalt, and how much of it stays on gravel compared with a road tyre. */
 const MU = 0.96, HOLD = 1.32;
 /** Springs give at least this much under the weight of the car, m, even if it came as a flat hard racer. */
@@ -17,6 +17,8 @@ const tyre = (t: TireSpec, hold = 1): TireSpec => ({
   ...t,
   mu: (MU + (t.mu * (t.gravel ?? 1) - 1.06) * OWN) * hold,
   gravel: HOLD,
+  longGrip: ALONG + (t.longGrip - ALONG) * OWN,
+  relaxLat: BITE + (t.relaxLat - BITE) * OWN,
   peakSlipAngle: 0.135 + (t.peakSlipAngle - 0.135) * 0.5,
   rollingResistance: t.rollingResistance * 1.25,
 });

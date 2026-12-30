@@ -1,4 +1,5 @@
 import { Autopilot } from '../ai/autopilot';
+import { dressed } from '../career/tune';
 import { CARS } from '../data/cars';
 import { TRACKS } from '../data/tracks';
 import type { CarSpec } from '../sim/spec';
@@ -59,7 +60,7 @@ export function autopilotLap(spec: CarSpec, track: Track, line = new RacingLine(
   return r;
 }
 
-/** One flying lap per car on every track. */
+/** One flying lap per car on every track; on gravel with the kit on, and the time without it. */
 export const lapReport = (log?: (s: string) => void, only?: string): string => TRACKS.map((data) => lapsOn(new Track(data), log, only)).join('\n\n');
 
 function lapsOn(track: Track, log?: (s: string) => void, only?: string): string {
@@ -67,9 +68,11 @@ function lapsOn(track: Track, log?: (s: string) => void, only?: string): string 
   const rows = [`${track.data.name} (${track.data.id}), lap ${track.length.toFixed(0)} m, autopilot`];
   for (const c of CARS) {
     if (only && only !== c.id) continue;
-    const r = autopilotLap(c, track, line, undefined, log);
+    const spec = dressed(c, track.data);
+    const r = autopilotLap(spec, track, line, undefined, log);
+    const bare = spec === c ? '' : `  without the kit ${autopilotLap(c, track, line).time.toFixed(2)}s`;
     rows.push(
-      `${c.id.padEnd(8)} ${r.done ? r.time.toFixed(2) + 's' : 'DNF'}  impacts ${r.impacts}  off ${r.offSteps}  max offset ${r.maxOffset.toFixed(2)} m  ${r.minKmh.toFixed(0)}..${r.topKmh.toFixed(0)} km/h  max slip ${r.maxSlipDeg.toFixed(1)} deg`,
+      `${c.id.padEnd(8)} ${r.done ? r.time.toFixed(2) + 's' : 'DNF'}  impacts ${r.impacts}  off ${r.offSteps}  max offset ${r.maxOffset.toFixed(2)} m  ${r.minKmh.toFixed(0)}..${r.topKmh.toFixed(0)} km/h  max slip ${r.maxSlipDeg.toFixed(1)} deg${bare}`,
     );
   }
   return rows.join('\n');

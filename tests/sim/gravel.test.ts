@@ -44,6 +44,34 @@ function tail(id: string, gas: number, handbrake = 0): number {
   return most * DEG;
 }
 
+/** Holds a slide on the keys for 12 s: the longest one, s, and the share of the time spent sideways. `ahead`: how early the driver answers, s. */
+function slide(id: string, speed: number, ahead: number): { best: number; share: number } {
+  const { world, car } = rig(kitted(id), DIRT);
+  const raw: RawInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0, digitalSteer: true, digitalPedals: true };
+  const player = new PlayerDriver(raw);
+  car.launchAt(speed);
+  let last = 0, rate = 0, run = 0, best = 0, all = 0;
+  for (let i = 0; i < 1440; i++) {
+    const slip = -car.bodySlip * DEG;
+    rate += ((slip - last) * 120 - rate) * 0.15;
+    last = slip;
+    // Ten decisions a second: more lock while the slide is small, the other key when it grows too big.
+    if (i % 12 === 0) {
+      const soon = slip + rate * ahead;
+      raw.steer = soon < 22 ? 1 : soon > 31 ? -1 : 0;
+      raw.throttle = soon > 50 || car.speed > speed ? 0 : 1;
+      raw.handbrake = i > 12 && i < 60 ? 1 : 0;
+    }
+    player.drive(car, SIM_DT);
+    world.step();
+    const sideways = slip > 10 && slip < 50;
+    run = sideways ? run + SIM_DT : 0;
+    best = Math.max(best, run);
+    if (sideways) all++;
+  }
+  return { best, share: all / 1440 };
+}
+
 describe('gravel under the wheels', () => {
   it.each(['nori', 'vela', 'fjell', 'rook'])('%s: long to stop, and a locked wheel digs in instead of skating', (id) => {
     const spec = kitted(id);
@@ -64,29 +92,12 @@ describe('gravel under the wheels', () => {
     expect(tail(id, 0.2, 1)).toBeGreaterThan(20);
   });
 
-  it.each(['vela', 'fjell', 'ostra'])('%s: a slide can be held on the keys', (id) => {
-    const { world, car } = rig(kitted(id), DIRT);
-    const raw: RawInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0, digitalSteer: true, digitalPedals: true };
-    const player = new PlayerDriver(raw);
-    car.launchAt(80 / 3.6);
-    let last = 0, rate = 0, run = 0, best = 0;
-    for (let i = 0; i < 1440; i++) {
-      const slip = -car.bodySlip * DEG;
-      rate += ((slip - last) * 120 - rate) * 0.15;
-      last = slip;
-      // Ten decisions a second: more lock while the slide is small, the other key when it grows too big.
-      if (i % 12 === 0) {
-        const soon = slip + rate * 0.35;
-        raw.steer = soon < 22 ? 1 : soon > 31 ? -1 : 0;
-        raw.throttle = soon > 50 || car.speed > 80 / 3.6 ? 0 : 1;
-        raw.handbrake = i > 12 && i < 60 ? 1 : 0;
-      }
-      player.drive(car, SIM_DT);
-      world.step();
-      run = slip > 10 && slip < 50 ? run + SIM_DT : 0;
-      best = Math.max(best, run);
-    }
-    expect(best).toBeGreaterThan(3);
+  // One start is a lottery: a key more or less ends the slide a second sooner. The mean of twelve is not.
+  it.each(['vela', 'fjell', 'corvo', 'ostra'])('%s: a slide can be held on the keys', (id) => {
+    const runs = [65, 72, 80, 88].flatMap((kmh) => [0.28, 0.35, 0.42].map((ahead) => slide(id, kmh / 3.6, ahead)));
+    const mean = (of: (r: { best: number; share: number }) => number): number => runs.reduce((a, r) => a + of(r), 0) / runs.length;
+    expect(mean((r) => r.best)).toBeGreaterThan(2.6);
+    expect(mean((r) => r.share)).toBeGreaterThan(0.6);
   });
 });
 
