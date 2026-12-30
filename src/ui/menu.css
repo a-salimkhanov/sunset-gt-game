@@ -1350,14 +1350,14 @@
     font: italic 820 1.5em/1.2 var(--font);
   }
 
-  .line:hover,
-  .group:hover,
-  .stage:hover,
-  .pagetab:hover {
+  :where(html:not(.no-pointer)) & .line:hover,
+  :where(html:not(.no-pointer)) & .group:hover,
+  :where(html:not(.no-pointer)) & .stage:hover,
+  :where(html:not(.no-pointer)) & .pagetab:hover {
     background: var(--paper-2);
   }
 
-  .tab:hover:not(.cur) {
+  :where(html:not(.no-pointer)) & .tab:hover:not(.cur) {
     background: var(--haze);
   }
 

@@ -45,10 +45,6 @@ body {
   cursor: none !important;
 }
 
-.no-pointer #ui * {
-  pointer-events: none;
-}
-
 #ui {
   position: fixed;
   inset: 0;
