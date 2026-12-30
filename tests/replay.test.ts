@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { S, makeCarState } from '../src/core/carstate';
 import { trackById } from '../src/data/tracks';
 import { sightLine } from '../src/replay/cameraman';
-import { Director, Operator, Scout, kindOf, spotsFor, type ShotKind } from '../src/replay/director';
+import { Director, Operator, Scout, kindOf, onTripod, scenesOf, spotsFor, type ShotKind } from '../src/replay/director';
 import { ImpactLog, type Impact } from '../src/replay/impacts';
 import { PACES, Playback, SCRUB, TAP } from '../src/replay/playback';
 import { StateRecorder } from '../src/replay/recorder';
@@ -184,6 +184,57 @@ describe('director', () => {
     const easy = new Scout(track, () => (few++, true), 0, 1);
     expect(easy.spot(seg, 'pan', 12)).toEqual(places[0]);
     expect(few).toBe(6);
+  });
+});
+
+describe('director on a dirt track', () => {
+  // The hollow with a hump in the middle of its longest straight and nothing else changed.
+  const data = trackById('birch-hollow'), hump = 3;
+  const dirt = new Track({ ...data, nodes: data.nodes.map((n, i) => (i === hump ? { ...n, y: n.y + 18 } : n)) }), { segments } = new Director(dirt);
+  const scenes = scenesOf(dirt), crest = scenes.find((s) => s.kind === 'crest')!;
+
+  it('gives every crest and hairpin a low picture of its own, on every lap', () => {
+    expect(crest).toBeDefined();
+    expect(scenesOf(track)).toEqual([]);
+    for (const scene of scenes) {
+      const seg = segments.filter((s) => s.scene?.s === scene.s);
+      expect(seg).toHaveLength(1);
+      expect(seg[0].from).toBeLessThan(scene.s - 15);
+      expect(seg[0].to).toBeGreaterThan(scene.s + 15);
+      for (let lap = 0; lap < 4; lap++) expect(kindOf(seg[0], lap)).toBe('low');
+    }
+    segments.forEach((s, i) => {
+      if (i) expect(s.from).toBe(segments[i - 1].to);
+      expect(s.to - s.from).toBeGreaterThan(38);
+      expect(s.to - s.from).toBeLessThan(440);
+    });
+    expect(segments[0].from).toBe(0);
+    expect(segments.at(-1)!.to).toBeCloseTo(dirt.length, 3);
+  });
+
+  it('puts that camera on the ground beside the road, behind the crest', () => {
+    const f = makeFrame(), seg = segments.find((s) => s.scene?.s === crest.s)!, p = { x: 0, y: 0, z: 0 };
+    for (const spot of spotsFor(dirt, seg, 'low')) {
+      dirt.frameAt(spot.s, f);
+      dirt.point(spot.s, spot.lateral, p);
+      expect(Math.abs(spot.lateral)).toBeGreaterThan(f.half + 0.4);
+      expect(Math.abs(spot.lateral)).toBeLessThan(f.half + 2);
+      expect(spot.y - p.y).toBeLessThan(0.8);
+      expect(dirt.delta(crest.s, spot.s)).toBeGreaterThan(10);
+      expect(dirt.delta(crest.s, spot.s)).toBeLessThan(40);
+    }
+  });
+
+  it('never stands in the cloud behind the car', () => {
+    for (const seg of segments)
+      for (let lap = 0; lap < 16; lap++) {
+        const kind = kindOf(seg, lap);
+        expect(kind).not.toBe('tail');
+        // A tripod is passed near the end of its picture, so the car comes towards it for most of the time.
+        if (kind === 'pan') for (const p of spotsFor(dirt, seg, kind)) expect(dirt.wrap(p.s - seg.from) / (seg.to - seg.from)).toBeGreaterThan(0.75);
+      }
+    expect(onTripod('low')).toBe(true);
+    expect(onTripod('air')).toBe(false);
   });
 });
 

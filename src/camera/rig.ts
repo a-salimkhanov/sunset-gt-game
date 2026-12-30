@@ -3,6 +3,7 @@ import { S, type CarState } from '../core/carstate';
 import { clamp, wrapAngle } from '../core/math';
 import type { CarSpec } from '../sim/spec';
 import { hoodEye } from './eyes';
+import { Rough } from './rough';
 import { shot } from './shot';
 
 export const VIEWS = ['chase', 'hood'] as const;
@@ -25,6 +26,7 @@ export class CameraRig {
   private lastSpeed = 0;
   private pull = 0;
   private fresh = true;
+  private readonly rough = new Rough();
 
   constructor(readonly camera: PerspectiveCamera) {}
 
@@ -57,7 +59,10 @@ export class CameraRig {
     if (this.fresh) {
       this.lastSpeed = speed;
       this.pull = 0;
+      this.rough.cut();
     }
+    const { rough } = this;
+    rough.update(state, spec, dt);
     const accel = dt > 0 ? (speed - this.lastSpeed) / dt : 0;
     this.lastSpeed = speed;
     this.pull += (clamp(accel, -10, 7) - this.pull) * Math.min(1, dt * 4);
@@ -69,6 +74,8 @@ export class CameraRig {
       look.copy(camera.position).add(fwd).addScaledVector(up, -0.02);
       m.lookAt(camera.position, look, up);
       camera.quaternion.setFromRotationMatrix(m);
+      // The head of the driver trembles less than the car around it.
+      if (rough.y || rough.roll) this.shake(0.5);
       camera.fov = 66 + clamp(speed * 0.12, 0, 7);
     } else {
       // Look between where the car points and where it goes, so slides are visible.
@@ -83,7 +90,8 @@ export class CameraRig {
       }
       this.yaw += wrapAngle(target - this.yaw) * (1 - Math.exp(-dt * 7.5));
       this.pitch += (slope - this.pitch) * (1 - Math.exp(-dt * 4));
-      this.height += (pos.y - this.height) * (1 - Math.exp(-dt * 18));
+      // In a jump the car leaves the camera behind and climbs in the picture.
+      this.height += (pos.y - this.height) * (1 - Math.exp(-dt * (18 - 12.5 * rough.air)));
       const dist = 5.1 + clamp(speed * 0.012, 0, 0.8) + this.pull * 0.045;
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const base = this.height - spec.cgHeight;
@@ -91,9 +99,18 @@ export class CameraRig {
       look.set(pos.x + sy * 4, base + 0.88 + Math.sin(this.pitch) * 4, pos.z + cy * 4);
       m.lookAt(camera.position, look, WORLD_UP);
       camera.quaternion.setFromRotationMatrix(m);
+      if (rough.y || rough.roll) this.shake(1);
       camera.fov = 52 + clamp(speed * 0.2, 0, 13);
     }
     this.fresh = false;
     camera.updateProjectionMatrix();
+  }
+
+  /** Adds what the road does to the camera. */
+  private shake(k: number): void {
+    const { camera, rough } = this;
+    camera.translateX(rough.x * k);
+    camera.position.y += rough.y * k;
+    camera.rotateZ(rough.roll * k);
   }
 }
