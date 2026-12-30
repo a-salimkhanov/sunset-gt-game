@@ -82,7 +82,7 @@ export const SERIES: readonly Series[] = [
   {
     id: 'lights', licence: 1, limits: { maxHp: 200 },
     field: [{ model: 'piko', fitted: { engine: 2, exhaust: 2, tires: 2 } }, { model: 'tarn', fitted: { engine: 2, tires: 1 } }, { model: 'nori', fitted: { engine: 3, turbo: 1, tires: 2, weight: 1 } }, { model: 'piko', fitted: { engine: 3, tires: 1, weight: 1 } }, { model: 'tarn', fitted: { engine: 3, tires: 2 } }],
-    rounds: at('neon-bay', rounds('lights', [2, 4, 0.35, 3800], [3, 5, 0.5, 5200], [4, 5, 0.7, 7000])), bonus: 7000,
+    rounds: at('neon-bay', rounds('lights', [2, 4, 0.35, 5000], [3, 5, 0.5, 7000], [4, 5, 0.7, 9500])), bonus: 15000,
   },
   {
     id: 'turbo', licence: 2, limits: { turbo: true, maxHp: 380 },
@@ -108,7 +108,7 @@ export const SERIES: readonly Series[] = [
   {
     id: 'midnight', licence: 2, limits: { minHp: 240, maxHp: 400 },
     field: [{ model: 'vela', fitted: { engine: 2, turbo: 1, tires: 1 } }, { model: 'fjell', fitted: { engine: 1, tires: 2 } }, { model: 'corvo', fitted: { engine: 1, tires: 1 } }, { model: 'ostra', fitted: { tires: 1, weight: 1 } }, { model: 'corvo', fitted: { exhaust: 2, tires: 2 } }],
-    rounds: at('neon-bay', rounds('midnight', [2, 5, 0.5, 7600], [3, 5, 0.7, 11500], [5, 5, 0.85, 18000])), bonus: 6000,
+    rounds: at('neon-bay', rounds('midnight', [2, 5, 0.5, 10500], [3, 5, 0.7, 16000], [5, 5, 0.85, 25000])), bonus: 26000,
     prizeCar: { model: 'vela', paint: '#d8327c' },
   },
   {
