@@ -251,17 +251,7 @@ export class Autopilot implements Driver {
     let loose = 0;
     for (const w of car.wheels) if (w.surface === Surface.Grass) loose++;
     if (loose > 2) want = Math.min(want, Math.max(12, want * (1 - 0.07 * loose)));
-    // Beside his path the planned speed says little: no faster than the arc back to it allows.
-    const hold = GRAVITY * car.spec.tires.front.mu;
-    want = Math.min(want, Math.sqrt((ARC * hold) / Math.max(1e-4, Math.abs(this.arc))));
-    // Drifting towards the outer edge of a corner takes grip to stop as well.
-    const k = this.line.track.curvature[Math.floor(car.ground.s / this.line.track.ds) % this.line.track.count];
-    const out = car.vel.x * car.ground.leftX + car.vel.z * car.ground.leftZ;
-    if (v > 12 && out * k < 0 && Math.abs(k) > 0.002) {
-      const left = sampleAt(this.line, this.line.track.half, car.ground.s) - car.spec.body.width / 2 - Math.abs(car.ground.lateral) * (car.ground.lateral * out > 0 ? 1 : -1);
-      const need = (out * out) / (2 * Math.max(0.3, left));
-      want = Math.min(want, Math.sqrt(Math.max(0.3 * hold, 0.95 * hold - need) / Math.abs(k)));
-    }
+    if (this.mix[LINE] < 1 || Math.abs(this.mixed(car.ground.s) - car.ground.lateral) > 1) want = Math.min(want, this.astray(car, v));
     if (!racing) return want;
     // Somebody between him and his path: he has to get round where he is.
     const y = car.ground.lateral, aim = this.mixed(car.ground.s + v * 0.6);
@@ -270,6 +260,22 @@ export class Autopilot implements Driver {
     // Side by side he leans on the tyres a little harder.
     if (this.path !== LINE && this.tactics.others.some((o) => o.along > -o.long && o.along < o.long + 12)) want *= 1 + 0.025 * this.tactics.nerve;
     return Math.min(want, this.trafficLimit(car, v));
+  }
+
+  /** Beside the racing line the planned speed says little: highest speed the tyres allow from here. */
+  private astray(car: Vehicle, v: number): number {
+    const { track } = this.line;
+    const { s, lateral, leftX, leftZ } = car.ground;
+    const hold = GRAVITY * car.spec.tires.front.mu;
+    // No faster than the arc back to his path allows.
+    const back = Math.sqrt((ARC * hold) / Math.max(1e-4, Math.abs(this.arc)));
+    // Drifting towards the outer edge of a corner takes grip to stop as well.
+    const k = sampleAt(this.line, track.curvature, s);
+    const out = car.vel.x * leftX + car.vel.z * leftZ;
+    if (v < 12 || out * k > 0 || Math.abs(k) < 0.002) return back;
+    const left = sampleAt(this.line, track.half, s) - car.spec.body.width / 2 - lateral * Math.sign(out);
+    const need = (out * out) / (2 * Math.max(0.3, left));
+    return Math.min(back, Math.sqrt(Math.max(0.3 * hold, 0.95 * hold - need) / Math.abs(k)));
   }
 
   /** Highest speed that still lets him stop closing in on the car he is behind. */
@@ -306,9 +312,9 @@ export class Autopilot implements Driver {
     // Leaning hard into a corner the tyres have little left for the brakes, and a closed throttle upsets the car.
     const use = saturate((v * Math.abs(car.angVel.y)) / (GRAVITY * car.spec.tires.front.mu * 0.92));
     if (p < 0 && use > 0.5) p = err > -0.5 ? 0.1 : Math.max(p, -Math.max(0.25, Math.sqrt(1 - use * use)));
-    // The tail starts to come round: off the brakes before it does.
-    const tail = Math.abs(this.drift + this.sliding * CATCH);
-    if (p < 0 && v > 7 && tail > 0.06) p = Math.max(p, tail > 0.11 ? 0.06 : -0.25 * (1 - (tail - 0.06) / 0.05));
+    // The tail starts to come round: off the brakes before it does. Next to others he takes no chances.
+    const tail = Math.abs(this.drift + this.sliding * CATCH) - (this.mix[LINE] < 1 ? 0.06 : 0.09);
+    if (p < 0 && v > 7 && tail > 0) p = Math.max(p, tail > 0.05 ? 0.06 : -0.25 * (1 - tail / 0.05));
     // Two wheels on the grass and a full brake pedal end in a spin.
     if (p < -0.25 && car.wheels[0].surface !== car.wheels[1].surface) p = -0.25;
     // Ease off while the driven end is sliding.
