@@ -91,8 +91,11 @@ export function createRivals({ line, player, pool, count, difficulty, seed, pain
     const { spec, off } = cars[pick];
     cars[pick].taken++;
     const temper = draw(tempers, TEMPERS, rng);
-    const level = lerp(0.74, 0.96, clamp(difficulty, 0, 1));
-    const skill = clamp(level + (rng() - 0.6) * 0.05 + clamp((off / mine) * 0.6, -0.04, 0.04), 0.68, 0.98);
+    // The very first races are for somebody who has never driven here.
+    const level = lerp(0.74, 0.96, clamp(difficulty, 0, 1)) - 0.06 * clamp(1 - difficulty * 5, 0, 1);
+    // Beginners differ more from each other than masters do: somebody in an easy race can always be caught.
+    const spread = lerp(0.11, 0.05, clamp(difficulty * 2, 0, 1));
+    const skill = clamp(level + (rng() - 0.6) * spread + clamp((off / mine) * 0.6, -0.04, 0.04), 0.62, 0.98);
     const who: Character = { ...temper, errors: temper.errors * (1.35 - difficulty), reaction: temper.reaction * (1.4 - 0.8 * difficulty) };
     const paint = choosePaint(paints(spec), used, rng);
     used.push(paint);

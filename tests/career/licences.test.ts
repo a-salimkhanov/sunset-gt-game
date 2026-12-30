@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LICENCES, PACE, TestRun, allTests, distanceOf, medalFor, medalTimes, pilotTime } from '../../src/career/licences';
 import { carById } from '../../src/data/cars';
 import { World } from '../../src/sim/world';
-import { line, track } from '../helpers';
+import { KeyboardBot, line, track } from '../helpers';
 
 describe.each(allTests().map((t) => [t.id, t] as const))('test %s', (id, test) => {
   it('has medals in order that the autopilot can still drive', () => {
@@ -26,6 +26,25 @@ it('every licence has four to six tests', () => {
     expect(l.length).toBeGreaterThanOrEqual(4);
     expect(l.length).toBeLessThanOrEqual(6);
   }
+});
+
+it.each(LICENCES[0].filter((t) => t.zone === undefined))('a careful beginner on a keyboard gets at least bronze in $id', (test) => {
+  const world = new World(track);
+  const spec = carById(test.car);
+  const car = world.addCar(spec);
+  const p = { x: 0, y: 0, z: 0 };
+  track.point(test.from, line.offsetAt(test.from), p);
+  car.place(track, p.x, p.z, track.yawAt(test.from), test.from);
+  const run = new TestRun(test, track);
+  // Brakes too early and uses half the width of the road.
+  const driver = new KeyboardBot(spec, 0.75, 12, 0.5);
+  while (!run.done) {
+    driver.drive(car, 1 / 120);
+    world.step();
+    run.step(car, world.events);
+  }
+  expect(run.fail).toBeNull();
+  expect(medalFor(test.id, run.time)).toBeGreaterThanOrEqual(1);
 });
 
 describe('an attempt', () => {

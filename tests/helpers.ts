@@ -26,9 +26,10 @@ export class KeyboardBot implements Driver {
   private readonly player = new PlayerDriver(this.raw);
   private readonly plan: SpeedPlan;
   private tick = 0;
-  private readonly p = { x: 0, z: 0 };
+  private readonly p = { x: 0, y: 0, z: 0 };
 
-  constructor(spec: CarSpec, skill = 0.8, private readonly react = 12) {
+  /** `react`: steps between two decisions. `margin`: share of the racing line's way to the edges he dares to use. */
+  constructor(spec: CarSpec, skill = 0.8, private readonly react = 12, private readonly margin = 1) {
     this.plan = new SpeedPlan(line, spec, skill);
   }
 
@@ -36,7 +37,9 @@ export class KeyboardBot implements Driver {
     if (this.tick++ % this.react === 0) {
       const s = car.ground.s;
       const v = Math.max(car.speed, 0);
-      line.pointAt(s + 6 + v * 0.55, this.p);
+      const at = s + 6 + v * 0.55;
+      if (this.margin < 1) track.point(track.wrap(at), line.offsetAt(at) * this.margin, this.p);
+      else line.pointAt(at, this.p);
       const dx = this.p.x - car.pos.x, dz = this.p.z - car.pos.z;
       const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z;
       const need = (2 * l) / (f * f + l * l);

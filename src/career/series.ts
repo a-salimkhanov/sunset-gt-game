@@ -51,7 +51,7 @@ export const SERIES: readonly Series[] = [
   {
     id: 'sunday', licence: 0, limits: { maxHp: 125 },
     field: [{ model: 'nori' }, { model: 'nori', fitted: { exhaust: 1 } }, { model: 'nori', fitted: { tires: 1 } }, { model: 'piko' }],
-    rounds: rounds('sunday', [2, 3, 0, 1600], [2, 4, 0.2, 1900], [3, 5, 0.4, 2700]), bonus: 2500,
+    rounds: rounds('sunday', [2, 3, 0, 1600], [2, 4, 0.08, 1900], [3, 5, 0.3, 2700]), bonus: 2500,
   },
   {
     id: 'small', licence: 0, limits: { model: 'nori', maxHp: 90 },

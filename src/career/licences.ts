@@ -101,9 +101,9 @@ export class TestRun {
     this.progress += moved;
 
     if (events.some((e) => e.type === 'impact' && e.car === car.index && e.with === 'barrier')) return this.stop('wall');
-    // Two wheels on the grass for a moment: a kerb is fine, the verge is not.
+    // A kerb is fine and so is a touch of the verge; driving on it is not.
     this.grass = car.wheels.filter((w) => w.contact && w.surface === Surface.Grass).length >= 2 ? this.grass + SIM_DT : 0;
-    if (this.grass > 0.08) return this.stop('off');
+    if (this.grass > 0.2) return this.stop('off');
 
     const { zone } = this.test;
     if (zone !== undefined) {
@@ -177,19 +177,23 @@ export function pilotTime(test: LicenceTest, track: Track, line: RacingLine, pac
   return run.phase === 'passed' ? run.time : null;
 }
 
-/** Silver and bronze stay at least this far behind gold: some tests are mostly full throttle, where the autopilots differ little. */
-const SPREAD = [1, 1.02, 1.05];
+/**
+ * Silver and bronze stay at least this far behind gold: some tests are mostly full throttle, where the autopilots
+ * differ little. Bronze of the first licence is for a beginner on a keyboard who gets through without a mistake.
+ */
+const SPREAD = [[1, 1.06, 1.2], [1, 1.03, 1.1], [1, 1.02, 1.05]];
 
 /** Medal times for every test, rounded up to a twentieth of a second. */
 export function computeMedals(track: Track, line: RacingLine): Record<string, [number, number, number]> {
   const out: Record<string, [number, number, number]> = {};
   for (const test of allTests()) {
+    const spread = SPREAD[LICENCES.findIndex((l) => l.includes(test))];
     let gold = 0;
     out[test.id] = PACE.map((pace, i) => {
       const t = pilotTime(test, track, line, pace);
       if (t === null) throw new Error(`The autopilot fails test ${test.id} at skill ${pace.skill}`);
       gold ||= t;
-      return Math.ceil(Math.max(t, gold * SPREAD[i]) * 20) / 20;
+      return Math.ceil(Math.max(t, gold * spread[i]) * 20) / 20;
     }) as [number, number, number];
   }
   return out;
