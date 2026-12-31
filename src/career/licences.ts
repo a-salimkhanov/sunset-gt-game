@@ -23,6 +23,9 @@ export interface LicenceTest {
   zone?: number;
 }
 
+/** Letters on the plates, the same in every language. */
+export const LETTERS = ['B', 'A', 'S'] as const;
+
 /** Tests per licence: index 0 is B, 1 is A, 2 is S. */
 export const LICENCES: readonly (readonly LicenceTest[])[] = [
   [

@@ -281,8 +281,8 @@ export const signTexture = (): Texture =>
         c.fillRect(x, y, S, S);
         c.fillStyle = '#f8f2e2';
         c.font = `800 44px ${FONT}`;
-        c.fillText('ТОННЕЛЬ', x + 64, y + 42, 116);
-        c.fillText('270 м', x + 64, y + 90, 116);
+        c.fillText('TUNNEL', x + 64, y + 42, 116);
+        c.fillText('270 m', x + 64, y + 90, 116);
         return;
       }
       triangle(x, y);

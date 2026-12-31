@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LANGS, T, speak } from '../src/i18n';
 import { Devices, type Action } from '../src/input/devices';
+import { hints } from '../src/input/hints';
 import { BINDS, DEFAULT_KEYS, Keys, assignable, keyName, keys } from '../src/input/keys';
-import { R } from '../src/replay/strings';
-import { T } from '../src/ui/strings';
 
 /** A window that only knows keys. */
 function board(): { devices: Devices; press: (code: string, more?: object) => boolean; lift: (code: string) => void; seen: Action[] } {
@@ -21,6 +21,8 @@ function board(): { devices: Devices; press: (code: string, more?: object) => bo
     lift: (code) => on.keyup({ code }),
   };
 }
+
+beforeEach(() => speak('ru'));
 
 afterEach(() => {
   keys.reset();
@@ -48,11 +50,12 @@ describe('the keys out of the box', () => {
   });
 
   it('have the names the screens show', () => {
-    expect(T.hud.keys).toBe('Газ W или ↑, руль A и D');
-    expect(T.hud.stuck).toBe('R вернёт на трассу');
-    expect(T.gearboxManual).toBe('Ручная коробка: E выше, Q ниже');
-    expect(T.helpShort).toBe('В заезде: WASD или стрелки, C камера, R вернуть на трассу, Esc меню');
-    expect(R.keys.map(([k]) => k)).toEqual(['Пробел', '← →', '↑ ↓', 'C', 'Q E', 'P']);
+    expect(hints.drive()).toBe('Газ W или ↑, руль A и D');
+    expect(hints.stuck()).toBe('R вернёт на трассу');
+    expect(hints.gearboxManual()).toBe('Ручная коробка: E выше, Q ниже');
+    expect(hints.short()).toBe('В заезде: WASD или стрелки, C камера, R вернуть на трассу, Esc меню');
+    expect(hints.schoolRules()).toContain('Backspace начинает сразу');
+    expect(hints.replay().map(([k]) => k)).toEqual(['Пробел', '← →', '↑ ↓', 'C', 'Q E', 'P']);
   });
 });
 
@@ -88,7 +91,7 @@ describe('a key of the player\'s own', () => {
     press('KeyR');
     press('KeyC');
     expect(seen).toEqual(['camera', 'reset']);
-    expect(T.hud.stuck).toBe('C вернёт на трассу');
+    expect(hints.stuck()).toBe('C вернёт на трассу');
   });
 
   it.each(['Escape', 'Enter', 'ArrowUp', 'ArrowLeft', 'ShiftLeft', 'ControlRight', 'AltLeft', 'MetaLeft', 'Tab', 'F5', 'F11', 'CapsLock', ''])('cannot be %s', (code) => {
@@ -113,10 +116,34 @@ describe('a key of the player\'s own', () => {
     keys.set('shiftUp', 'Period');
     keys.set('shiftDown', 'Comma');
     keys.set('replay', 'Digit1');
-    expect(T.hud.keys).toBe('Газ I или ↑, руль J и L');
-    expect(T.gearboxManual).toBe('Ручная коробка: . выше, , ниже');
-    expect(T.helpShort).toContain('I J K L или стрелки');
-    expect(R.keys.map(([k]) => k)).toEqual(['Пробел', '← →', '↑ ↓', 'C', ', .', '1']);
+    expect(hints.drive()).toBe('Газ I или ↑, руль J и L');
+    expect(hints.gearboxManual()).toBe('Ручная коробка: . выше, , ниже');
+    expect(hints.short()).toContain('I J K L или стрелки');
+    expect(hints.replay().map(([k]) => k)).toEqual(['Пробел', '← →', '↑ ↓', 'C', ', .', '1']);
+  });
+
+  it.each(LANGS)('shows in the texts of every language (%s)', async (lang) => {
+    await speak(lang);
+    const mine = { throttle: 'KeyI', steerLeft: 'KeyJ', brake: 'KeyK', steerRight: 'KeyL', camera: 'Digit7', reset: 'Digit8', restart: 'Digit9', shiftUp: 'BracketRight', shiftDown: 'BracketLeft', replay: 'Home' } as const;
+    for (const [bind, code] of Object.entries(mine)) keys.set(bind as keyof typeof mine, code);
+    const named: [string, string[]][] = [
+      [hints.drive(), ['I', 'J', 'L']],
+      [hints.stuck(), ['8']],
+      [hints.gearboxManual(), [']', '[']],
+      [hints.short(), ['I J K L', '7', '8']],
+      [hints.schoolRules(), ['9']],
+      [hints.replay().map(([key]) => key).join(' | '), [T.space, '7', '[ ]', 'Home']],
+    ];
+    for (const [text, names] of named) {
+      // In the order the text gives them, so that no two have changed places.
+      let from = 0;
+      for (const name of names) {
+        const at = text.indexOf(name, from);
+        expect(at, `${name} in "${text}"`).toBeGreaterThanOrEqual(from);
+        from = at + name.length;
+      }
+      expect(text).not.toMatch(/WASD|Backspace|undefined/);
+    }
   });
 });
 
@@ -163,6 +190,12 @@ describe('keys from a save', () => {
   });
 });
 
-it('every key has a short name', () => {
+it('every key has a short name', async () => {
   expect(['KeyQ', 'Digit7', 'Space', 'Numpad4', 'NumpadAdd', 'Semicolon', 'Backspace'].map(keyName)).toEqual(['Q', '7', 'Пробел', 'Num 4', 'Num +', ';', 'Backspace']);
+  const space: string[] = [];
+  for (const l of LANGS) {
+    await speak(l);
+    space.push(keyName('Space'));
+  }
+  expect(space).toEqual(['Space', 'Пробел', 'Boşluq', 'Boşluk']);
 });

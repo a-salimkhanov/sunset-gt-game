@@ -1,13 +1,13 @@
 import type { Career } from '../../career/career';
 import { offer, paintsOf } from '../../career/catalog';
 import { newCars } from '../../career/market';
+import { T, money } from '../../i18n';
 import type { CarSpec } from '../../sim/spec';
 import { el } from '../dom';
 import { dyno, figureTable, figures } from '../figures';
 import { Screen } from '../front';
-import { MAKER_COLOR, button, makerMark } from '../kit';
+import { MAKER_COLOR, button, makerMark, paintName } from '../kit';
 import { item } from '../nav';
-import { T, money } from '../strings';
 
 /** Showroom of one maker: a brochure page per model. */
 export class DealerScreen extends Screen {
@@ -56,7 +56,7 @@ export class DealerScreen extends Screen {
     const { price } = offer(car.id);
     const left = career.state.credits - price;
     if (left < 0) return front.say(T.noMoney(-left));
-    front.ask({
+    front.ask(() => ({
       title: T.market.ask(`${car.maker} ${car.name}`), text: T.market.deal(price, left), yes: T.dealer.buy, no: T.cancel,
       onYes: () => {
         if (!career.buyNew(car.id, car.paint)) return;
@@ -64,7 +64,7 @@ export class DealerScreen extends Screen {
         front.say(T.market.bought);
         front.back();
       },
-    });
+    }));
   }
 
   render(): (Node | string)[] {
@@ -89,7 +89,7 @@ export class DealerScreen extends Screen {
       )));
     const paints = paintsOf(this.cars[this.index]);
     const swatches = el('div.swatches', {}, ...paints.map((p) =>
-      item(el(`button.swatch${p.color === this.paint ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1', title: p.name, style: `--c:${p.color}` }), {
+      item(el(`button.swatch${p.color === this.paint ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1', title: paintName(p.name), style: `--c:${p.color}` }), {
         key: `paint ${p.color}`,
         calm: true,
         focus: () => {
@@ -98,7 +98,7 @@ export class DealerScreen extends Screen {
           void this.front.app.showroom.show(this.car);
           this.refresh();
         },
-      })), el('span', {}, paints.find((p) => p.color === this.paint)?.name ?? ''));
+      })), el('span', {}, paintName(paints.find((p) => p.color === this.paint)?.name)));
     return [
       this.bar(this.maker, T.dealer.lines[this.maker]),
       el('section.sheet.left.brochure', {},

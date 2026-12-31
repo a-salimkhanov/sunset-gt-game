@@ -1,25 +1,25 @@
-/** All UI text in one place. */
-import { keys, type Bind } from '../input/keys';
+import { GAP, NB, distance, numbers } from './numbers';
+import type { Texts } from './texts';
 
-const nf = new Intl.NumberFormat('ru-RU');
-
-/** 12 300 with a narrow gap between the thousands. */
-export const number = (v: number): string => nf.format(Math.round(v)).replace(/\s/g, '\u202f');
-export const money = (v: number): string => `${number(v)}\u00a0кр.`;
+const format = numbers(GAP, ',');
+const { number, plain } = format;
+const money = (v: number): string => `${number(v)}${NB}кр.`;
 /** 1 круг, 2 круга, 5 кругов. */
 export const plural = (n: number, one: string, few: string, many: string): string => {
   const d = Math.abs(n) % 100, u = d % 10;
-  return `${number(n)}\u00a0${d > 10 && d < 20 ? many : u === 1 ? one : u >= 2 && u <= 4 ? few : many}`;
+  return `${number(n)}${NB}${d > 10 && d < 20 ? many : u === 1 ? one : u >= 2 && u <= 4 ? few : many}`;
 };
-/** Ends a sentence; an abbreviation at its end already brought the full stop. */
-export const stop = (text: string): string => (text.endsWith('.') ? text : `${text}.`);
 const laps = (n: number): string => plural(n, 'круг', 'круга', 'кругов');
 const rivals = (n: number): string => plural(n, 'соперник', 'соперника', 'соперников');
 
-export const T = {
-  title: 'Sunset GT',
+/** The first language of the game: the tone of the others is taken from here. */
+export const ru: Texts = {
+  ...format,
+  money,
   loading: 'Готовим трассу…',
-  /** Instead of the game, when it could not be played. */
+  gate: {
+    broken: 'Браузер не смог включить 3D-графику. Обнови браузер или включи в его настройках аппаратное ускорение.',
+  },
   touch: {
     turn: 'Поверни телефон',
     turnNote: 'Гонке нужен широкий экран',
@@ -29,69 +29,59 @@ export const T = {
     leave: 'Выйти из повтора',
     other: 'Другая машина',
     steer: 'Руль',
-    by: { finger: 'палец по экрану', tilt: 'наклон телефона' } as Record<string, string>,
+    by: { finger: 'палец по экрану', tilt: 'наклон телефона' },
     noTilt: 'Телефон не говорит, как его держат. Руль остался за пальцем',
-    drive: { finger: 'Веди пальцем: вбок руль, вниз тормоз. Газ сам', tilt: 'Телефон как руль. Палец на экране: тормоз. Газ сам' } as Record<string, string>,
+    drive: { finger: 'Веди пальцем: вбок руль, вниз тормоз. Газ сам', tilt: 'Телефон как руль. Палец на экране: тормоз. Газ сам' },
     stuck: '↺ вернёт на трассу',
   },
-  gate: {
-    broken: 'Браузер не смог включить 3D-графику. Обнови браузер или включи в его настройках аппаратное ускорение.',
-  },
   layout: { FWD: 'Передний привод', RWD: 'Задний привод', AWD: 'Полный привод' },
-  power: 'л.с.',
-  mass: 'кг',
+  units: { power: 'л.с.', mass: 'кг', torque: 'Н·м', speed: 'км/ч', second: 'с' },
+  rpm: (v) => `${v} об/мин`,
+  km: (v) => `${number(v)}${NB}км`,
+  distance: distance(format, 'км', 'м'),
   balance: 'развесовка',
-  torque: 'Н·м',
   zeroTo100: '0–100 км/ч',
-  topSpeed: 'макс.',
   best: 'Лучший',
   last: 'Прошлый',
   lap: 'Круг',
   time: 'Время',
-  kmh: 'км/ч',
-  rpm: 'об/мин ×1000',
   newBest: 'Лучший круг!',
   outLap: 'Выездной круг',
   auto: 'АКПП',
   manual: 'МКПП',
   tc: 'TCS',
   gearboxAuto: 'Автоматическая коробка',
-  get gearboxManual(): string {
-    return `Ручная коробка: ${keys.name('shiftUp')} выше, ${keys.name('shiftDown')} ниже`;
-  },
+  gearboxManual: (up, down) => `Ручная коробка: ${up} выше, ${down} ниже`,
   tcOn: 'Антипробуксовка включена',
   tcOff: 'Антипробуксовка выключена',
-  /** The most important keys, for the way to the grid. */
-  get helpShort(): string {
-    const drive = (['throttle', 'steerLeft', 'brake', 'steerRight'] as const).map((b) => keys.name(b));
-    return `В заезде: ${drive.join('') === 'WASD' ? 'WASD' : drive.join(' ')} или стрелки, ${keys.name('camera')} камера, ${keys.name('reset')} вернуть на трассу, Esc меню`;
-  },
+  space: 'Пробел',
+
+  helpShort: (drive, camera, reset) => `В заезде: ${drive} или стрелки, ${camera} камера, ${reset} вернуть на трассу, Esc меню`,
 
   hint: { move: 'выбор', ok: 'дальше', back: 'назад', slide: 'настроить' },
-  yes: 'Да',
-  no: 'Нет',
   cancel: 'Отмена',
   back: 'Назад',
   day: 'День',
-  noMoney: (lack: number): string => `Не хватает ${money(lack)}`,
+  noMoney: (lack) => `Не хватает ${money(lack)}`,
+
+  sound: { on: 'Звук включён', off: 'Звук выключен', musicOn: 'Музыка включена', musicOff: 'Музыка выключена' },
 
   menu: {
     quick: 'Быстрый заезд',
     quickNote: 'Любая машина, гонка или свободная трасса',
     career: 'Карьера',
     careerNew: '10 000 кредитов и первая машина',
-    careerGoOn: (day: number, credits: number, car: string): string => `День ${day}, ${money(credits)}${car ? `, ${car}` : ''}`,
+    careerGoOn: (day, credits, car) => `День ${day}, ${money(credits)}${car ? `, ${car}` : ''}`,
     settings: 'Настройки',
-    settingsNote: 'Коробка, помощь водителю, картинка',
+    settingsNote: 'Коробка, помощь водителю, картинка, язык',
     foot: 'Вымышленные машины, вымышленные дороги, конец девяностых',
   },
 
-  /** What a track is like, in a few words. */
   tracks: {
-    'amber-pass': 'Горная дорога на закате',
-    'neon-bay': 'Ночной город у воды',
-    'birch-hollow': 'Гравий в осеннем лесу',
-  } as Record<string, string>,
+    'amber-pass': ['Янтарный перевал', 'Горная дорога на закате'],
+    'neon-bay': ['Неоновая бухта', 'Ночной город у воды'],
+    'birch-hollow': ['Берёзовый лог', 'Гравий в осеннем лесу'],
+  },
 
   quick: {
     pick: 'Машина, трасса и сразу на старт',
@@ -105,12 +95,14 @@ export const T = {
     go: 'На старт',
     goFree: 'На трассу',
     change: 'Другой заезд',
-    best: (name: string): string => `Лучший круг на ${name}`,
+    best: (name) => `Лучший круг на ${name}`,
     kit: 'Гравийный комплект уже стоит у всех, бесплатно',
   },
 
   settings: {
     title: 'Настройки',
+    language: 'Язык',
+    languageFailed: 'Язык не загрузился, попробуй ещё раз',
     gearbox: 'Коробка',
     automatic: 'автомат',
     manual: 'ручная',
@@ -118,9 +110,9 @@ export const T = {
     on: 'включена',
     off: 'выключена',
     look: 'Картинка',
-    looks: { modern: 'современная', '1999': 'как в 1999' } as Record<string, string>,
+    looks: { modern: 'современная', '1999': 'как в 1999' },
     sharpness: 'Чёткость',
-    sharp: { auto: 'авто', full: 'полная', light: 'ниже, зато плавнее' } as Record<string, string>,
+    sharp: { auto: 'авто', full: 'полная', light: 'ниже, зато плавнее' },
     export: 'Прогресс в файл',
     exportDone: 'Файл сохранения скачан',
     import: 'Прогресс из файла',
@@ -130,7 +122,6 @@ export const T = {
     importBad: 'Это не файл сохранения Sunset GT',
     importFailed: 'Браузер не дал сохранить, всё осталось как было',
     reset: 'Начать карьеру заново',
-    resetNote: 'Машины, деньги и лицензии сотрутся',
     resetAsk: 'Стереть карьеру?',
     resetText: 'Гараж, деньги, лицензии и победы пропадут. Вернуть их будет нельзя.',
     resetYes: 'Стереть',
@@ -138,27 +129,15 @@ export const T = {
     resetDone: 'Карьера стёрта',
     controls: 'Управление',
     binds: {
-      steerLeft: 'руль влево',
-      steerRight: 'руль вправо',
-      throttle: 'газ',
-      brake: 'тормоз',
-      handbrake: 'ручник',
-      camera: 'камера',
-      reset: 'вернуть на трассу',
-      restart: 'на старт',
-      shiftUp: 'передача выше',
-      shiftDown: 'передача ниже',
-      gearbox: 'коробка',
-      traction: 'антипробуксовка',
-      look: 'картинка',
-      replay: 'повтор',
-      sound: 'звук',
-    } satisfies Record<Bind, string>,
+      steerLeft: 'руль влево', steerRight: 'руль вправо', throttle: 'газ', brake: 'тормоз', handbrake: 'ручник',
+      camera: 'камера', reset: 'вернуть на трассу', restart: 'на старт', shiftUp: 'передача выше', shiftDown: 'передача ниже',
+      gearbox: 'коробка', traction: 'антипробуксовка', look: 'картинка', replay: 'повтор', sound: 'звук',
+    },
     keysNote: 'Enter на строке, потом новая клавиша. Стрелки рулят всегда. Звук с Shift: только музыка.',
     press: 'жми клавишу…',
-    keyTaken: (key: string): string => `${key} оставлена за меню`,
-    keySet: (what: string, key: string): string => `${key}: ${what}`,
-    keySwapped: (what: string, key: string, other: string, old: string): string => `${key}: ${what}. ${old}: ${other}`,
+    keyTaken: (key) => `${key} оставлена за меню`,
+    keySet: (what, key) => `${key}: ${what}`,
+    keySwapped: (what, key, other, old) => `${key}: ${what}. ${old}: ${other}`,
     keysReset: 'Клавиши по умолчанию',
     keysResetDone: 'Клавиши снова по умолчанию',
     keysAlready: 'Клавиши и так по умолчанию',
@@ -175,7 +154,7 @@ export const T = {
       Nomi: ['Nomi', 'Малые и бодрые'],
       Tessaro: ['Tessaro', 'Лёгкие и острые'],
       Isvald: ['Isvald', 'Быстрые и серьёзные'],
-    } as Record<string, [string, string]>,
+    },
     noCar: 'Гараж пуст',
     noCarNote: 'Загляни на рынок: там есть машины по карману.',
     needCar: 'Сначала нужна машина',
@@ -197,37 +176,33 @@ export const T = {
   garage: {
     title: 'Гараж',
     current: 'за рулём',
-    drive: 'Сесть за руль',
     tune: 'В мастерскую',
     test: 'Прокатиться',
     sell: 'Продать',
     first: 'Твоя первая машина',
     gift: 'Приз за серию',
-    bought: (day: number, price: number): string => `Куплена в день ${day} за ${money(price)}`,
-    record: (races: number, wins: number): string => (races ? `${plural(races, 'гонка', 'гонки', 'гонок')}, ${plural(wins, 'победа', 'победы', 'побед')}` : 'Ещё не гонялась'),
-    sellAsk: (name: string): string => `Продать ${name}?`,
-    sellText: (price: number): string => `Дадут ${money(price)} Детали уйдут вместе с машиной.`,
+    bought: (day, price) => `Куплена в день ${day} за ${money(price)}`,
+    record: (races, wins) => (races ? `${plural(races, 'гонка', 'гонки', 'гонок')}, ${plural(wins, 'победа', 'победы', 'побед')}` : 'Ещё не гонялась'),
+    sellAsk: (name) => `Продать ${name}?`,
+    sellText: (price) => `Дадут ${money(price)} Детали уйдут вместе с машиной.`,
     sellFirst: 'Это твоя первая машина. Второй такой не будет.',
     sellLast: 'Это единственная машина: без неё гонок не будет.',
     sellStuck: 'На другую машину денег не хватит',
-    sold: (price: number): string => `Продано. +${money(price)}`,
-    parts: (n: number): string => (n ? plural(n, 'деталь', 'детали', 'деталей') : 'без доработок'),
+    sold: (price) => `Продано. +${money(price)}`,
+    parts: (n) => (n ? plural(n, 'деталь', 'детали', 'деталей') : 'без доработок'),
   },
-
-  km: (v: number): string => `${number(v)}\u00a0км`,
-  year: (y: number): string => `${y}\u00a0г.`,
 
   market: {
     title: 'Рынок',
     head: 'Доска объявлений',
-    cols: ['Машина', 'Год', 'Пробег', 'Цена'],
-    days: (n: number): string => (n === 1 ? 'последний день' : `ещё ${plural(n, 'день', 'дня', 'дней')}`),
-    wear: (now: number, was: number): string => `Мотор устал: ${now} из ${was} л.с.`,
+    days: (n) => (n === 1 ? 'последний день' : `ещё ${plural(n, 'день', 'дня', 'дней')}`),
+    wear: (now, was) => `Мотор устал: ${now} из ${was} л.с.`,
     fresh: 'Мотор как новый',
-    extra: 'Уже установлено:',
+    extra: (parts) => `Уже установлено: ${parts.map(([part, stage]) => `${part.toLowerCase()}, «${stage}»`).join(', ')}.`,
     buy: 'Купить',
-    ask: (name: string): string => `Купить ${name}?`,
-    deal: (price: number, left: number): string => `Цена ${money(price)} Останется ${money(left)}`,
+    buyFor: (price) => `Купить за ${number(price)}`,
+    ask: (name, year) => `Купить ${name}${year ? `, ${year}` : ''}?`,
+    deal: (price, left) => `Цена ${money(price)} Останется ${money(left)}`,
     bought: 'Ключи твои!',
     note: 'Объявления меняются с каждым гоночным днём',
   },
@@ -237,8 +212,7 @@ export const T = {
       Nomi: 'Малый вес, честный мотор и цена, на которую можно накопить.',
       Tessaro: 'Задний привод, низкая посадка. Машины, в которых руль важнее мощности.',
       Isvald: 'Северный характер: турбины, полный привод и одна гоночная легенда.',
-    } as Record<string, string>,
-    colour: 'Цвет',
+    },
     buy: 'Купить новую',
     have: 'есть в гараже',
   },
@@ -252,7 +226,16 @@ export const T = {
     corvo: 'Клин с мотором за спиной. Быстрый, точный и строгий к ошибкам.',
     ostra: 'Большое купе с V8. Много тяги, много веса, много уважения к тормозам.',
     rook: 'Гоночный силуэт с крылом. На дороге таких нет, на перевале скоро будет один.',
-  } as Record<string, string>,
+  },
+
+  paints: {
+    mint: 'Мятный', cream: 'Сливочный', cherry: 'Вишнёвый', sky: 'Небесный', mustard: 'Горчичный', sunny: 'Солнечный', red: 'Красный',
+    white: 'Белый', metallicBlue: 'Синий металлик', lime: 'Зелёный лайм', graphite: 'Графит', lakeGreen: 'Озёрная зелень',
+    darkBlue: 'Тёмно-синий', silver: 'Серебро', sand: 'Песочный', racingRed: 'Гоночный красный', midnightBlue: 'Полночный синий',
+    black: 'Чёрный', pearl: 'Жемчужно-белый', copper: 'Медный', fjord: 'Синий фьорд', forest: 'Тёмный лес', yellow: 'Жёлтый',
+    azure: 'Лазурный', orange: 'Оранжевый', anthracite: 'Антрацит', burgundy: 'Бордо', champagne: 'Шампань', darkGreen: 'Тёмно-зелёный',
+    blue: 'Синий',
+  },
 
   workshop: {
     title: 'Мастерская',
@@ -268,7 +251,6 @@ export const T = {
       engine: 'Мотор', turbo: 'Турбина', exhaust: 'Выхлоп', weight: 'Облегчение', gearbox: 'Коробка', suspension: 'Подвеска',
       bars: 'Стабилизаторы', diff: 'Дифференциал', brakes: 'Тормоза', tires: 'Шины', aero: 'Аэродинамика', gravel: 'Гравий',
     },
-    /** What the part does, in plain words. */
     about: {
       engine: 'Больше тяги и мощности. Чем выше ступень, тем больше сил наверху тахометра.',
       turbo: 'Загоняет в мотор больше воздуха. Сил прибавляет много, но тянет не сразу: ждёшь наддув.',
@@ -306,13 +288,13 @@ export const T = {
       diff2: 'Открывает блокировку',
       brakes2: 'Открывает баланс тормозов',
       aero2: 'Открывает угол крыла',
-    } as Record<string, string>,
+    },
     kitWaits: 'Ждёт в гараже до гравийной гонки',
     kitOpens: 'Круг по гравию быстрее минимум на пять секунд',
     brakesFirst: 'Сейчас тормоза сильнее шин. Начни с шин.',
     overhaul: 'Переборка',
     overhaulAbout: 'Мотор и колодки снова как новые. Возвращает всё, что съел пробег.',
-    overhaulNow: (hp: number): string => `Вернёт ${hp} л.с.`,
+    overhaulNow: (hp) => `Вернёт ${hp} л.с.`,
     overhaulDone: 'Мотор как новый',
     noSetup: 'Настраивать пока нечего. Ползунки появляются с деталями: коробкой, гоночной подвеской, стабилизаторами.',
     reset: 'Сбросить настройку',
@@ -353,6 +335,7 @@ export const T = {
       bias: 'Больше вперёд: спокойнее. Больше назад: на торможении просится в занос.',
       wing: 'Прижим растёт со скоростью и отнимает километры в час на прямой.',
     },
+    values: { spring: (nmm) => `${nmm} Н/мм`, height: (mm) => `${mm} мм`, percent: (v) => `${v} %`, wing: (kg) => `${kg} кг на 140` },
   },
 
   figures: {
@@ -387,49 +370,47 @@ export const T = {
       timber: ['Листопад', 'Быстрые машины на гравии: прыжок, мост и шпилька на ручнике. Берёзы стоят близко.'],
       open: ['Открытый класс', 'Пускают всех. Выживают доработанные.'],
       grand: ['Гран-при перевала', 'Самые быстрые машины долины. Сюда приезжают на Rook.'],
-    } as Record<string, [string, string]>,
-    licence: (l: string): string => `Лицензия ${l}`,
+    },
+    licence: (l) => `Лицензия ${l}`,
     free: 'Без лицензии',
     limits: {
-      model: (v: string): string => `Только ${v}`,
-      maker: (v: string): string => `Только ${v}`,
-      maxHp: (v: number): string => `До ${v} л.с.`,
-      minHp: (v: number): string => `От ${v} л.с.`,
-      minMass: (v: number): string => `От ${number(v)} кг`,
+      model: (v) => `Только ${v}`,
+      maker: (v) => `Только ${v}`,
+      maxHp: (v) => `До ${v} л.с.`,
+      minHp: (v) => `От ${v} л.с.`,
+      minMass: (v) => `От ${number(v)} кг`,
       turbo: 'С турбиной',
       open: 'Любая машина',
     },
-    field: (names: string): string => `Приедут: ${names}`,
-    round: (i: number): string => `Заезд ${i}`,
-    laps,
-    rivals,
-    roundNote: (track: string, l: number, r: number): string => `${track}: ${laps(l)}, ${rivals(r)}`,
-    roundNoteGravel: (track: string, l: number, r: number): string => `${track}, гравий: ${laps(l)}, ${rivals(r)}`,
-    kitReady: (name: string): string => `${name} подходит, гравийный комплект поставят сами`,
-    kitMissing: (name: string): string => `${name} без гравийного комплекта поедет медленно`,
-    kitBuy: (price: number): string => `Комплект в мастерской за ${money(price)}`,
-    prize: 'За победу',
+    field: (names) => `Приедут: ${names}`,
+    round: (i) => `Заезд ${i}`,
+    roundOf: (series, i) => `${series}, заезд ${i}`,
+    roundNote: (track, l, r) => `${track}: ${laps(l)}, ${rivals(r)}`,
+    roundNoteGravel: (track, l, r) => `${track}, гравий: ${laps(l)}, ${rivals(r)}`,
+    kitReady: (name) => `${name} подходит, гравийный комплект поставят сами`,
+    kitMissing: (name) => `${name} без гравийного комплекта поедет медленно`,
+    kitBuy: (price) => `Комплект в мастерской за ${money(price)}`,
     won: 'победа, повтор за полприза',
-    place: (n: number): string => `${n}-е место`,
-    bonus: (v: number): string => `Все победы: ещё ${money(v)}`,
-    bonusCar: (name: string): string => ` и ${name}`,
+    place: (n) => `${n}-е место`,
+    bonus: (v) => `Все победы: ещё ${money(v)}`,
+    bonusCar: (name) => ` и ${name}`,
     bonusDone: 'Серия выиграна',
-    fits: (name: string): string => `${name} подходит`,
-    fails: (name: string): string => `${name} не проходит`,
-    tooStrong: (name: string, hp: number): string => `${name} не проходит: ${hp} л.с. Сними деталь в мастерской`,
+    fits: (name) => `${name} подходит`,
+    fails: (name) => `${name} не проходит`,
+    tooStrong: (name, hp) => `${name} не проходит: ${hp} л.с. Сними деталь в мастерской`,
     swap: 'Сесть в подходящую',
     swapKit: 'Сесть в машину с комплектом',
     swapNone: 'В гараже нет подходящей машины',
-    needLicence: (l: string): string => `Нужна лицензия ${l}`,
+    needLicence: (l) => `Нужна лицензия ${l}`,
   },
 
-  licences: ['B', 'A', 'S'],
   school: {
     title: 'Школа',
-    locked: (l: string): string => `Сначала лицензия ${l}`,
+    locked: (l) => `Сначала лицензия ${l}`,
     have: 'получена',
+    count: (done, all) => `${done} из ${all}`,
     opens: ['Открывает: «Передний край», «До 150 сил», «Вечер заднего привода», «Огни бухты», «Первая грязь»', 'Открывает: «Под давлением», «Четыре ведущих», «До 320 сил», «Большие GT», «Полуночный экспресс», «Листопад»', 'Открывает: «Открытый класс» и «Гран-при перевала»'],
-    gold: (v: number): string => `Золото во всех испытаниях: ${money(v)}`,
+    gold: (v) => `Золото во всех испытаниях: ${money(v)}`,
     tests: {
       b1: ['Газ и тормоз', 'Разгонись и остановись в жёлтой зоне.'],
       b2: ['За гребнем', 'Дорога падает и крутит вправо. Сбрось скорость до гребня.'],
@@ -446,22 +427,16 @@ export const T = {
       s3: ['Тоннель', 'Через гребень, в тоннель и дальше вниз на V8.'],
       s4: ['Домой', 'Нижняя часть круга на полном приводе.'],
       s5: ['Золотой круг', 'Rook, полный круг, старт с места. Последний экзамен.'],
-    } as Record<string, [string, string]>,
+    },
     medals: ['Без медали', 'Бронза', 'Серебро', 'Золото'],
     yourTime: 'Твоё время',
     none: 'пока нет',
-    distance: (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')}\u00a0км` : `${Math.round(m / 10) * 10}\u00a0м`),
     go: 'Начать',
-    get rules(): string {
-      return `Время пойдёт, когда нажмёшь газ. Два колеса на траве или удар: заново. ${keys.name('restart')} начинает сразу.`;
-    },
+    rules: (restart) => `Время пойдёт, когда нажмёшь газ. Два колеса на траве или удар: заново. ${restart} начинает сразу.`,
   },
 
   hud: {
-    place: 'Место',
-    of: (n: number): string => `из ${n}`,
-    ahead: (place: number): string => `До ${place}-го`,
-    behind: 'Сзади',
+    of: (n) => `из ${n}`,
     go: 'Старт!',
     finalLap: 'Последний круг',
     finish: 'Финиш!',
@@ -469,16 +444,12 @@ export const T = {
     toFinish: 'До финиша',
     inZone: 'Стой здесь!',
     ready: 'Жми газ, время пойдёт само',
-    get keys(): string {
-      return `Газ ${keys.name('throttle')} или ↑, руль ${keys.name('steerLeft')} и ${keys.name('steerRight')}`;
-    },
-    get stuck(): string {
-      return `${keys.name('reset')} вернёт на трассу`;
-    },
+    keys: (gas, left, right) => `Газ ${gas} или ↑, руль ${left} и ${right}`,
+    stuck: (reset) => `${reset} вернёт на трассу`,
   },
 
   results: {
-    place: (n: number): string => (n === 1 ? 'Победа!' : `${n}-е место`),
+    place: (n) => (n === 1 ? 'Победа!' : `${n}-е место`),
     you: 'Ты',
     cols: ['', 'Гонщик', 'Машина', 'Время', 'Лучший круг'],
     racing: 'едет',
@@ -486,7 +457,7 @@ export const T = {
     repeat: 'Приз за повтор',
     nothing: 'Без приза',
     bonus: 'Серия выиграна',
-    car: (name: string): string => `${name} ждёт в гараже`,
+    car: (name) => `${name} ждёт в гараже`,
     carLabel: 'Призовая машина',
     total: 'На счету',
     replay: 'Повтор',
@@ -502,10 +473,9 @@ export const T = {
     next: 'Следующее',
     list: 'К списку',
     best: 'Новое лучшее время',
-    licence: (l: string): string => `Лицензия ${l} твоя!`,
-    bonus: (v: number): string => `Золото везде: +${money(v)}`,
-    /** `medal` is the one that was missed: 1 bronze, 2 silver, 3 gold. */
-    gap: (medal: number, t: string): string => `До ${['', 'бронзы', 'серебра', 'золота'][medal]} не хватило ${t}\u00a0с`,
+    licence: (l) => `Лицензия ${l} твоя!`,
+    bonus: (v) => `Золото везде: +${money(v)}`,
+    gap: (medal, t) => `До ${['бронзы', 'серебра', 'золота'][medal - 1]} не хватило ${t}${NB}с`,
   },
 
   pause: {
@@ -517,6 +487,15 @@ export const T = {
     note: 'Сойдёшь: приза не будет, день не пройдёт',
   },
 
-  /** Surnames for the rivals. Invented; the same people turn up in every series. */
+  replay: {
+    title: 'Повтор',
+    modes: { tv: 'Камеры трассы', board: 'Камера с борта', chase: 'Вид сзади' },
+    paused: 'Пауза',
+    slow: (pace) => `Замедление ×${plain(pace)}`,
+    resume: 'Возвращаемся за руль',
+    timeline: 'Время записи',
+    keys: ['пауза', 'перемотка', 'скорость', 'камера', 'другая машина', 'выход'],
+  },
+
   drivers: ['Линд', 'Орлова', 'Барра', 'Квист', 'Тамм', 'Рейес', 'Сорока', 'Хольм', 'Ведин', 'Маркес', 'Юрьева', 'Стоун', 'Кай', 'Ланге', 'Пирс', 'Дюваль'],
-} as const;
+};

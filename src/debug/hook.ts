@@ -3,6 +3,7 @@ import { Autopilot } from '../ai/autopilot';
 import type { View } from '../camera/rig';
 import { dressed } from '../career/tune';
 import type { Driver } from '../core/driver';
+import { speak, type Lang } from '../i18n';
 
 /**
  * window.__gt: drives the game from the console or from an agent. A background
@@ -16,6 +17,7 @@ import type { Driver } from '../core/driver';
  *   await __gt.shot('hairpin')       write .shots/hairpin.png (dev server only)
  *   await __gt.bench()               CPU and GPU time per frame, ms
  *   __gt.key('KeyW', true)           press or release a key
+ *   await __gt.lang('az')            another language until the next visit; the choice of the player stays as it is
  */
 export function installHook(app: App): void {
   const g = {
@@ -82,6 +84,7 @@ export function installHook(app: App): void {
     key(code: string, down: boolean): void {
       window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
     },
+    lang: (l: Lang): Promise<void> => speak(l),
     drive(driver: Driver | null): void {
       const { ctx } = app;
       if (ctx) ctx.focus.entry.driver = driver ?? new Autopilot(app.line, ctx.focus.car.spec);

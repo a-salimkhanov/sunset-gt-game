@@ -3,12 +3,12 @@ import type { Career } from '../../career/career';
 import type { OwnedCar } from '../../career/state';
 import { SLOTS, horsepower } from '../../career/tune';
 import { carById } from '../../data/cars';
+import { T, money, stop } from '../../i18n';
 import { el } from '../dom';
 import { dyno, figureTable, figures } from '../figures';
 import { Screen } from '../front';
 import { button, chip, sheet } from '../kit';
 import { item } from '../nav';
-import { T, money, stop } from '../strings';
 import { WorkshopScreen } from './workshop';
 
 export class GarageScreen extends Screen {
@@ -49,9 +49,9 @@ export class GarageScreen extends Screen {
     const price = sellPrice(car);
     const { state } = career;
     if (!career.canSell(car.uid)) return front.say(T.garage.sellStuck);
-    const extra = state.cars.length === 1 ? ` ${T.garage.sellLast}` : state.firstCar === car.uid ? ` ${T.garage.sellFirst}` : '';
-    front.ask({
-      title: T.garage.sellAsk(carById(car.model).name), text: T.garage.sellText(price) + extra, yes: T.garage.sell, no: T.cancel, careful: true,
+    const extra = state.cars.length === 1 ? 'sellLast' : state.firstCar === car.uid ? 'sellFirst' : null;
+    front.ask(() => ({
+      title: T.garage.sellAsk(carById(car.model).name), text: T.garage.sellText(price) + (extra ? ` ${T.garage[extra]}` : ''), yes: T.garage.sell, no: T.cancel, careful: true,
       onYes: () => {
         career.sell(car.uid);
         front.say(T.garage.sold(price));
@@ -61,7 +61,7 @@ export class GarageScreen extends Screen {
         this.present();
         this.refresh();
       },
-    });
+    }));
   }
 
   render(): (Node | string)[] {
@@ -74,7 +74,7 @@ export class GarageScreen extends Screen {
         el(`button.line${c.uid === car.uid ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1' },
           chip(c.paint),
           el('b', {}, base.name, ...(here ? [el('em', {}, T.garage.current)] : [])),
-          el('span', {}, `${Math.round(horsepower(career.spec(c)))} ${T.power}`),
+          el('span', {}, `${Math.round(horsepower(career.spec(c)))} ${T.units.power}`),
           el('span', {}, T.km(c.km)),
           el('strong', {}, money(sellPrice(c)))),
         {

@@ -1,16 +1,17 @@
 import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
 import '@fontsource-variable/sofia-sans-extra-condensed/wght-italic.css';
+import './ui/fonts/schwa.css';
 import './ui/style.css';
 import './ui/menu.css';
 import './ui/touch.css';
 import { App } from './app/app';
 import { installHook } from './debug/hook';
+import { T, TITLE, preferred, speak } from './i18n';
 import { el } from './ui/dom';
-import { T } from './ui/strings';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
-const card = (...body: (Node | string)[]): void => ui.replaceChildren(el('div.loading', {}, el('strong', {}, T.title), ...body));
+const card = (...body: (Node | string)[]): void => ui.replaceChildren(el('div.loading', {}, el('strong', {}, TITLE), ...body));
 
 function start(): void {
   card(el('span', {}, T.loading));
@@ -29,5 +30,6 @@ function start(): void {
   }, 30);
 }
 
-// A phone drives with its screen.
-start();
+card();
+// When the texts of a language cannot be had, the game goes on in English.
+void speak(preferred()).catch(() => {}).then(start);

@@ -11,7 +11,9 @@ import { CARS, carById } from '../data/cars';
 import { TRACKS } from '../data/tracks';
 import type { RaceRules } from '../game/race';
 import { Session, type Entry } from '../game/session';
+import { LANG_KEY, T, onLanguage, preferred, speak } from '../i18n';
 import { Devices, type Action } from '../input/devices';
+import { hints } from '../input/hints';
 import { PlayerDriver } from '../input/player';
 import { STEER_BY, TOUCH, TouchWheel, type SteerBy } from '../input/touch';
 import { CarView, loadCarModel } from '../render/cars';
@@ -28,7 +30,6 @@ import { Front } from '../ui/front';
 import { Hud } from '../ui/hud';
 import { TitleScreen } from '../ui/screens/title';
 import { TouchBar } from '../ui/touchbar';
-import { T } from '../ui/strings';
 import type { GameModule, SessionContext } from './module';
 import { createModules } from './modules';
 import { Venue } from './venue';
@@ -121,7 +122,15 @@ export class App {
     this.renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
     // The career went on in another tab: this one must not write its old copy over it.
     window.addEventListener('storage', (e) => {
+      if (e.key === LANG_KEY) void speak(preferred()).catch(() => {});
       if (e.key === CAREER_KEY && this.front.reload() && !this.ctx) this.front.reset(new TitleScreen(this.front));
+    });
+    // Names of the rivals first: the table and the order below read them.
+    onLanguage(() => {
+      if (this.ctx) this.front.module.job?.onLanguage?.(this.ctx);
+      this.hud.relabel();
+      this.touchBar?.relabel();
+      this.front.reread();
     });
     this.resize();
   }
@@ -221,7 +230,7 @@ export class App {
     const venue = (this.heading = this.venueOf(id));
     if (venue === this.venue) return;
     if (venue.built) return this.move(venue);
-    const card = el('div.loading', {}, el('strong', {}, venue.track.data.name), el('span', {}, T.loading));
+    const card = el('div.loading', {}, el('strong', {}, T.tracks[id][0]), el('span', {}, T.loading));
     this.ui.append(card);
     this.loading = true;
     try {
@@ -420,7 +429,7 @@ export class App {
         break;
       case 'gearbox':
         this.change({ automatic: !assists.automatic });
-        this.hud.say(assists.automatic ? T.gearboxAuto : T.gearboxManual);
+        this.hud.say(assists.automatic ? T.gearboxAuto : hints.gearboxManual());
         break;
       case 'traction':
         this.change({ tractionControl: assists.tractionControl > 0 ? 0 : 1 });

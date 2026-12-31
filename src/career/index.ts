@@ -12,6 +12,8 @@ export interface Job {
   onFrame(ctx: SessionContext, dt: number): void;
   onAction(ctx: SessionContext, action: Action): boolean;
   onEnd?(ctx: SessionContext): void;
+  /** The player has changed the language while driving. */
+  onLanguage?(ctx: SessionContext): void;
 }
 
 export interface CareerModule extends GameModule {

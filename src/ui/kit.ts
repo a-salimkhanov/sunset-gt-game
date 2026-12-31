@@ -1,6 +1,8 @@
+import { LETTERS } from '../career/licences';
+import { T } from '../i18n';
+import type { PaintName } from '../render/cars/paints';
 import { el, svg } from './dom';
 import { item } from './nav';
-import { T } from './strings';
 
 /** Slanted push button. */
 export const button = (key: string, label: string, pick: () => void, cls = ''): HTMLElement =>
@@ -12,11 +14,14 @@ export const sheet = (cls: string, title: string, ...body: (Node | string)[]): H
 
 export const chip = (color: string): HTMLElement => el('i.chip', { style: `--c:${color}` });
 
+/** Name of a paint. A colour that is not in the catalogue has none. */
+export const paintName = (name: PaintName | '' = ''): string => (name ? T.paints[name] : '');
+
 /** 0 none, 1 bronze, 2 silver, 3 gold. */
 export const medal = (n: number): HTMLElement => el(`i.medal.m${n}` as 'i', { title: T.school.medals[n] });
 
 /** Licence plate with its letter: level 1 is B. */
-export const plate = (level: number, have: boolean): HTMLElement => el(`span.plate.${have ? 'have' : 'open'}` as 'span', {}, T.licences[level - 1]);
+export const plate = (level: number, have: boolean): HTMLElement => el(`span.plate.${have ? 'have' : 'open'}` as 'span', {}, LETTERS[level - 1]);
 
 /** Colours and marks of the three makers. Drawn here, like everything else in the game. */
 export const MAKER_COLOR: Record<string, string> = { Nomi: '#1d7f74', Tessaro: '#a4243b', Isvald: '#2b4a7d' };
@@ -39,10 +44,10 @@ export function makerMark(maker: string): SVGElement {
   return box;
 }
 
-/** Clock time of a licence test: 1:02,35 or 21,40. */
+/** Clock time of a licence test: 1:02.35 or 21.40, with the point of the language. */
 export const seconds = (t: number): string => {
   const c = Math.round(t * 100);
   const m = Math.floor(c / 6000);
-  const s = ((c % 6000) / 100).toFixed(2).replace('.', ',');
+  const s = T.decimal((c % 6000) / 100, 2);
   return m ? `${m}:${s.padStart(5, '0')}` : s;
 };

@@ -1,8 +1,8 @@
 import { carById } from '../../data/cars';
+import { T, TITLE } from '../../i18n';
 import { el } from '../dom';
 import { Screen } from '../front';
 import { item } from '../nav';
-import { T } from '../strings';
 import { QuickScreen, painted } from './quick';
 import { SettingsScreen } from './settings';
 import { TownScreen } from './town';
@@ -29,7 +29,7 @@ export class TitleScreen extends Screen {
     const car = career?.car;
     const status = career ? T.menu.careerGoOn(career.state.day, career.state.credits, car ? carById(car.model).name : '') : T.menu.careerNew;
     return [
-      el('h1.logo', {}, T.title),
+      el('h1.logo', {}, TITLE),
       el(
         'nav.lines', {},
         line('quick', T.menu.quick, T.menu.quickNote, () => this.front.go(new QuickScreen(this.front))),
@@ -49,7 +49,7 @@ export class TitleScreen extends Screen {
       enter();
     };
     if (!front.damaged) return begin();
-    front.ask({ title: T.damaged.title, text: T.damaged.text, yes: T.damaged.go, no: T.cancel, onYes: begin });
+    front.ask(() => ({ ...T.damaged, yes: T.damaged.go, no: T.cancel, onYes: begin }));
   }
 
   override back(): void {}

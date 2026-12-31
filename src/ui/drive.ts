@@ -3,7 +3,7 @@ import { music } from '../audio/music';
 import type { Job } from '../career';
 import { quickGrid, type QuickSetup } from '../career/arcade';
 import type { TestOutcome } from '../career/career';
-import { LICENCES, TestRun, medalTimes, schoolCar, type LicenceTest } from '../career/licences';
+import { LETTERS, LICENCES, TestRun, medalTimes, schoolCar, type LicenceTest } from '../career/licences';
 import { TestMarkers } from '../career/markers';
 import { mix } from '../career/random';
 import { gridOf, type Round, type Series } from '../career/series';
@@ -12,6 +12,7 @@ import { save } from '../core/storage';
 import { HOME_TRACK, trackById } from '../data/tracks';
 import type { RaceRules } from '../game/race';
 import type { Entry } from '../game/session';
+import { T } from '../i18n';
 import type { Action } from '../input/devices';
 import type { CarSpec } from '../sim/spec';
 import type { SimEvent } from '../sim/types';
@@ -23,7 +24,6 @@ import { RacesScreen } from './screens/races';
 import { SchoolScreen } from './screens/school';
 import { TitleScreen } from './screens/title';
 import { TownScreen } from './screens/town';
-import { T } from './strings';
 
 /** Seconds between the flag and the results, and between their updates. */
 const FLAG_PAUSE = 2.2;
@@ -31,7 +31,8 @@ const TABLE_EVERY = 0.5;
 
 /** What every race shares: the grid, the flag, the table over the cars still on the road, pause and another go. */
 export abstract class RaceJob implements Job {
-  abstract readonly title: string;
+  /** Which race this is, for the results. */
+  abstract get title(): string;
   /** Decides who meets whom behind the wheels. */
   protected abstract readonly company: number;
   /** Set at the flag. */
@@ -45,9 +46,18 @@ export abstract class RaceJob implements Job {
     const { app, module } = this.front;
     await app.goTo(track);
     const { rivals, rules } = gridOn(app.line);
-    const ctx = await app.start(spec, undefined, rivals.map((r, i) => ({ ...r, name: T.drivers[(this.company + i + 1) % T.drivers.length] })), rules);
+    const ctx = await app.start(spec, undefined, rivals.map((r, i) => ({ ...r, name: this.driver(i) })), rules);
     module.job = this;
-    app.hud.race(ctx.session, T.results.you);
+    app.hud.race(ctx.session);
+  }
+
+  private driver(i: number): string {
+    return T.drivers[(this.company + i + 1) % T.drivers.length];
+  }
+
+  /** The same people, written in the letters of the language. */
+  onLanguage({ session }: SessionContext): void {
+    session.participants.slice(1).forEach((p, i) => (p.entry.name = this.driver(i)));
   }
 
   /** The player has crossed the line: what that brings. */
@@ -103,7 +113,6 @@ export abstract class RaceJob implements Job {
 /** One race of the career, from the grid to the money. */
 export class RaceDrive extends RaceJob {
   readonly needs = 'car';
-  readonly title: string;
   protected readonly company: number;
   /** This round has been won before, so the prize is halved. */
   private readonly repeat: boolean;
@@ -115,9 +124,13 @@ export class RaceDrive extends RaceJob {
     const done = state.rounds[round.id];
     this.repeat = done?.best === 1;
     this.seed = mix(state.seed, done?.runs ?? 0, series.rounds.indexOf(round), series.id.length) % 100_000;
-    this.title = `${T.races.series[series.id][0]}, ${T.races.round(series.rounds.indexOf(round) + 1).toLowerCase()}`;
     // The same people meet in every round of a series.
     this.company = series.id.charCodeAt(0) + series.id.length * 3;
+  }
+
+  get title(): string {
+    const { series, round } = this;
+    return T.races.roundOf(T.races.series[series.id][0], series.rounds.indexOf(round) + 1);
   }
 
   begin(): Promise<void> {
@@ -135,7 +148,7 @@ export class RaceDrive extends RaceJob {
   }
 
   protected pause(): PauseScreen {
-    return new PauseScreen(this.front, this, T.pause.leave, T.pause.note);
+    return new PauseScreen(this.front, this, () => T.pause.leave, () => T.pause.note);
   }
 
   leave(): void {
@@ -147,13 +160,15 @@ export class RaceDrive extends RaceJob {
 
 /** The quick race: any car, no money. Laps count for the records of the free drive. */
 export class QuickDrive extends RaceJob {
-  readonly title: string;
   private readonly seed = Math.floor(Math.random() * 100_000);
   protected readonly company = this.seed;
 
   constructor(front: Front, private readonly car: CarSpec, private readonly setup: QuickSetup) {
     super(front);
-    this.title = `${trackById(setup.track).name}, ${T.quick.levels[setup.level]}`;
+  }
+
+  get title(): string {
+    return `${T.tracks[this.setup.track][0]}, ${T.quick.levels[this.setup.level]}`;
   }
 
   begin(): Promise<void> {
@@ -170,7 +185,7 @@ export class QuickDrive extends RaceJob {
   }
 
   protected pause(): PauseScreen {
-    return new PauseScreen(this.front, this, T.quick.change);
+    return new PauseScreen(this.front, this, () => T.quick.change);
   }
 
   /** Back to the choice, with the cursor on the car. */
@@ -242,7 +257,7 @@ export class TestDrive implements Job {
   onAction(_ctx: SessionContext, a: Action): boolean {
     if (a === 'restart' || a === 'reset') this.again();
     else if (a === 'menu') {
-      if (!this.run.done) this.front.reset(new PauseScreen(this.front, this, T.pause.leaveTest));
+      if (!this.run.done) this.front.reset(new PauseScreen(this.front, this, () => T.pause.leaveTest));
     } else return a === 'replay';
     return true;
   }
@@ -262,7 +277,7 @@ export class TestDrive implements Job {
     this.outcome = null;
     front.app.placePlayer(test.from);
     const level = LICENCES.findIndex((l) => l.includes(test));
-    front.app.hud.test(this.run, `${T.licences[level]}-${LICENCES[level].indexOf(test) + 1}. ${T.school.tests[test.id][0]}`, medalTimes(test.id));
+    front.app.hud.test(this.run, () => `${LETTERS[level]}-${LICENCES[level].indexOf(test) + 1}. ${T.school.tests[test.id][0]}`, medalTimes(test.id));
   }
 
   next(): void {

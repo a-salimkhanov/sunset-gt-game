@@ -1,6 +1,7 @@
 import { clamp } from '../core/math';
+import { T, onLanguage } from '../i18n';
+import { hints } from '../input/hints';
 import './replay.css';
-import { R } from './strings';
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const n = document.createElement(tag);
@@ -34,6 +35,8 @@ export class Overlay {
   private readonly now = node('span', 'now');
   private readonly total = node('span', '');
   private readonly bar = node('div', 'bar', node('i', 'fill'));
+  private readonly title = node('em', '');
+  private readonly keys = node('div', 'keys');
   private readonly root = node('div', 'replay');
   private idle = 0;
   private dragging = false;
@@ -41,10 +44,18 @@ export class Overlay {
     this.idle = 0;
   };
 
+  /** The rest is written in every frame. */
+  private readonly relabel = (): void => {
+    const { title, timeline } = T.replay;
+    put(this.title, title);
+    this.keys.replaceChildren(...hints.replay().map(([key, what]) => node('span', '', node('kbd', '', key), what)));
+    this.bar.setAttribute('aria-label', timeline);
+  };
+  private readonly deaf = onLanguage(this.relabel);
+
   constructor(marks: readonly number[], duration: number, seek: (time: number) => void) {
-    const keys = node('div', 'keys');
-    for (const [key, what] of R.keys) keys.append(node('span', '', node('kbd', '', key), what));
-    this.root.append(node('header', '', node('em', '', R.title), this.car, this.mode), this.note, node('footer', '', this.now, this.bar, this.total, keys));
+    this.relabel();
+    this.root.append(node('header', '', this.title, this.car, this.mode), this.note, node('footer', '', this.now, this.bar, this.total, this.keys));
     put(this.total, clock(duration));
     for (const m of marks) {
       const tick = node('u', '');
@@ -52,7 +63,6 @@ export class Overlay {
       this.bar.append(tick);
     }
     this.bar.setAttribute('role', 'slider');
-    this.bar.setAttribute('aria-label', R.timeline);
     const at = (e: PointerEvent): void => {
       const { left, width } = this.bar.getBoundingClientRect();
       seek(clamp((e.clientX - left) / width, 0, 1) * duration);
@@ -82,6 +92,7 @@ export class Overlay {
   }
 
   dispose(): void {
+    this.deaf();
     window.removeEventListener('pointermove', this.wake);
     window.removeEventListener('keydown', this.wake);
     document.body.classList.remove('replaying');
