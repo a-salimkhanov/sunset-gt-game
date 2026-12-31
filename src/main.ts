@@ -1,5 +1,6 @@
 import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
 import '@fontsource-variable/sofia-sans-extra-condensed/wght-italic.css';
+import './ui/fonts/schwa.css';
 import './ui/style.css';
 import './ui/menu.css';
 import { App } from './app/app';
