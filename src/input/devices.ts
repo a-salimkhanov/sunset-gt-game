@@ -66,6 +66,8 @@ export class Devices {
   private readonly stale = new Set<string>();
   private inMenu = false;
   private readonly listeners = new Set<(a: Action) => void>();
+  /** The screen of a phone, when there is one. */
+  touch: import('./touch').TouchWheel | null = null;
   readonly raw: RawInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0, digitalSteer: true, digitalPedals: true };
 
   constructor(target: Window) {
@@ -101,6 +103,11 @@ export class Devices {
     this.inMenu = open;
   }
 
+  /** What a button on the screen does: the same as its key. */
+  press(a: Action): void {
+    this.fire(a);
+  }
+
   onAction(fn: (a: Action) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -126,6 +133,20 @@ export class Devices {
     r.handbrake = this.key('Space');
     r.digitalSteer = true;
     r.digitalPedals = true;
+
+    // A phone: the screen steers and brakes, and the car gives gas by itself. Whoever braked to a stop goes backwards, as with keys.
+    const { touch } = this;
+    if (touch) touch.live = !this.menu;
+    // After a menu the car waits for the first touch again.
+    if (touch && this.menu) touch.used = false;
+    if (touch?.used && !this.menu && keySteer === 0 && keyThrottle === 0 && keyBrake === 0) {
+      r.steer = touch.steer;
+      r.brake = touch.brake;
+      r.throttle = touch.brake > 0 ? 0 : 1;
+      r.digitalSteer = false;
+      // A finger that pulls down is a pedal with travel; a finger that only touches is a key.
+      r.digitalPedals = touch.by === 'tilt';
+    }
 
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? navigator.getGamepads?.().find((p) => p?.connected);
     if (!pad) return r;

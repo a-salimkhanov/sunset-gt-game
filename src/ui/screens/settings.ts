@@ -1,6 +1,7 @@
 import { pack, replace, unpack } from '../../career/backup';
 import { LOOKS } from '../../render/post';
 import { SHARPNESS } from '../../render/quality';
+import { STEER_BY, TOUCH } from '../../input/touch';
 import { el } from '../dom';
 import { Screen } from '../front';
 import { item } from '../nav';
@@ -37,6 +38,17 @@ export class SettingsScreen extends Screen {
       choice('look', s.look, s.looks[settings.look] ?? settings.look, (dir) => app.setLook(LOOKS[(LOOKS.indexOf(settings.look) + dir + LOOKS.length) % LOOKS.length])),
       choice('sharpness', s.sharpness, s.sharp[settings.sharpness], (dir) => app.change({ sharpness: SHARPNESS[(SHARPNESS.indexOf(settings.sharpness) + dir + SHARPNESS.length) % SHARPNESS.length] })),
     ];
+    // A phone: what the wheel is. Asked here, where a finger has just touched: an iPhone lets nobody else ask for its sensors.
+    if (TOUCH)
+      rows.unshift(
+        choice('steer', T.touch.steer, T.touch.by[settings.steerBy], (dir) => {
+          const by = STEER_BY[(STEER_BY.indexOf(settings.steerBy) + dir + STEER_BY.length) % STEER_BY.length];
+          void app.steerBy(by).then((ok) => {
+            if (!ok) this.front.say(T.touch.noTilt);
+            this.refresh();
+          });
+        }),
+      );
     const act = (key: string, label: string, pick: () => void, cls = ''): HTMLElement =>
       item(el(`button.choice${cls}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, label)), { key, pick });
     // One row for all three: with a row each the keys below would not fit on a small laptop.

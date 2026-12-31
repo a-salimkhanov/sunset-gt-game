@@ -13,6 +13,7 @@ import type { RaceRules } from '../game/race';
 import { Session, type Entry } from '../game/session';
 import { Devices, type Action } from '../input/devices';
 import { PlayerDriver } from '../input/player';
+import { STEER_BY, TOUCH, TouchWheel, type SteerBy } from '../input/touch';
 import { CarView, loadCarModel } from '../render/cars';
 import { LOOKS, createPost, type Look, type PostPipeline } from '../render/post';
 import { SHARPNESS, type Quality, type Sharpness } from '../render/quality';
@@ -26,6 +27,7 @@ import { el } from '../ui/dom';
 import { Front } from '../ui/front';
 import { Hud } from '../ui/hud';
 import { TitleScreen } from '../ui/screens/title';
+import { TouchBar } from '../ui/touchbar';
 import { T } from '../ui/strings';
 import type { GameModule, SessionContext } from './module';
 import { createModules } from './modules';
@@ -39,6 +41,8 @@ export interface Settings {
   look: Look;
   /** Resolution of the modern look. */
   sharpness: Sharpness;
+  /** What steers on a phone. */
+  steerBy: SteerBy;
 }
 
 /** How long the loading card waits for pictures that are still being painted, ms. On a busy machine they come into view later. */
@@ -57,7 +61,7 @@ export class App {
   readonly modules: GameModule[] = createModules();
   readonly front: Front;
   post: PostPipeline;
-  settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], sharpness: SHARPNESS[0], ...load<Partial<Settings>>('settings', {}) };
+  settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], sharpness: SHARPNESS[0], steerBy: STEER_BY[0], ...load<Partial<Settings>>('settings', {}) };
 
   /** One per track, in the order of TRACKS. The world of a track is built on the first visit and kept. */
   private readonly venues = TRACKS.map((t) => new Venue(t));
@@ -68,6 +72,8 @@ export class App {
   ctx: SessionContext | null = null;
   private views: CarView[] = [];
   private player: PlayerDriver | null = null;
+  /** Buttons on the screen of a phone. */
+  private readonly touchBar = TOUCH ? new TouchBar((a) => this.devices.press(a)) : null;
   private readonly focus = new Vector3();
   private last = 0;
   /** Stops the frame loop while the debug hook steps the game by hand. */
@@ -88,6 +94,8 @@ export class App {
     if (!LOOKS.includes(this.settings.look)) this.settings.look = LOOKS[0];
     if (!CARS.some((c) => c.id === this.settings.car)) this.settings.car = CARS[0].id;
     if (!SHARPNESS.includes(this.settings.sharpness)) this.settings.sharpness = SHARPNESS[0];
+    if (!STEER_BY.includes(this.settings.steerBy)) this.settings.steerBy = STEER_BY[0];
+    if (TOUCH) this.phone(canvas);
     for (const v of this.venues) v.quality.set(this.settings.sharpness);
     this.post = createPost(this.renderer, this.settings.look);
 
@@ -118,15 +126,53 @@ export class App {
     this.resize();
   }
 
+  /** A phone: the screen is the wheel, the game fills it, and it is held on its side. */
+  private phone(canvas: HTMLCanvasElement): void {
+    const touch = (this.devices.touch = new TouchWheel(window, canvas));
+    touch.by = this.hud.touch = this.settings.steerBy;
+    document.documentElement.classList.add('touch');
+    let asked = false;
+    window.addEventListener('pointerup', () => {
+      // Both need a finger that has just touched the screen. An iPhone has no full screen for a page; it stays as it is.
+      const page = document.documentElement;
+      if (!document.fullscreenElement && page.requestFullscreen)
+        void page
+          .requestFullscreen({ navigationUI: 'hide' })
+          .then(() => (screen.orientation as { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+          .catch(() => {});
+      if (!asked && touch.by === 'tilt') void this.steerBy('tilt');
+      asked = true;
+    });
+  }
+
+  /** Hands the wheel to the finger or to the phone's tilt. False if the phone does not tell how it is held: the finger keeps it. */
+  async steerBy(by: SteerBy): Promise<boolean> {
+    const { touch } = this.devices;
+    const ok = by === 'finger' || (!!touch && (await touch.listen()));
+    const now = ok ? by : 'finger';
+    if (touch) {
+      touch.by = this.hud.touch = now;
+      touch.release();
+    }
+    this.change({ steerBy: now });
+    return ok;
+  }
+
+  /** True while a phone is held upright: the game waits until it is turned. */
+  private get upright(): boolean {
+    return TOUCH && window.innerHeight > window.innerWidth;
+  }
+
   async init(): Promise<void> {
     await Promise.all(CARS.map(loadCarModel));
     this.hud.root.hidden = true;
     this.ui.replaceChildren(this.hud.root, this.front.root);
+    if (this.touchBar) this.ui.append(this.touchBar.root, this.touchBar.turn);
     this.front.reset(new TitleScreen(this.front));
     this.renderer.setAnimationLoop((now: number) => {
       const dt = this.last ? (now - this.last) / 1000 : 0;
       this.last = now;
-      if (this.paused) return;
+      if (this.paused || this.upright) return;
       // Before drawing: a resized canvas is empty until the next frame.
       if (this.ctx && !this.held && this.settings.look === 'modern' && this.quality.frame(dt)) this.resize();
       this.frame(Math.min(dt, 0.1));
@@ -392,6 +438,7 @@ export class App {
     this.devices.poll();
     const { ctx } = this;
     if (!ctx) {
+      this.touchBar?.update(false, false);
       this.front.root.hidden = false;
       this.showroom.update(dt);
       this.post.render(this.showroom.scene, this.showroom.camera);
@@ -404,6 +451,7 @@ export class App {
     // The menus over a session give way to a replay and come back after it.
     this.front.root.hidden = !!ctx.playback;
     this.hud.root.hidden = this.front.open;
+    this.touchBar?.update(!this.front.open, !!ctx.playback);
   }
 
   /** Module and lap bookkeeping after one simulation step. */
