@@ -136,7 +136,8 @@ export class Dust {
           vec3 ray = p - cameraPosition;
           float against = max( dot( normalize( ray ), sunDir ), 0.0 );
           vFrom.z = against * against * against;
-          float seen = shape.z * sunlit( q );
+          // The bright dust all around lights the part that lies in the shadow of the car: without it that part looks like a hole.
+          float seen = shape.z * ( 0.35 + 0.65 * sunlit( q ) );
           vec3 sky = mix( uGround, uSky, 0.62 + 0.3 * position.y * cs ) * shape.w;
           vec3 shade = look.rgb * sky;
           // Dust throws light on, much more than back.

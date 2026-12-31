@@ -154,6 +154,9 @@ function tyreWalls(track: Track, plan: Roadside, bake: Bake): Group {
   return group;
 }
 
+/** Side of an arrow board, m. */
+export const BOARD = 1.7;
+
 /** Arrow boards on the outside of tight corners. */
 function boards(track: Track, plan: Roadside, bake: Bake): Group {
   const group = new Group();
@@ -176,7 +179,7 @@ function boards(track: Track, plan: Roadside, bake: Bake): Group {
       last = s;
     }
   }
-  const geo = new PlaneGeometry(1.7, 1.7);
+  const geo = new PlaneGeometry(BOARD, BOARD);
   for (const turn of [1, -1]) {
     const list = spots.filter((b) => b.turn === turn);
     if (!list.length) continue;
@@ -200,6 +203,7 @@ function boards(track: Track, plan: Roadside, bake: Bake): Group {
     g.setAttribute('sunVis', new InstancedBufferAttribute(sun, 1));
     mesh.computeBoundingSphere();
     mesh.castShadow = true;
+    mesh.name = 'boards';
     group.add(mesh);
   }
   return group;

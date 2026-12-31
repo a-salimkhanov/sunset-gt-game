@@ -81,7 +81,7 @@ export class CarView {
     // The simulation tracks the centre of mass; the model hangs from it.
     this.inner.position.set(0, -spec.cgHeight, L * (1 - spec.frontWeight) - L / 2);
     this.contact = new ContactShadow(spec);
-    this.glow = new LampGlow(shape);
+    this.glow = new LampGlow(shape, rally);
     const body = new Mesh(shape.body, solid);
     body.castShadow = body.receiveShadow = true;
     const panes = new Mesh(shape.glass, glass);

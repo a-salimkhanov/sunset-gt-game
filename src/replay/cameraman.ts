@@ -1,8 +1,9 @@
-import { Euler, Matrix4, Quaternion, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
+import { Euler, InstancedMesh, Matrix4, Quaternion, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import type { SessionContext } from '../app/module';
 import { S, type CarState } from '../core/carstate';
 import { clamp, wrapAngle } from '../core/math';
 import type { CarSpec } from '../sim/spec';
+import { BOARD } from '../render/world/barriers';
 import { makeGroundSample } from '../sim/types';
 import { Director, ON_BOARD, Operator, SEEN, Scout, onTripod, type Segment, type Sees, type ShotKind, type Spot } from './director';
 
@@ -35,9 +36,9 @@ export class Cameraman {
     this.director = new Director(ctx.track);
     this.segment = this.director.segments[0];
     this.near = ctx.camera.near;
-    const { sunDir, solidAt, group } = ctx.world, ray = sightLine(group);
+    const { sunDir, solidAt, group } = ctx.world, loose = ctx.track.data.road === 'gravel', ray = sightLine(group, loose);
     // A crown is a handful of cards: a sight line slips through between them where the eye sees nothing but leaves.
-    this.sees = ctx.track.data.road === 'gravel' && solidAt ? (spot, x, y, z) => airy(solidAt, spot, x, y, z) && ray(spot, x, y, z) : ray;
+    this.sees = loose && solidAt ? (spot, x, y, z) => airy(solidAt, spot, x, y, z) && ray(spot, x, y, z) : ray;
     this.scout = new Scout(ctx.track, this.sees, sunDir.x, sunDir.z);
   }
 
@@ -239,6 +240,19 @@ function signsOf(world: Object3D): { at: Vector3; half: number }[] {
   });
 }
 
+/** The same for the arrow boards of the corners, one instance each. */
+function boardsOf(world: Object3D): { at: Vector3; half: number }[] {
+  const out: { at: Vector3; half: number }[] = [];
+  world.traverse((o) => {
+    if (!(o instanceof InstancedMesh) || o.name !== 'boards') return;
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      out.push({ at: new Vector3().setFromMatrixPosition(m).applyMatrix4(o.matrixWorld), half: BOARD / 2 });
+    }
+  });
+  return out;
+}
+
 /** Whether the way to a point leads past everything the world calls solid. */
 function airy(solid: NonNullable<SessionContext['world']['solidAt']>, from: Spot, x: number, y: number, z: number): boolean {
   const dx = x - from.x, dy = y - from.y, dz = z - from.z, d = Math.hypot(dx, dy, dz);
@@ -249,9 +263,10 @@ function airy(solid: NonNullable<SessionContext['world']['solidAt']>, from: Spot
 /**
  * Looks through the world as it is drawn: land, trees, rails and whatever else stands there. Signs stand on the same
  * line behind the rail as the tripods: one that is not in the way of the car itself can still fill half of the picture.
+ * So can the arrow boards of a corner; on a dirt road the tripods stand right among them.
  */
-export function sightLine(world: Object3D): Sees {
-  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(), aside = new Vector3(), above = new Vector3(), to = new Vector3(), signs = signsOf(world);
+export function sightLine(world: Object3D, loose = false): Sees {
+  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(), aside = new Vector3(), above = new Vector3(), to = new Vector3(), signs = loose ? [...signsOf(world), ...boardsOf(world)] : signsOf(world);
   return (spot, x, y, z) => {
     from.set(spot.x, spot.y, spot.z);
     dir.set(x, y, z).sub(from);

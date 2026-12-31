@@ -1,4 +1,4 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
+import { DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { S, makeCarState } from '../src/core/carstate';
 import { carById } from '../src/data/cars';
@@ -274,6 +274,21 @@ it('no tripod stands with a sign in front of the lens, even one the sight line j
   expect(look('plates', -5.4, 14)).toBe(true);
   expect(look('plates', 2, 40)).toBe(true);
   expect(look('rail', 0.9, 14)).toBe(true);
+});
+
+it('on a dirt road the arrow boards of the corners count as signs', () => {
+  const look = (loose: boolean, aside: number): boolean => {
+    const world = new Group(), boards = new InstancedMesh(new PlaneGeometry(1.7, 1.7), new MeshBasicMaterial({ side: DoubleSide }), 2);
+    boards.name = 'boards';
+    boards.setMatrixAt(0, new Matrix4().makeTranslation(0, 1.7, -8));
+    boards.setMatrixAt(1, new Matrix4().makeTranslation(aside, 1.7, 4));
+    world.add(boards);
+    world.updateMatrixWorld(true);
+    return sightLine(world, loose)({ x: 0, y: 1.7, z: 0, s: 0, lateral: 0 }, 0, 0.9, 40);
+  };
+  expect(look(true, 1.4)).toBe(false);
+  expect(look(false, 1.4)).toBe(true);
+  expect(look(true, 4)).toBe(true);
 });
 
 describe('operator', () => {
