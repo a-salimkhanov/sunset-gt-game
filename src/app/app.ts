@@ -131,7 +131,6 @@ export class App {
     const touch = (this.devices.touch = new TouchWheel(window, canvas));
     touch.by = this.hud.touch = this.settings.steerBy;
     document.documentElement.classList.add('touch');
-    document.documentElement.classList.toggle('by-finger', touch.by === 'finger');
     let asked = false;
     window.addEventListener('pointerup', () => {
       // Both need a finger that has just touched the screen. An iPhone has no full screen for a page; it stays as it is.
@@ -154,8 +153,6 @@ export class App {
     if (touch) {
       touch.by = this.hud.touch = now;
       touch.release();
-      // The pedals stand where the thumbs are, and those depend on what the wheel is.
-      document.documentElement.classList.toggle('by-finger', now === 'finger');
     }
     this.change({ steerBy: now });
     return ok;
