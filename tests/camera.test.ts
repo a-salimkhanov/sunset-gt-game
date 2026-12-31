@@ -2,7 +2,7 @@ import { PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../src/camera/rig';
 import { S, W, makeCarState, type CarState } from '../src/core/carstate';
-import { carById } from '../src/data/cars';
+import { CARS, carById } from '../src/data/cars';
 import { gravelKit } from '../src/sim/gravel';
 import type { CarSpec } from '../src/sim/spec';
 import { Surface } from '../src/sim/types';
@@ -61,4 +61,20 @@ describe('camera on gravel', () => {
     const jump = (i: number): number => (i > 60 && i < 90 ? Math.sin(((i - 60) / 30) * Math.PI) : 0);
     expect(ride(fjell, 150, 30, (i) => (jump(i) ? -1 : Surface.Gravel), jump)).toEqual(ride(fjell, 150, 30, () => Surface.Asphalt, jump));
   });
+});
+
+it.each(CARS.flatMap((c) => [[c.id, c] as const, [`${c.id} on the gravel kit`, gravelKit(c)] as const]))('the roof of %s leaves the road ahead in sight', (_, spec) => {
+  const camera = new PerspectiveCamera(), rig = new CameraRig(camera), s: CarState = makeCarState();
+  s[S.qw] = 1;
+  s[S.y] = spec.cgHeight;
+  for (const speed of [5, 30, 60]) {
+    s[S.vz] = s[S.speed] = speed;
+    rig.cut();
+    rig.update(s, spec, 0);
+    const eye = camera.position.y, back = -camera.position.z, roof = spec.body.height + (spec.lift ?? 0);
+    // Along the line from the eye over the roof the road is this far ahead of the car.
+    expect((back * roof) / (eye - roof), `at ${speed} m/s`).toBeLessThan(17);
+    // And the car itself is not pushed out of the picture.
+    expect(eye).toBeLessThan(2.2);
+  }
 });

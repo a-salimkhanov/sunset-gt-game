@@ -17,6 +17,12 @@ const look = new Vector3();
 const m = new Matrix4();
 const WORLD_UP = new Vector3(0, 1, 0);
 
+/**
+ * How far above the roof the chase camera hangs, m. At roof height the car hides the road ahead of it: from 1.5 m
+ * the tall ones covered 70 to 190 m. From here the middle of the road comes out from behind any car 13 m ahead.
+ */
+const OVER_ROOF = 0.6;
+
 /** Follows a CarState, so it works the same for a live car and for a replay. */
 export class CameraRig {
   view: View = 'chase';
@@ -96,8 +102,8 @@ export class CameraRig {
       const dist = 5.1 + clamp(speed * 0.012, 0, 0.8) + this.pull * 0.045;
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const base = this.height - spec.cgHeight;
-      camera.position.set(pos.x - sy * dist, base + 1.5 - Math.sin(this.pitch) * dist, pos.z - cy * dist);
-      look.set(pos.x + sy * 4, base + 0.88 + Math.sin(this.pitch) * 4, pos.z + cy * 4);
+      camera.position.set(pos.x - sy * dist, base + spec.body.height + (spec.lift ?? 0) + OVER_ROOF - Math.sin(this.pitch) * dist, pos.z - cy * dist);
+      look.set(pos.x + sy * 4, base + 1 + Math.sin(this.pitch) * 4, pos.z + cy * 4);
       m.lookAt(camera.position, look, WORLD_UP);
       camera.quaternion.setFromRotationMatrix(m);
       if (rough.y || rough.roll) this.shake(1);
