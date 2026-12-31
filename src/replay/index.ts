@@ -3,6 +3,7 @@ import { shot } from '../camera/shot';
 import { S } from '../core/carstate';
 import type { Participant } from '../game/session';
 import type { Action } from '../input/devices';
+import { keys } from '../input/keys';
 import { SIM_DT } from '../sim/types';
 import { Cameraman, MODES } from './cameraman';
 import { ImpactLog, type Impact } from './impacts';
@@ -17,8 +18,8 @@ const KEEP = 600;
 /** The player gets this long to take the wheel again when a replay ends on the road, s. */
 const HANDOVER = 1.1;
 
-/** Held keys: the game reports only presses, which already jump. Physical codes, like all controls. */
-const REWIND: Record<string, -1 | 1> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+/** Held keys: the game reports only presses, which already jump. The arrows and the player's steering keys. */
+const rewind = (code: string): -1 | 1 | 0 => (keys.held('steerLeft').includes(code) ? -1 : keys.held('steerRight').includes(code) ? 1 : 0);
 
 /** Everything that exists only while a replay is on the screen. */
 class Show {
@@ -52,8 +53,9 @@ class Show {
   private readonly onKey = (e: KeyboardEvent): void => {
     const down = e.type === 'keydown';
     if (e.repeat || this.leaving) return;
-    if (!REWIND[e.code]) return;
-    if (down) this.playback.hold(REWIND[e.code]);
+    const dir = rewind(e.code);
+    if (!dir) return;
+    if (down) this.playback.hold(dir);
     else this.playback.release();
   };
 

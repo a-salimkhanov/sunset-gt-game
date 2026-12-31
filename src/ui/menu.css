@@ -561,7 +561,7 @@
   .settings .sheet {
     grid-row: 2 / 4;
     align-self: start;
-    width: 46em;
+    width: 50em;
   }
 
   .progress {
@@ -592,23 +592,64 @@
     color: var(--amber);
   }
 
-  .keys {
+  .binds {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.25em 2em;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto);
+    grid-auto-flow: column;
+    gap: 0 1.2em;
     font-size: 1.35em;
   }
 
-  .keys div {
-    display: grid;
-    grid-template-columns: 6.4em 1fr;
+  .bind {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.6em;
+    padding: 0.2em 0.5em 0.26em;
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
   }
 
-  .keys dt {
+  .bind span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--faded);
+  }
+
+  .bind kbd {
+    font: inherit;
     font-weight: 750;
   }
 
-  .keys dd {
+  .bind.cur span {
+    color: inherit;
+  }
+
+  .binds-foot {
+    display: flex;
+    align-items: center;
+    gap: 1.4em;
+  }
+
+  .binds-foot .bind {
+    flex: none;
+    padding: 0.34em 0.9em 0.4em;
+    border: 1px solid var(--ink);
+    font-size: 1.35em;
+    font-weight: 750;
+  }
+
+  .binds-foot .bind span {
+    color: inherit;
+  }
+
+  .binds-foot .bind.mute:not(.cur) {
+    opacity: 0.45;
+  }
+
+  .sheet .binds-note {
+    font-size: 1.15em;
     color: var(--faded);
   }
 
@@ -1482,6 +1523,7 @@
   .group.cur,
   .stage.cur,
   .choice.cur,
+  .bind.cur,
   .slider.cur,
   .pagetab.cur {
     background: var(--ink);
@@ -1495,6 +1537,7 @@
   .stage.cur em,
   .stage.cur strong,
   .group.cur span:not(.plate),
+  .bind.cur kbd,
   .choice.cur b {
     color: var(--amber);
   }

@@ -1,4 +1,6 @@
-/** Raw devices. Key codes are physical positions, so any keyboard layout works. */
+import { keys } from './keys';
+
+/** Raw devices. Which key does what is the player's choice: see `keys`. */
 export interface RawInput {
   /** -1..1, + left. */
   steer: number;
@@ -16,30 +18,6 @@ export type Action =
 /** Actions that repeat while held, but only in menus. */
 const REPEATS = new Set<Action>(['left', 'right', 'up', 'down']);
 const REPEAT_DELAY = 380, REPEAT_EVERY = 95;
-
-/** No Ctrl here: Ctrl+W with the throttle down would close the tab. */
-const KEY_ACTIONS: Record<string, Action> = {
-  KeyC: 'camera',
-  KeyR: 'reset',
-  Backspace: 'restart',
-  Escape: 'menu',
-  KeyE: 'shiftUp',
-  KeyQ: 'shiftDown',
-  KeyG: 'gearbox',
-  KeyT: 'traction',
-  KeyF: 'look',
-  KeyP: 'replay',
-  ArrowLeft: 'left',
-  KeyA: 'left',
-  ArrowRight: 'right',
-  KeyD: 'right',
-  ArrowUp: 'up',
-  KeyW: 'up',
-  ArrowDown: 'down',
-  KeyS: 'down',
-  Enter: 'confirm',
-  Space: 'confirm',
-};
 
 /** Standard gamepad mapping: button index to actions. B shifts up on the road and goes back in menus. */
 const PAD_ACTIONS: Record<number, Action[]> = {
@@ -71,10 +49,18 @@ export class Devices {
   constructor(target: Window) {
     target.addEventListener('keydown', (e) => {
       if (e.metaKey || e.altKey || e.ctrlKey) return;
+      // The settings wait for a key: it goes there and does nothing else. It is held when they close, so it counts as let go.
+      if (keys.capture) {
+        e.preventDefault();
+        if (!e.repeat) keys.capture(e.code);
+        this.stale.add(e.code);
+        return;
+      }
       // Enter as well: a focused button would otherwise be pressed twice, by the browser and by `confirm`.
-      if (/^(Arrow|Space|Backspace|Enter)/.test(e.code)) e.preventDefault();
+      // And every key of the player's: the browser has plans of its own for a slash or a quote.
+      if (/^(Arrow|Space|Backspace|Enter)/.test(e.code) || keys.bindOf(e.code)) e.preventDefault();
       this.down.add(e.code);
-      const action = KEY_ACTIONS[e.code];
+      const action = keys.actionOf(e.code);
       if (!action || (e.repeat && !(this.menu && REPEATS.has(action) && !this.stale.has(e.code)))) return;
       this.fire(action);
     });
@@ -117,13 +103,13 @@ export class Devices {
   /** Reads all devices. Call once per frame. */
   poll(): RawInput {
     const r = this.raw;
-    const keySteer = this.key('KeyA', 'ArrowLeft') - this.key('KeyD', 'ArrowRight');
-    const keyThrottle = this.key('KeyW', 'ArrowUp');
-    const keyBrake = this.key('KeyS', 'ArrowDown');
+    const keySteer = this.key(...keys.held('steerLeft')) - this.key(...keys.held('steerRight'));
+    const keyThrottle = this.key(...keys.held('throttle'));
+    const keyBrake = this.key(...keys.held('brake'));
     r.steer = keySteer;
     r.throttle = keyThrottle;
     r.brake = keyBrake;
-    r.handbrake = this.key('Space');
+    r.handbrake = this.key(keys.map.handbrake);
     r.digitalSteer = true;
     r.digitalPedals = true;
 

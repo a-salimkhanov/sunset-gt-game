@@ -1,3 +1,4 @@
+import { keys } from '../input/keys';
 import type { Mode } from './cameraman';
 
 /** Texts of the replay screen. */
@@ -8,12 +9,15 @@ export const R = {
   slow: (pace: number): string => `Замедление ×${String(pace).replace('.', ',')}`,
   resume: 'Возвращаемся за руль',
   timeline: 'Время записи',
-  keys: [
-    ['Пробел', 'пауза'],
-    ['← →', 'перемотка'],
-    ['↑ ↓', 'скорость'],
-    ['C', 'камера'],
-    ['Q E', 'другая машина'],
-    ['P', 'выход'],
-  ] as const,
+  /** The player's own keys do here what their place on the wheel suggests. */
+  get keys(): [string, string][] {
+    return [
+      [keys.name('handbrake'), 'пауза'],
+      ['← →', 'перемотка'],
+      ['↑ ↓', 'скорость'],
+      [keys.name('camera'), 'камера'],
+      [`${keys.name('shiftDown')} ${keys.name('shiftUp')}`, 'другая машина'],
+      [keys.name('replay'), 'выход'],
+    ];
+  },
 };

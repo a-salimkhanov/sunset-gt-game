@@ -1,4 +1,5 @@
 /** All UI text in one place. */
+import { keys, type Bind } from '../input/keys';
 
 const nf = new Intl.NumberFormat('ru-RU');
 
@@ -43,26 +44,16 @@ export const T = {
   manual: 'МКПП',
   tc: 'TCS',
   gearboxAuto: 'Автоматическая коробка',
-  gearboxManual: 'Ручная коробка: E выше, Q ниже',
+  get gearboxManual(): string {
+    return `Ручная коробка: ${keys.name('shiftUp')} выше, ${keys.name('shiftDown')} ниже`;
+  },
   tcOn: 'Антипробуксовка включена',
   tcOff: 'Антипробуксовка выключена',
-  help: [
-    ['WASD, стрелки', 'руль, газ, тормоз'],
-    ['Пробел', 'ручник'],
-    ['C', 'камера'],
-    ['R', 'вернуть на трассу'],
-    ['Backspace', 'на старт'],
-    ['G', 'автомат или ручная'],
-    ['E, Q', 'передача выше, ниже'],
-    ['T', 'антипробуксовка'],
-    ['F', 'картинка'],
-    ['P', 'повтор'],
-    ['M', 'звук, с Shift только музыка'],
-    ['Esc', 'меню'],
-  ],
-
-  /** The most important of them, for the way to the grid. */
-  helpShort: 'В заезде: WASD или стрелки, C камера, R вернуть на трассу, Esc меню',
+  /** The most important keys, for the way to the grid. */
+  get helpShort(): string {
+    const drive = (['throttle', 'steerLeft', 'brake', 'steerRight'] as const).map((b) => keys.name(b));
+    return `В заезде: ${drive.join('') === 'WASD' ? 'WASD' : drive.join(' ')} или стрелки, ${keys.name('camera')} камера, ${keys.name('reset')} вернуть на трассу, Esc меню`;
+  },
 
   hint: { move: 'выбор', ok: 'дальше', back: 'назад', slide: 'настроить' },
   yes: 'Да',
@@ -134,6 +125,31 @@ export const T = {
     resetNo: 'Оставить',
     resetDone: 'Карьера стёрта',
     controls: 'Управление',
+    binds: {
+      steerLeft: 'руль влево',
+      steerRight: 'руль вправо',
+      throttle: 'газ',
+      brake: 'тормоз',
+      handbrake: 'ручник',
+      camera: 'камера',
+      reset: 'вернуть на трассу',
+      restart: 'на старт',
+      shiftUp: 'передача выше',
+      shiftDown: 'передача ниже',
+      gearbox: 'коробка',
+      traction: 'антипробуксовка',
+      look: 'картинка',
+      replay: 'повтор',
+      sound: 'звук',
+    } satisfies Record<Bind, string>,
+    keysNote: 'Enter на строке, потом новая клавиша. Стрелки рулят всегда. Звук с Shift: только музыка.',
+    press: 'жми клавишу…',
+    keyTaken: (key: string): string => `${key} оставлена за меню`,
+    keySet: (what: string, key: string): string => `${key}: ${what}`,
+    keySwapped: (what: string, key: string, other: string, old: string): string => `${key}: ${what}. ${old}: ${other}`,
+    keysReset: 'Клавиши по умолчанию',
+    keysResetDone: 'Клавиши снова по умолчанию',
+    keysAlready: 'Клавиши и так по умолчанию',
   },
 
   town: {
@@ -424,7 +440,9 @@ export const T = {
     none: 'пока нет',
     distance: (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')}\u00a0км` : `${Math.round(m / 10) * 10}\u00a0м`),
     go: 'Начать',
-    rules: 'Время пойдёт, когда нажмёшь газ. Два колеса на траве или удар: заново. Backspace начинает сразу.',
+    get rules(): string {
+      return `Время пойдёт, когда нажмёшь газ. Два колеса на траве или удар: заново. ${keys.name('restart')} начинает сразу.`;
+    },
   },
 
   hud: {
@@ -439,8 +457,12 @@ export const T = {
     toFinish: 'До финиша',
     inZone: 'Стой здесь!',
     ready: 'Жми газ, время пойдёт само',
-    keys: 'Газ W или ↑, руль A и D',
-    stuck: 'R вернёт на трассу',
+    get keys(): string {
+      return `Газ ${keys.name('throttle')} или ↑, руль ${keys.name('steerLeft')} и ${keys.name('steerRight')}`;
+    },
+    get stuck(): string {
+      return `${keys.name('reset')} вернёт на трассу`;
+    },
   },
 
   results: {
