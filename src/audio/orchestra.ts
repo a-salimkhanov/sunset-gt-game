@@ -45,9 +45,10 @@ export class Orchestra {
   /** Settles once every sound of this session is there. */
   readonly ready: Promise<unknown>;
 
-  constructor({ participants, race }: SessionContext['session'], private readonly bank: Pick<Bank, 'get'>) {
+  constructor({ participants, race, track }: SessionContext['session'], private readonly bank: Pick<Bank, 'get'>) {
     this.count = race?.phase === 'grid' ? Infinity : 0;
-    this.cars = participants.map(({ entry: { spec } }) => ({ sound: new CarSound(spec, voiceOf(spec.model)), clips: null, voice: null, gate: new HitGate() }));
+    const dirt = track.data.road === 'gravel';
+    this.cars = participants.map(({ entry: { spec } }) => ({ sound: new CarSound(spec, voiceOf(spec.model), dirt), clips: null, voice: null, gate: new HitGate() }));
     this.ready = Promise.all([
       bank.get({ kind: 'effects' }).then((c) => (this.effects = c)),
       ...this.cars.map(async (car) => {

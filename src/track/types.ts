@@ -29,6 +29,8 @@ export interface TrackData {
   road?: 'gravel';
   /** Stretches of asphalt on a gravel road. */
   tarmac?: { from: number; to: number }[];
+  /** Timber bridges on a gravel road: planks from barrier to barrier. */
+  planks?: { from: number; to: number }[];
   /** Paved run-off beyond the edge of the road: `width` metres of asphalt, tapered at both ends. */
   runoffs?: { from: number; to: number; side: 'left' | 'right'; width: number }[];
   /** Distance of the start line from the spline origin, m. */

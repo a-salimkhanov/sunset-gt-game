@@ -3,9 +3,8 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, type Material } from 'thr
 import { lerp, makeRng, saturate, smoothstep } from '../../../core/math';
 import type { RacingLine } from '../../../track/line';
 import { makeFrame, type Track } from '../../../track/track';
-import { within } from '../roadside';
 import { VERGE, type Land, type Place } from './land';
-import { DAMP, FIELDS, MEADOWS, PADS, padAt, woodAt } from './layout';
+import { FIELDS, MEADOWS, PADS, dampAt, padAt, woodAt } from './layout';
 
 /** Track samples per piece of road, about 2 m each. */
 const CHUNK = 64;
@@ -85,7 +84,7 @@ export function buildRoadway(track: Track, line: RacingLine, land: Land, covers:
     for (let i = start; i <= end; i++) {
       const s = track.wrap(i * track.ds);
       track.frameAt(s, f);
-      const groove = line.offsetAt(s), bend = f.curvature, damp = DAMP.reduce((v, d) => Math.max(v, d.amount * within(track, s, d, 30)), 0) * f.gravel;
+      const groove = line.offsetAt(s), bend = f.curvature, damp = dampAt(track, s) * f.gravel;
       // Cars throw stones to the outside of bends.
       const heap = (side: number): number => f.gravel * (0.22 + 0.78 * smoothstep(0.003, 0.016, -bend * side));
       const rim = [f.lx, f.lz, heap(1), heap(-1)], span = land.span(s), row: number[] = [];

@@ -10,7 +10,7 @@ import { Surface } from '../src/sim/types';
 const fjell = carById('fjell'), kit = gravelKit(fjell), DT = 1 / 60;
 
 /** Drives straight ahead for a number of frames and keeps the height of the camera over the road. */
-function ride(spec: CarSpec, frames: number, speed: number, surface: (i: number) => number, height: (i: number) => number = () => 0, view: 'chase' | 'hood' = 'chase'): number[] {
+function ride(spec: CarSpec, frames: number, speed: number, surface: (i: number) => number, height: (i: number) => number = () => 0, view: 'chase' | 'hood' = 'chase', dirt?: boolean): number[] {
   const camera = new PerspectiveCamera(), rig = new CameraRig(camera), s: CarState = makeCarState(), out: number[] = [];
   rig.view = view;
   s[S.qw] = 1;
@@ -20,7 +20,7 @@ function ride(spec: CarSpec, frames: number, speed: number, surface: (i: number)
     s[S.vy] = (height(i) - height(i - 1)) / DT;
     s[S.vz] = s[S.speed] = speed;
     for (let w = 0; w < 4; w++) s[S.wheel + w * S.wheelStride + W.surface] = surface(i);
-    rig.update(s, spec, DT);
+    rig.update(s, spec, DT, dirt);
     out.push(camera.position.y);
   }
   return out;
@@ -53,7 +53,11 @@ describe('camera on gravel', () => {
     expect(Math.max(...after.slice(45).map((v) => Math.abs(v - rest)))).toBeLessThan(0.012);
   });
 
-  it('is the camera of old for a car without the kit, whatever it drives on', () => {
+  it('trembles under a car on road tyres as well', () => {
+    expect(span(ride(fjell, 300, 32, () => Surface.Gravel, undefined, 'chase', true).slice(60))).toBeGreaterThan(0.006);
+  });
+
+  it('is the camera of old on every other track', () => {
     const jump = (i: number): number => (i > 60 && i < 90 ? Math.sin(((i - 60) / 30) * Math.PI) : 0);
     expect(ride(fjell, 150, 30, (i) => (jump(i) ? -1 : Surface.Gravel), jump)).toEqual(ride(fjell, 150, 30, () => Surface.Asphalt, jump));
   });

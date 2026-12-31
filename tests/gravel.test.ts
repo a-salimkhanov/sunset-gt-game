@@ -4,7 +4,7 @@ import { trackById } from '../src/data/tracks';
 import { autopilotLap } from '../src/debug/lap';
 import { gravelKit } from '../src/sim/gravel';
 import { validateSpec } from '../src/sim/spec';
-import { gripOn } from '../src/sim/tire';
+import { SURFACES, gripOn } from '../src/sim/tire';
 import { Surface, makeGroundSample } from '../src/sim/types';
 import { World } from '../src/sim/world';
 import { RacingLine } from '../src/track/line';
@@ -28,6 +28,19 @@ describe('a gravel road', () => {
       const f = track.frameAt(s, makeFrame());
       if (f.gravel === 1) expect(f.kerbLeft + f.kerbRight).toBe(0);
     }
+  });
+
+  it('is planks from barrier to barrier on the bridge, which drive like the gravel before it', () => {
+    const { from, to } = trackById('birch-hollow').planks![0], mid = (from + to) / 2, p = { x: 0, y: 0, z: 0 }, g = makeGroundSample(), f = track.frameAt(mid, makeFrame());
+    expect([from - 5, from + 2, mid, to - 2, to + 5].map((s) => surfaceAt(track, s))).toEqual([Surface.Gravel, Surface.Planks, Surface.Planks, Surface.Planks, Surface.Gravel]);
+    for (const lateral of [f.barrierLeft - 0.5, f.barrierRight + 0.5]) {
+      track.point(mid, lateral, p);
+      track.sample(p.x, p.z, mid, g);
+      expect(g.surface).toBe(Surface.Planks);
+    }
+    const tyre = gravelKit(carById('vela')).tires.rear;
+    expect(gripOn(Surface.Planks, tyre)).toBe(gripOn(Surface.Gravel, tyre));
+    expect(SURFACES[Surface.Planks]).toBe(SURFACES[Surface.Gravel]);
   });
 
   it('leaves the other tracks as they were', () => {

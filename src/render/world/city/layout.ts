@@ -56,7 +56,7 @@ export function southShore(track: Track): P2[] {
   out.push([950, 78], [1012, 40], [1012, 150]);
   return out;
 }
-const frame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0, half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, pavedLeft: 0, pavedRight: 0, tunnel: 0, gravel: 0 };
+const frame = { s: 0, x: 0, y: 0, z: 0, tx: 0, tz: 1, lx: 1, lz: 0, curvature: 0, grade: 0, bank: 0, half: 5, barrierLeft: 8, barrierRight: -8, kerbLeft: 0, kerbRight: 0, pavedLeft: 0, pavedRight: 0, tunnel: 0, gravel: 0, planks: 0 };
 
 /** Is a point inside? The corners lie in a row of numbers: the whole map asks this for every house and every cell of land. */
 const area = (poly: readonly P2[]): ((x: number, z: number) => boolean) => {

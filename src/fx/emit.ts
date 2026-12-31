@@ -1,13 +1,13 @@
 import { S, W, type CarState } from '../core/carstate';
 import { saturate } from '../core/math';
 import type { CarSpec } from '../sim/spec';
-import { Surface } from '../sim/types';
+import { Surface, isDirt } from '../sim/types';
 
 /** Pure rules: how much of everything one wheel makes. Tested without a browser. */
 
 /** Darkness of the mark a wheel leaves, 0..1. */
 export const markOf = (slide: number, surface: number): number =>
-  surface < 0 || surface === Surface.Gravel ? 0 : surface === Surface.Grass ? 0.25 + 0.5 * saturate(slide * 1.5) : saturate((slide - 0.22) / 0.6);
+  surface < 0 || isDirt(surface) ? 0 : surface === Surface.Grass ? 0.25 + 0.5 * saturate(slide * 1.5) : saturate((slide - 0.22) / 0.6);
 
 /** Puffs of tyre smoke per second. A short slip makes none, a burnout a cloud. */
 export const smokeRate = (slide: number, surface: number): number => (surface === Surface.Asphalt || surface === Surface.Kerb ? 15 * saturate((slide - 0.3) / 0.6) : 0);

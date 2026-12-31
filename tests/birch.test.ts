@@ -5,7 +5,7 @@ import { buildFences } from '../src/render/world/birch/fences';
 import { Hulls } from '../src/render/world/birch/hulls';
 import { Kit } from '../src/render/world/birch/kit';
 import { Land, VERGE, type Place } from '../src/render/world/birch/land';
-import { BRIDGE, WATER_Y, barrierAt } from '../src/render/world/birch/layout';
+import { BRIDGE, WATER_Y, barrierAt, dampAt } from '../src/render/world/birch/layout';
 import { BIN, Shade } from '../src/render/world/birch/shade';
 import { Site } from '../src/render/world/birch/site';
 import { growTufts } from '../src/render/world/birch/tufts';
@@ -29,6 +29,14 @@ describe('Birch Hollow', () => {
     return at.lateral > 0 ? at.lateral - f.barrierLeft : f.barrierRight - at.lateral;
   };
   const corners = (kit: Kit): Float32Array[] => kit.build(material).children.map((m) => ((m as Mesh).geometry.getAttribute('position') as BufferAttribute).array as Float32Array);
+
+  it('the deck is where the physics has planks, and stays dry', () => {
+    expect(track.data.planks).toEqual([BRIDGE]);
+    expect(dampAt(track, (BRIDGE.from + BRIDGE.to) / 2)).toBeLessThan(0.25);
+    // The esses in the mist splash, the avenue is dust.
+    expect(dampAt(track, 1100)).toBeGreaterThan(0.5);
+    expect(dampAt(track, 450)).toBe(0);
+  });
 
   it('nothing solid stands between the barriers, not even under a low branch', () => {
     expect(trees.length).toBeGreaterThan(6000);

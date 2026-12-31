@@ -15,7 +15,7 @@ import { Covers, buildLand, buildRoadway } from './ground';
 import { Hulls } from './hulls';
 import { Kit } from './kit';
 import { Land } from './land';
-import { ROADSIDE } from './layout';
+import { ROADSIDE, dampAt } from './layout';
 import { buildPaint } from './paint';
 import { Shade } from './shade';
 import { HAZE, MIST, makeEnvironment, makeMirror, makeSky } from './sky';
@@ -68,6 +68,8 @@ export function buildBirch(track: Track, line: RacingLine, renderer: WebGLRender
   return {
     group, air, sunDir, sky, environment, lightAt: () => 1, sunAt,
     solidAt: (x, y, z, room) => hulls.solid(x, y, z, room),
+    // The dark patches the ground is painted with.
+    dampAt: (_x, _z, s) => dampAt(track, s),
     enter(scene) {
       stage.enter(scene);
       eye.scene = scene;

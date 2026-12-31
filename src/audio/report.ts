@@ -47,7 +47,7 @@ export function offFire(power: Float32Array, rate: number, cycleHz: number, cyli
 }
 
 /** What a car under full throttle sounds like on a surface: gains of its loops. They all have the same loudness, so a gain is a level. */
-export function mixOn(id: string, surface: Surface, speed: number, slide: number): Record<'engine' | 'gravel' | 'plough' | 'stones' | 'lugs' | 'squeal' | 'scrub' | 'road' | 'wind', number> {
+export function mixOn(id: string, surface: Surface, speed: number, slide: number): Record<'engine' | 'gravel' | 'plough' | 'stones' | 'lugs' | 'deck' | 'squeal' | 'scrub' | 'road' | 'wind', number> {
   const spec = gravelKit(carById(id)), m = new CarSound(spec, voiceOf(spec.model)), s = makeCarState();
   s[S.rpm] = spec.engine.limiterRpm * 0.8;
   s[S.gear] = 3;
@@ -58,7 +58,7 @@ export function mixOn(id: string, surface: Surface, speed: number, slide: number
     s[S.wheel + i * S.wheelStride + W.slide] = slide;
   }
   m.update(s, 1 / 60);
-  return { engine: Math.hypot(...m.open), gravel: m.gravel, plough: m.plough, stones: m.stones, lugs: m.lugs, squeal: Math.hypot(...m.squeal), scrub: m.scrub, road: m.road, wind: m.wind };
+  return { engine: Math.hypot(...m.open), gravel: m.gravel, plough: m.plough, stones: m.stones, lugs: m.lugs, deck: m.deck, squeal: Math.hypot(...m.squeal), scrub: m.scrub, road: m.road, wind: m.wind };
 }
 
 /** Figures and samples of every sound, for tools/sound.mjs. */
@@ -87,8 +87,8 @@ export function soundReport(): { text: string; sounds: { name: string; rate: num
       sounds.push({ name, rate: RATE, samples });
     }
   const db = (v: number): string => (v > 0.001 ? (20 * Math.log10(v)).toFixed(0) : '-').padStart(7);
-  lines.push('fjell with the gravel kit at full throttle, dB against its engine', 'road      km/h slide  gravel  plough  stones    lugs  squeal   scrub    road    wind   tyres');
-  for (const [name, surface] of [['gravel', Surface.Gravel], ['tarmac', Surface.Asphalt]] as const)
+  lines.push('fjell with the gravel kit at full throttle, dB against its engine', 'road      km/h slide  gravel  plough  stones    lugs    deck  squeal   scrub    road    wind   tyres');
+  for (const [name, surface] of [['gravel', Surface.Gravel], ['tarmac', Surface.Asphalt], ['bridge', Surface.Planks]] as const)
     for (const kmh of [30, 60, 90, 130, 170])
       for (const slide of [0, 0.8]) {
         const { engine, ...m } = mixOn('fjell', surface, kmh / 3.6, slide), { wind, ...tyres } = m;

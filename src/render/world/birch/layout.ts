@@ -21,7 +21,7 @@ import { within, type Range, type Roadside, type Stretch } from '../roadside';
  */
 export const WATER_Y = 2.2;
 
-/** The part of the road that is a deck of planks. The middle of the brook is under it. */
+/** The part of the road that is a deck of planks, `planks` of the track. The middle of the brook is under it. */
 export const BRIDGE: Range = { from: 1254, to: 1279 };
 
 export const POND = { x: 566, z: -778, rx: 62, rz: 34, yaw: 0.35 };
@@ -186,6 +186,8 @@ export const DAMP: Roadside['damp'] = [
   { from: 3180, to: 3240, amount: 0.4 },
   { from: 3480, to: 3560, amount: 0.34 },
 ];
+/** 0..1 how wet the road is here: how dark the ground is painted, and whether wheels splash or raise dust. */
+export const dampAt = (track: Track, s: number): number => DAMP.reduce((v, d) => Math.max(v, d.amount * within(track, s, d, 30)), 0);
 
 const SIGNS: Roadside['signs'] = [
   { s: 70, side: 1, sign: 'left' },

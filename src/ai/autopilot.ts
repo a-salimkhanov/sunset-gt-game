@@ -2,7 +2,7 @@ import { clamp, lerp, makeRng, saturate, smoothstep, wrapAngle } from '../core/m
 import type { Driver, Surroundings } from '../core/driver';
 import type { CarSpec } from '../sim/spec';
 import { SURFACES, gripOn } from '../sim/tire';
-import { GRAVITY, Surface } from '../sim/types';
+import { GRAVITY, Surface, isDirt } from '../sim/types';
 import type { Vehicle } from '../sim/vehicle';
 import type { RacingLine } from '../track/line';
 import { NEUTRAL, type Character } from './character';
@@ -169,7 +169,7 @@ export class Autopilot implements Driver {
   }
 
   private onGravel(car: Vehicle): boolean {
-    return car.wheels.some((w) => w.surface === Surface.Gravel);
+    return car.wheels.some((w) => isDirt(w.surface));
   }
 
   // ------------------------------------------------------------------ choosing a way

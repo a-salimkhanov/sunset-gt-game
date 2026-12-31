@@ -119,9 +119,9 @@ export class Stage {
 }
 
 const EFFECTS = ['whistle', 'whine', 'squealF', 'squealR', 'scrub', 'grass', 'kerb', 'road', 'wind', 'scrape'] as const;
-/** Only for cars with the gravel kit: on asphalt tracks there is nothing more to play than before. */
-const GRAVEL = ['gravel', 'plough', 'stones', 'lugs'] as const;
-const SOURCE: Record<(typeof EFFECTS)[number] | (typeof GRAVEL)[number], LoopName> = { gravel: 'gravel', plough: 'plough', stones: 'stones', lugs: 'lugs', whistle: 'whistle', whine: 'whistle', squealF: 'squeal', squealR: 'squeal', scrub: 'scrub', grass: 'grass', kerb: 'kerb', road: 'road', wind: 'wind', scrape: 'scrape' };
+/** Only on a dirt track: on the others there is nothing more to play than before. */
+const GRAVEL = ['gravel', 'plough', 'stones', 'lugs', 'deck'] as const;
+const SOURCE: Record<(typeof EFFECTS)[number] | (typeof GRAVEL)[number], LoopName> = { gravel: 'gravel', plough: 'plough', stones: 'stones', lugs: 'lugs', deck: 'deck', whistle: 'whistle', whine: 'whistle', squealF: 'squeal', squealR: 'squeal', scrub: 'scrub', grass: 'grass', kerb: 'kerb', road: 'road', wind: 'wind', scrape: 'scrape' };
 
 /**
  * One car on stage. The car of the player has every sound; rivals have half the engine
@@ -148,7 +148,7 @@ export class CarVoice {
       if (!open && !full) continue;
       this.layers.push({ loop: new Loop(ctx, buffer, this.out, at, sound.rpm / rpm, true), rpm, index: Number(key.slice(4)), open });
     }
-    const kit = sound.spec.kit === 'gravel', names: readonly (keyof typeof SOURCE)[] = full ? (kit ? [...EFFECTS, ...GRAVEL] : EFFECTS) : kit ? ['squealR', 'gravel'] : ['squealR'];
+    const { dirt } = sound, names: readonly (keyof typeof SOURCE)[] = full ? (dirt ? [...EFFECTS, ...GRAVEL] : EFFECTS) : dirt ? ['squealR', 'gravel'] : ['squealR'];
     for (const name of names) this.extra.set(name, stage.loop(SOURCE[name], this.out, at + 0.1 * (this.extra.size % EFFECTS.length)));
   }
 
@@ -188,6 +188,7 @@ export class CarVoice {
     set('plough', m.plough, m.ploughRate);
     set('stones', m.stones * (ears ? 0.6 : inside ? 1.5 : 1), m.stonesRate);
     set('lugs', m.lugs * ride, m.lugsRate);
+    set('deck', m.deck * (inside ? 1.2 : 1), m.deckRate);
     if (m.land) stage.hit('land', m.land * h.gain * 0.9, now, 1.06 - 0.12 * m.land, h.pan);
     if (m.bump) stage.hit('bump', m.bump * h.gain * (inside ? 0.8 : 0.6), now, 1, h.pan);
     if (m.shift) stage.hit('shift', m.shift * h.gain * (inside ? 0.8 : 0.5), now, 1, h.pan);

@@ -10,7 +10,7 @@ import { paintDust } from '../src/fx/dust-sheet';
 import { Daylight } from '../src/fx/daylight';
 import { gravelDust, markOf, rutOf, rutWidth, smokeRate, splashRate, sprayRate, stoneRate } from '../src/fx/emit';
 import { gravelKit } from '../src/sim/gravel';
-import { Surface } from '../src/sim/types';
+import { Surface, makeGroundSample } from '../src/sim/types';
 import { World } from '../src/sim/world';
 import { Track } from '../src/track/track';
 import { now } from '../src/replay/now';
@@ -71,7 +71,7 @@ it('knows how much dust stands between two points', () => {
 
 /** Runs the effects on a car that is said to drive, slide and stand where we want. */
 function show(trackId: string, s: number, { speed = 25, slide = 0, damp = 0, seconds = 1 } = {}): Record<'dust' | 'spray' | 'stones' | 'drops' | 'ruts' | 'rubber', number> & { names: string[] } {
-  const track = new Track(trackById(trackId)), sim = new World(track), spec = gravelKit(carById('fjell')), car = sim.addCar(spec), p = { x: 0, y: 0, z: 0 };
+  const track = new Track(trackById(trackId)), sim = new World(track), spec = gravelKit(carById('fjell')), car = sim.addCar(spec), p = { x: 0, y: 0, z: 0 }, ground = makeGroundSample();
   const scene = new Scene(), group = new Group();
   group.add(new DirectionalLight('#fff', 2), new HemisphereLight('#fff', '#888', 1));
   const state = new Float32Array(200), participant = { index: 0, state, car, entry: { spec } };
@@ -91,7 +91,8 @@ function show(trackId: string, s: number, { speed = 25, slide = 0, damp = 0, sec
     state[S.speed] = speed;
     state[S.vx] = Math.sin(yaw) * speed;
     state[S.vz] = Math.cos(yaw) * speed;
-    const surface = track.gravel[Math.floor(at / track.ds)] > 0.5 ? Surface.Gravel : Surface.Asphalt;
+    track.sample(p.x, p.z, at, ground);
+    const { surface } = ground;
     for (let w = 0; w < 4; w++) {
       const o = S.wheel + w * S.wheelStride;
       state[o + W.surface] = surface;
@@ -142,6 +143,10 @@ describe('a car on the dirt track', () => {
     const over = show('birch-hollow', from - 20, { seconds: 2 }).dust, clean = show('birch-hollow', (from + to) / 2, { seconds: 1 }).dust;
     expect(over).toBeGreaterThan(5);
     expect(clean).toBe(0);
+  });
+  it('raises nothing on the planks of the bridge, not even in a slide', () => {
+    const { from } = trackById('birch-hollow').planks![0], on = show('birch-hollow', from + 2, { speed: 20, slide: 0.9 });
+    expect(on.dust + on.spray + on.stones + on.drops + on.rubber).toBe(0);
   });
   it('is not there at all on an asphalt track', () => {
     const { names, dust, stones } = show('amber-pass', 500, { slide: 0.5 });

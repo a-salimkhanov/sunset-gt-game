@@ -41,7 +41,8 @@ export class CameraRig {
     this.fresh = true;
   }
 
-  update(state: CarState, spec: CarSpec, dt: number): void {
+  /** `dirt`: on a dirt track, whatever tyres the car came with. */
+  update(state: CarState, spec: CarSpec, dt: number, dirt = spec.kit === 'gravel'): void {
     const { camera } = this;
     if (shot.cut) this.fresh = true;
     shot.cut = false;
@@ -62,7 +63,7 @@ export class CameraRig {
       this.rough.cut();
     }
     const { rough } = this;
-    rough.update(state, spec, dt);
+    if (dirt) rough.update(state, dt);
     const accel = dt > 0 ? (speed - this.lastSpeed) / dt : 0;
     this.lastSpeed = speed;
     this.pull += (clamp(accel, -10, 7) - this.pull) * Math.min(1, dt * 4);

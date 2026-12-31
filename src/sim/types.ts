@@ -14,7 +14,12 @@ export enum Surface {
   Grass = 2,
   /** Road of a dirt track: loose stones on hard ground. */
   Gravel = 3,
+  /** Deck of a timber bridge on a dirt track. Grit on wood: it holds like the road before it, but nothing flies off it. */
+  Planks = 4,
 }
+
+/** What the road of a dirt track is made of, tarmac aside: a car drives the same on all of it. */
+export const isDirt = (surface: number): boolean => surface === Surface.Gravel || surface === Surface.Planks;
 
 /** Filled by GroundQuery.sample. Reused, so copy what you need to keep. */
 export interface GroundSample {

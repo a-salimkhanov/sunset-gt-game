@@ -428,7 +428,7 @@ export class App {
       this.views[i].apply(p.state);
       this.views[i].setLight(this.world.lightAt(s), this.world.sunAt(p.state[S.x], p.state[S.y] + 0.4, p.state[S.z], s));
     });
-    this.rig.update(focus.state, focus.car.spec, dt);
+    this.rig.update(focus.state, focus.car.spec, dt, this.track.data.road === 'gravel');
     this.focus.set(focus.state[S.x], focus.state[S.y], focus.state[S.z]);
     this.world.update(this.focus, this.camera, dt, ctx.playback ? now.dt : dt);
     for (const m of this.modules) m.onFrame?.(ctx, dt);

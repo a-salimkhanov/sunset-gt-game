@@ -3,7 +3,7 @@ import { clamp, saturate } from '../core/math';
 import type { CarSpec } from '../sim/spec';
 import { Surface } from '../sim/types';
 import { layerSpeeds } from './engine-synth';
-import { KERB_SPEED, LUG_SPEED } from './samples';
+import { DECK_SPEED, KERB_SPEED, LUG_SPEED } from './samples';
 import type { Voice } from './voices';
 
 /**
@@ -44,10 +44,13 @@ export class CarSound {
   /** Growl of a gravel tyre on tarmac. */
   lugs = 0;
   lugsRate = 1;
+  /** Boards of a timber bridge. */
+  deck = 0;
+  deckRate = 1;
   /** Loudness of a gear change or blow-off that starts in this frame, else 0. */
   shift = 0;
   blowoff = 0;
-  /** The same for the end of a jump and for a spring that is fully in. Only cars with the gravel kit jump high enough to be heard. */
+  /** The same for the end of a jump and for a spring that is fully in. Only a dirt track lets cars jump high enough to be heard. */
   land = 0;
   bump = 0;
   /** How long no wheel has touched the ground, s, and how fast the car was coming down, m/s. */
@@ -59,7 +62,8 @@ export class CarSound {
   private x = NaN;
   private z = NaN;
 
-  constructor(readonly spec: CarSpec, readonly voice: Voice) {
+  /** `dirt`: on a dirt track, whatever tyres the car came with. On asphalt tracks it sounds as it always did. */
+  constructor(readonly spec: CarSpec, readonly voice: Voice, readonly dirt = spec.kit === 'gravel') {
     this.speeds = layerSpeeds(spec.engine.idleRpm, spec.engine.limiterRpm);
     this.open = new Float32Array(this.speeds.length);
     this.shut = new Float32Array(this.speeds.length);
@@ -133,7 +137,7 @@ export class CarSound {
     this.whine = voice.whine * saturate(v / 30) * (0.03 + 0.05 * this.load);
     this.whineRate = clamp(v / 40, 0.15, 2.2);
 
-    let grass = 0, kerb = 0, scrub = 0, ground = 0, loose = 0, plough = 0;
+    let grass = 0, kerb = 0, scrub = 0, ground = 0, loose = 0, plough = 0, wood = 0;
     for (let axle = 0; axle < 2; axle++) {
       let slide = 0;
       for (let i = axle * 2; i < axle * 2 + 2; i++) {
@@ -147,6 +151,10 @@ export class CarSound {
           // Nothing sings on loose stones: a slide digs.
           loose += 0.25;
           plough += s * 0.25;
+        } else if (on === Surface.Planks) {
+          // Nor on boards with grit on them.
+          wood += 0.25;
+          scrub += s * 0.1;
         } else {
           slide = Math.max(slide, s);
           if (on === Surface.Kerb) kerb += 0.25;
@@ -168,14 +176,16 @@ export class CarSound {
     this.ploughRate = 0.82 + 0.35 * saturate(v / 35);
     this.stones = loose * saturate((v - 4) / 26) * (0.24 + 0.26 * plough);
     this.stonesRate = 0.85 + 0.3 * saturate(v / 40);
+    this.deck = Math.sqrt(wood) * Math.pow(saturate(v / 24), 0.7) * 0.6;
+    this.deckRate = clamp(v / DECK_SPEED, 0.3, 2.4);
     if (this.spec.kit === 'gravel') {
-      const hard = Math.max(0, ground - loose - grass);
+      const hard = Math.max(0, ground - loose - grass - wood);
       this.lugs = Math.sqrt(hard) * saturate((v - 2) / 24) * 0.34;
       this.lugsRate = clamp(v / LUG_SPEED, 0.2, 2.6);
-      this.leaps(state, dt);
     }
-    // Loose stones drown the hum of the road.
-    ground -= loose * 0.6;
+    if (this.dirt) this.leaps(state, dt);
+    // Loose stones drown the hum of the road, and so do boards.
+    ground -= (loose + wood) * 0.6;
     this.road = ground * Math.pow(saturate(v / 55), 1.3) * 0.32;
     // Behind another car the air goes quiet and dull: that is how a slipstream is felt.
     const calm = state[S.draft];

@@ -1,5 +1,5 @@
 import type { TireSpec } from './spec';
-import { Surface } from './types';
+import { Surface, isDirt } from './types';
 
 /** Grip, rolling drag and peak-slip stretch of each surface. */
 export interface SurfaceProps {
@@ -27,16 +27,19 @@ export interface LooseProps {
   dig: number;
 }
 
+/** For a road tyre. TireSpec.gravel says how much better a gravel tyre is. */
+const GRAVEL: SurfaceProps = { grip: 0.56, drag: 0.018, slipScale: 2.1, roughness: 0.01, roughLength: 2.3, loose: { shape: 1.4, keep: 0.95, relax: 1.5, plough: 0.09, dig: 0.7 } };
+
 export const SURFACES: Readonly<Record<Surface, SurfaceProps>> = {
   [Surface.Asphalt]: { grip: 1, drag: 0, slipScale: 1, roughness: 0, roughLength: 1 },
   [Surface.Kerb]: { grip: 0.92, drag: 0, slipScale: 1, roughness: 0.006, roughLength: 0.9 },
   [Surface.Grass]: { grip: 0.5, drag: 0.07, slipScale: 2.2, roughness: 0.016, roughLength: 3.1 },
-  // For a road tyre. TireSpec.gravel says how much better a gravel tyre is.
-  [Surface.Gravel]: { grip: 0.56, drag: 0.018, slipScale: 2.1, roughness: 0.01, roughLength: 2.3, loose: { shape: 1.4, keep: 0.95, relax: 1.5, plough: 0.09, dig: 0.7 } },
+  [Surface.Gravel]: GRAVEL,
+  [Surface.Planks]: GRAVEL,
 };
 
 /** Friction on a surface as a share of what the same tyre has on dry asphalt. */
-export const gripOn = (surface: Surface, tire: TireSpec): number => SURFACES[surface].grip * (surface === Surface.Gravel ? (tire.gravel ?? 1) : 1);
+export const gripOn = (surface: Surface, tire: TireSpec): number => SURFACES[surface].grip * (isDirt(surface) ? (tire.gravel ?? 1) : 1);
 
 /**
  * Normalised Pacejka curve: 0 at rho = 0, exactly 1 at rho = 1, falling to

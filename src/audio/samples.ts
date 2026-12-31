@@ -4,13 +4,15 @@ import { bandpass, filter, highpass, level, lowpass, mix, noise, scale, wobble }
 /** Everything that is not an engine. Loops join end to start; hits begin and end at zero. */
 export const RATE = 32000;
 
-export type LoopName = 'squeal' | 'scrub' | 'grass' | 'kerb' | 'road' | 'wind' | 'scrape' | 'whistle' | 'gravel' | 'plough' | 'stones' | 'lugs';
+export type LoopName = 'squeal' | 'scrub' | 'grass' | 'kerb' | 'road' | 'wind' | 'scrape' | 'whistle' | 'gravel' | 'plough' | 'stones' | 'lugs' | 'deck';
 export type HitName = 'thud' | 'rail' | 'shift' | 'blowoff' | 'beep' | 'go' | 'land' | 'bump';
 
 /** Speed at which the kerb loop plays at its natural pace, m/s. */
 export const KERB_SPEED = 20;
 /** The same for the hum of a gravel tyre on tarmac: its blocks meet the road 0.124 m apart. */
 export const LUG_SPEED = 20;
+/** The same for the boards of a timber bridge, 0.25 m wide. */
+export const DECK_SPEED = 20;
 
 const LOOPS: Record<LoopName, (rng: () => number) => Float32Array> = {
   // Rubber singing: three unsteady tones that are not quite in tune, roughened by noise.
@@ -135,6 +137,22 @@ const LOOPS: Record<LoopName, (rng: () => number) => Float32Array> = {
     }
     mix(x, filter(noise(n, rng), bandpass(340, 0.8, RATE), true), 0.9);
     return level(filter(filter(x, lowpass(1100, 0.7, RATE), true), highpass(60, 0.7, RATE), true), 0.2, 0.8);
+  },
+  // Boards of a bridge at DECK_SPEED: every one knocks, a few lie loose and clap, and the hollow under them booms.
+  deck(rng) {
+    const boards = 128, per = Math.round((0.25 / DECK_SPEED) * RATE), n = boards * per, x = new Float32Array(n);
+    const knock = (at: number, a: number, hz: number, decay: number): void => {
+      const len = Math.round(RATE * decay * 5), turn = rng() * 6.28;
+      for (let i = 0; i < len; i++) x[(at + i) % n] += a * Math.min(1, i / 16) * Math.sin((2 * Math.PI * hz * i) / RATE + turn) * Math.exp(-i / (RATE * decay));
+    };
+    for (let k = 0; k < boards; k++) {
+      const slack = rng() < 0.2, a = slack ? 1.5 : 0.7 + 0.4 * rng(), at = k * per + Math.floor(rng() * per * 0.12);
+      knock(at, a, 150 + 70 * rng(), 0.016);
+      knock(at, a * 0.5, 390 + 190 * rng(), 0.008);
+      if (slack) knock(at + Math.floor(per * 0.4), 0.7, 760 + 300 * rng(), 0.005);
+    }
+    mix(x, filter(noise(n, rng), bandpass(125, 1.4, RATE), true), 1.6);
+    return level(filter(filter(x, lowpass(1900, 0.6, RATE), true), highpass(60, 0.7, RATE), true), 0.2, 0.85);
   },
 };
 

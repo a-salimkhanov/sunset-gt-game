@@ -207,6 +207,16 @@ describe('mix of a car', () => {
     expect(bright('gravel')).toBeGreaterThan(bright('lugs') * 2);
   });
 
+  it('a timber bridge rumbles instead of rushing, and no tyre sings on it', () => {
+    const deck = mixOn('vela', Surface.Planks, 22, 0.8), road = mixOn('vela', Surface.Gravel, 22, 0.8);
+    expect(deck.gravel + deck.plough + deck.stones + deck.squeal + deck.lugs).toBe(0);
+    expect(deck.deck).toBeGreaterThan(0.4);
+    expect(road.deck + mixOn('vela', Surface.Asphalt, 22, 0.8).deck).toBe(0);
+    // Heavier and darker than the stones.
+    const tone = (n: 'gravel' | 'deck'): number => centroid(spectrum(renderLoop(n)), RATE);
+    expect(tone('deck')).toBeLessThan(tone('gravel') * 0.6);
+  });
+
   it('the growl of a gravel tyre follows the speed', () => {
     const x = renderLoop('lugs'), p = spectrum(x);
     let top = 1;
@@ -217,8 +227,8 @@ describe('mix of a car', () => {
   });
 
   it('a jump ends with one thump, louder from higher, and a spring at its stop knocks once', () => {
-    const kit = gravelKit(fjell), run = (air: number, spec = kit): number[] => {
-      const m = new CarSound(spec, voiceOf(spec.model)), out: number[] = [];
+    const kit = gravelKit(fjell), run = (air: number, spec = kit, dirt?: boolean): number[] => {
+      const m = new CarSound(spec, voiceOf(spec.model), dirt), out: number[] = [];
       for (let i = 0; i < 90; i++) {
         const up = i >= 20 && i < 20 + air * 60, s = state({ rpm: 5000, speed: 0 }, { surface: up ? -1 : Surface.Gravel });
         s[S.vy] = up ? 4.9 * air - ((i - 20) / 60) * 9.81 : 0;
@@ -232,6 +242,8 @@ describe('mix of a car', () => {
     expect(run(0.8)[0]).toBeGreaterThan(run(0.4)[0] + 0.1);
     // On asphalt tracks everything sounds as it did.
     expect(run(0.8, fjell)).toHaveLength(0);
+    // A car that came to the dirt track on road tyres lands as loudly as the others.
+    expect(run(0.8, fjell, true)).toEqual(run(0.8));
     const m = new CarSound(kit, voiceOf(kit.model));
     let knocks = 0;
     for (let i = 0; i < 90; i++) {

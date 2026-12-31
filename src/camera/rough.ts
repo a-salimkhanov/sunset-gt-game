@@ -1,12 +1,11 @@
 import { S, W, wheelAt, type CarState } from '../core/carstate';
 import { saturate } from '../core/math';
-import type { CarSpec } from '../sim/spec';
-import { Surface } from '../sim/types';
+import { isDirt } from '../sim/types';
 
 /**
  * What a gravel road does to a camera that rides with a car: a fine tremble that grows with the
  * speed and with a slide, never slow enough to make anyone sick, and a nod when the car lands.
- * Only for cars with the gravel kit, so on asphalt tracks the camera is what it always was.
+ * Only on a dirt track: on the others the camera is what it always was.
  */
 export class Rough {
   /** Metres up and to the side, and a tilt in radians. */
@@ -26,13 +25,13 @@ export class Rough {
     this.x = this.y = this.roll = this.air = this.loose = this.aloft = this.sink = this.dip = this.dipSpeed = 0;
   }
 
-  update(state: CarState, { kit }: CarSpec, dt: number): void {
-    if (kit !== 'gravel' || dt <= 0) return;
+  update(state: CarState, dt: number): void {
+    if (dt <= 0) return;
     let on = 0, slide = 0, down = 0;
     for (let i = 0; i < 4; i++) {
       const s = wheelAt(state, i, W.surface);
       if (s >= 0) down++;
-      if (s === Surface.Gravel) {
+      if (isDirt(s)) {
         on += 0.25;
         slide += wheelAt(state, i, W.slide) * 0.25;
       }

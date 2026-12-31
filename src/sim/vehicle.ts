@@ -5,7 +5,7 @@ import {
 import type { AxleSpec, CarSpec, TireSpec } from './spec';
 import { SURFACES, gripOn, looseGrip, pacejka, pacejkaB } from './tire';
 import {
-  AIR_DENSITY, GRAVITY, SIM_DT, SUBSTEPS, Surface, makeControls, makeGroundSample,
+  AIR_DENSITY, GRAVITY, SIM_DT, SUBSTEPS, Surface, isDirt, makeControls, makeGroundSample,
   type Assists, type CarControls, type EmitEvent, type GroundQuery, type GroundSample,
 } from './types';
 
@@ -316,7 +316,7 @@ export class Vehicle {
   }
 
   private get onGravel(): boolean {
-    return this.wheels.some((w, i) => this.driveShare[i] > 0 && w.surface === Surface.Gravel);
+    return this.wheels.some((w, i) => this.driveShare[i] > 0 && isDirt(w.surface));
   }
 
   private shift(to: number): void {

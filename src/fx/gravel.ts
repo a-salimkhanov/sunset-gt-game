@@ -104,7 +104,8 @@ export class GravelRoad {
     const loose = surface === Surface.Gravel, damp = loose ? saturate(ctx.world.dampAt?.(x, z, ground.s) ?? 0) : 0;
     if (loose) this.tread[key] = 1;
     else if (surface >= 0) this.tread[key] *= Math.exp((-Math.abs(speed) * dt) / CARRY);
-    const print = surface === Surface.Asphalt ? this.tread[key] : 0;
+    // On tarmac the last of it still flies, planks only get dirty.
+    const wood = surface === Surface.Planks, print = surface === Surface.Asphalt || wood ? this.tread[key] : 0;
 
     // The rear wheels run over the ruts of the front ones; only a slide leaves four.
     const deep = loose ? rutOf(slide, surface) : print * 0.42, alone = !front || slide > 0.25;
@@ -114,7 +115,7 @@ export class GravelRoad {
     if (dt <= 0 || distance > FAR || surface < 0) return;
     const share = distance < NEAR ? 1 : distance < 200 ? 0.55 : 0.3, large = distance < NEAR ? 1 : distance < 200 ? 1.3 : 1.7;
     const tap = this.taps[key], turf = surface === Surface.Grass;
-    const puffs = tap.dust.take((loose ? gravelDust(slide, speed, damp, front) : turf ? dustRate(slide, surface, speed) * 0.6 : print * 7 * saturate(v / 14)) * share, dt);
+    const puffs = tap.dust.take((loose ? gravelDust(slide, speed, damp, front) : turf ? dustRate(slide, surface, speed) * 0.6 : wood ? 0 : print * 7 * saturate(v / 14)) * share, dt);
     const slip = Math.hypot(spin, skew * v), stones = distance < 90 && (loose || turf) ? tap.stones.take(stoneRate(slide, speed, slip, drives(spec, wheel)) * (turf ? 0.4 : 1 - 0.5 * damp), dt) : 0;
     const drops = distance < 120 ? tap.drops.take(splashRate(speed, damp), dt) : 0;
     const sprays = distance < 200 ? tap.spray.take(sprayRate(speed, damp) * share, dt) : 0;
