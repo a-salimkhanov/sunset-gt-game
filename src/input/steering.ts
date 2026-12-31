@@ -102,7 +102,7 @@ export class SteeringShaper {
   /** Road-wheel angle for keys on gravel, rad: turns the car as far as the key asks and catches the rest. Sets the foot as well. */
   private sideways(car: Vehicle, loose: number, dt: number): number {
     const { spec } = car, { hand } = this, tyre = spec.tires.front;
-    const v = Math.max(3, car.speed), front = spec.layout === 'FWD', pull = car.controls.handbrake;
+    const v = Math.max(3, Math.abs(car.speed)), front = spec.layout === 'FWD', pull = car.controls.handbrake;
     const slip = car.bodySlip * smoothstep(2, 6, car.speed);
     this.swing += (clamp((slip - this.slip) / dt, -6, 6) - this.swing) * Math.min(1, dt * 20);
     this.slip = slip;
@@ -118,9 +118,11 @@ export class SteeringShaper {
     // Full gas alone would lead a strong car into a long bend, a few degrees sideways.
     this.idle = Math.abs(hand) > 0.01 ? 0 : this.idle + dt;
     const caster = Math.sign(slip) * clamp((Math.abs(slip) - DRIFT * (1 - smoothstep(0.3, 1, this.idle / KEYS.idle)) - pull * KEYS.throwOut) * 0.85, 0, 0.62);
-    const turn = hand * Math.min((KEYS.ask * tyre.mu * 9.81 * gripOn(Surface.Gravel, tyre)) / v, (v * Math.tan(range)) / spec.wheelbase);
+    // Backwards the same lock turns the car the other way round.
+    const way = clamp(car.speed / 2, -1, 1);
+    const turn = hand * Math.min((KEYS.ask * tyre.mu * 9.81 * gripOn(Surface.Gravel, tyre)) / v, (v * Math.tan(range)) / spec.wheelbase) * (way < 0 ? way : 1);
     // How unwilling the car is to turn against the leverage of its front wheels, about 1.
     const inert = spec.inertia.yaw / (spec.mass * spec.wheelbase * (1 - spec.frontWeight));
-    return want + caster - (car.angVel.y - turn) * inert * (front ? KEYS.dampFront : KEYS.damp) * (1 - KEYS.letGo * pull);
+    return want + caster - (car.angVel.y - turn) * way * inert * (front ? KEYS.dampFront : KEYS.damp) * (1 - KEYS.letGo * pull);
   }
 }

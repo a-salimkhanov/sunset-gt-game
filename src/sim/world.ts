@@ -43,6 +43,7 @@ export class World {
     for (const car of this.cars) car.step(this.ground, this.afterSubstep);
     this.contacts.step(this.cars, this.emit);
     for (const car of this.cars) {
+      car.controls.pedal = 0;
       car.controls.shiftUp = false;
       car.controls.shiftDown = false;
     }

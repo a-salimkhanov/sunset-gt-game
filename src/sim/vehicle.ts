@@ -298,7 +298,7 @@ export class Vehicle {
       this.shift(-1);
       return;
     }
-    const thr = c.throttle;
+    const thr = Math.max(c.throttle, c.pedal);
     const roadRpm = this.drivelineRpm(this.gear);
     if (this.gear < top) {
       const upAt = engine.redlineRpm * (0.6 + 0.4 * thr);

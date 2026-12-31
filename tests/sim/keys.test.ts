@@ -62,4 +62,37 @@ describe('keys on gravel', () => {
     expect(back).toBeLessThan(15);
     expect(Math.abs(car.bodySlip) * DEG).toBeLessThan(6);
   });
+
+  it.each(CARS.map((c) => c.id))('%s: backs up straight, and the wheels come back when a key is let go', (id) => {
+    for (const tap of [0, 0.25]) {
+      let first = 0;
+      const { car } = hold(gravelKit(carById(id)), 0, 6, { brake: 1 }, (c, i, raw) => {
+        raw.steer = i >= 240 && i < 240 + tap * 120 ? 1 : 0;
+        if (i === 240) first = Math.atan2(c.fwd.x, c.fwd.z);
+        // Half a second after the tap the wheels only answer the car, they no longer lead it.
+        if (i > 330 && !tap) expect(Math.abs(c.controls.steer), `${i / 120} s`).toBeLessThan(0.05);
+      });
+      expect(car.speed * 3.6).toBeLessThan(-35);
+      expect(Math.abs(Math.atan2(car.fwd.x, car.fwd.z) - first) * DEG, `tap of ${tap} s`).toBeLessThan(tap ? 30 : 3);
+    }
+  });
+
+  it.each(CARS.map((c) => c.id))('%s: the gearbox does not hunt while the gas key stays down and the turn is tapped', (id) => {
+    let last = -9, back = 0, gear = 0;
+    hold(gravelKit(carById(id)), 75, 10, { throttle: 1 }, (c, i, raw) => {
+      raw.steer = i % 120 < 60 ? 1 : 0;
+      if (i && c.gear !== gear) {
+        if (i / 120 - last < 1) back++;
+        last = i / 120;
+      }
+      gear = c.gear;
+    });
+    expect(back).toBeLessThan(3);
+  });
+
+  it('the pedal the gearbox goes by is forgotten with the driver who pressed it', () => {
+    const { car } = hold(gravelKit(carById('rook')), 60, 1, { throttle: 1 }, () => {});
+    expect(car.controls.throttle).toBeGreaterThan(0);
+    expect(car.controls.pedal).toBe(0);
+  });
 });

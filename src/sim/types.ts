@@ -66,6 +66,11 @@ export interface CarControls {
   /** -1..1 of the maximum road-wheel angle. Positive steers LEFT. */
   steer: number;
   throttle: number;
+  /**
+   * How far down the driver means the gas pedal, when the foot gives less than that to hold a slide: an automatic
+   * goes by this, or it would shift up every time the tail steps out. Written every step, 0 = nothing to add.
+   */
+  pedal: number;
   brake: number;
   handbrake: number;
   /** One-step pulses. Ignored by the automatic except for reverse handling. */
@@ -76,6 +81,7 @@ export interface CarControls {
 export const makeControls = (): CarControls => ({
   steer: 0,
   throttle: 0,
+  pedal: 0,
   brake: 0,
   handbrake: 0,
   shiftUp: false,

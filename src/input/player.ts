@@ -47,6 +47,7 @@ export class PlayerDriver implements Driver {
     this.brake = ramp ? moveToward(this.brake, wantBrake, (wantBrake > this.brake ? 6 : 12) * dt) : wantBrake;
     // A key knows no half throttle: on gravel the foot finds it when the tail runs away.
     c.throttle = ramp && !reversing ? this.gas * this.steering.foot : this.gas;
+    c.pedal = reversing ? 0 : this.gas;
     c.brake = this.brake;
     c.handbrake = raw.handbrake;
 
