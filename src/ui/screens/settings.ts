@@ -1,10 +1,10 @@
 import { pack, replace, unpack } from '../../career/backup';
+import { LANG_NAMES, T, chosen, lang, turnLanguage } from '../../i18n';
 import { LOOKS } from '../../render/post';
 import { SHARPNESS } from '../../render/quality';
 import { el } from '../dom';
 import { Screen } from '../front';
 import { item } from '../nav';
-import { T } from '../strings';
 
 export class SettingsScreen extends Screen {
   constructor(front: Screen['front']) {
@@ -32,6 +32,8 @@ export class SettingsScreen extends Screen {
         },
       });
     const rows = [
+      // The texts may have to be fetched first; the screen draws itself again when they are there.
+      choice('language', s.language, LANG_NAMES[lang], (dir) => void turnLanguage(dir).catch(() => this.front.say(T.settings.languageFailed))),
       choice('gearbox', s.gearbox, settings.automatic ? s.automatic : s.manual, () => app.change({ automatic: !settings.automatic })),
       choice('traction', s.traction, settings.tractionControl > 0 ? s.on : s.off, () => app.change({ tractionControl: settings.tractionControl > 0 ? 0 : 1 })),
       choice('look', s.look, s.looks[settings.look] ?? settings.look, (dir) => app.setLook(LOOKS[(LOOKS.indexOf(settings.look) + dir + LOOKS.length) % LOOKS.length])),
@@ -44,14 +46,14 @@ export class SettingsScreen extends Screen {
     if (career)
       progress.append(
         act('reset', s.reset, () =>
-          this.front.ask({
-            title: s.resetAsk, text: s.resetText, yes: s.resetYes, no: s.resetNo, careful: true,
+          this.front.ask(() => ({
+            title: T.settings.resetAsk, text: T.settings.resetText, yes: T.settings.resetYes, no: T.settings.resetNo, careful: true,
             onYes: () => {
               this.front.forgetCareer();
               this.refresh();
-              this.front.say(s.resetDone);
+              this.front.say(T.settings.resetDone);
             },
-          }), '.danger'),
+          })), '.danger'),
       );
     const list = el('div.choices', {}, ...rows, progress);
     return [
@@ -74,16 +76,18 @@ export class SettingsScreen extends Screen {
   }
 
   private import(): void {
-    const { front } = this, s = T.settings;
+    const { front } = this;
     const input = el('input', { type: 'file', accept: '.json,application/json' });
     input.addEventListener('change', async () => {
       const data = unpack((await input.files?.[0]?.text()) ?? '');
-      if (!data) return front.say(s.importBad);
-      front.ask({
-        title: s.importAsk, text: s.importText, yes: s.importYes, no: s.resetNo, careful: true,
-        // Everything on the page was made from the old save, so start over with the new one.
-        onYes: () => (replace(localStorage, data) ? location.reload() : front.say(s.importFailed)),
-      });
+      if (!data) return front.say(T.settings.importBad);
+      const own = chosen();
+      front.ask(() => ({
+        title: T.settings.importAsk, text: T.settings.importText, yes: T.settings.importYes, no: T.settings.resetNo, careful: true,
+        // Everything on the page was made from the old save, so start over with the new one. A file from the time before
+        // there were languages says nothing about them: the choice made here stays.
+        onYes: () => (replace(localStorage, { ...(own && { lang: own }), ...data }) ? location.reload() : front.say(T.settings.importFailed)),
+      }));
     });
     input.click();
   }

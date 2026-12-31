@@ -1,14 +1,14 @@
 import type { Career } from '../../career/career';
 import { GOLD_BONUS } from '../../career/career';
-import { LICENCES, distanceOf, medalTimes, schoolCar, type LicenceTest } from '../../career/licences';
+import { LETTERS, LICENCES, distanceOf, medalTimes, schoolCar, type LicenceTest } from '../../career/licences';
 import { HOME_TRACK } from '../../data/tracks';
+import { T } from '../../i18n';
 import { el, svg } from '../dom';
 import { TestDrive } from '../drive';
 import { Screen } from '../front';
 import { button, medal, plate, seconds } from '../kit';
 import { stretchPath, trackShape } from '../map';
 import { item } from '../nav';
-import { T } from '../strings';
 
 /** Licences: three columns of tests and the card of the one under the cursor. */
 export class SchoolScreen extends Screen {
@@ -48,7 +48,7 @@ export class SchoolScreen extends Screen {
   }
 
   private start(): void {
-    if (this.level > this.career.licence) return this.front.say(T.school.locked(T.licences[this.level - 1]));
+    if (this.level > this.career.licence) return this.front.say(T.school.locked(LETTERS[this.level - 1]));
     void new TestDrive(this.front, this.test).begin();
   }
 
@@ -58,7 +58,7 @@ export class SchoolScreen extends Screen {
     const columns = el('div.licences', {}, ...LICENCES.map((list, l) => {
       const have = career.licence > l;
       return el(`div.licence${l > career.licence ? '.shut' : ''}` as 'div', {},
-        el('header', {}, plate(l + 1, have), el('span', {}, have ? T.school.have : l > career.licence ? T.school.locked(T.licences[l - 1]) : `${list.filter((t) => tests[t.id]?.medal).length} из ${list.length}`)),
+        el('header', {}, plate(l + 1, have), el('span', {}, have ? T.school.have : l > career.licence ? T.school.locked(LETTERS[l - 1]) : T.school.count(list.filter((t) => tests[t.id]?.medal).length, list.length))),
         ...list.map((t) =>
           item(
             el(`button.group${t === test ? '.on' : ''}` as 'button', { type: 'button', tabindex: '-1' },

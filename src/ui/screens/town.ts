@@ -2,12 +2,12 @@ import { MAKERS } from '../../career/catalog';
 import { saving } from '../../core/storage';
 import { carById } from '../../data/cars';
 import { HOME_TRACK } from '../../data/tracks';
+import { T } from '../../i18n';
 import { el, svg } from '../dom';
 import { Screen } from '../front';
 import { MAKER_COLOR } from '../kit';
 import { beside, trackShape } from '../map';
 import { item } from '../nav';
-import { T } from '../strings';
 import { DealerScreen } from './dealer';
 import { GarageScreen } from './garage';
 import { MarketScreen } from './market';
@@ -48,7 +48,7 @@ export class TownScreen extends Screen {
     this.empty = !car;
     if (this.front.greeted || career!.state.cars.length || career!.state.stats.spent) return;
     this.front.greeted = true;
-    this.front.ask({ title: T.intro.title, text: T.intro.text, yes: T.intro.go, no: T.back, onYes: () => this.visit('market') });
+    this.front.ask(() => ({ ...T.intro, yes: T.intro.go, no: T.back, onYes: () => this.visit('market') }));
   }
 
   private visit(place: string): void {

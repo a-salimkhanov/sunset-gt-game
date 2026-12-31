@@ -3,6 +3,7 @@ import type { OwnedCar } from '../../career/state';
 import { gravelKit } from '../../sim/gravel';
 import { SLIDERS, SLOTS, horsepower, neutralOf, partPrice, slidersFor, stagesOf, tune, type Fitted, type Slider, type SliderKey, type Slot } from '../../career/tune';
 import { carById } from '../../data/cars';
+import { T, money, type Texts } from '../../i18n';
 import type { Pose } from '../../render/showroom';
 import type { CarSpec } from '../../sim/spec';
 import { el } from '../dom';
@@ -10,7 +11,6 @@ import { dyno, figureTable, figures, type FigureKey } from '../figures';
 import { Screen } from '../front';
 import { button } from '../kit';
 import { item } from '../nav';
-import { T, money } from '../strings';
 
 /** Where the camera looks while a part group is open. */
 const VIEW: Partial<Record<Slot | 'overhaul', Partial<Pose>>> = {
@@ -32,28 +32,28 @@ const VIEW: Partial<Record<Slot | 'overhaul', Partial<Pose>>> = {
 const FIGURES: FigureKey[] = ['hp', 'nm', 'mass', 't100', 'topKmh', 'brake100', 'grip80', 'grip140', 'roll'];
 
 /** Which note goes with a slider. */
-const NOTE: Partial<Record<SliderKey, keyof typeof T.workshop.sliderNotes>> = {
+const NOTE: Partial<Record<SliderKey, keyof Texts['workshop']['sliderNotes']>> = {
   boost: 'boost', final: 'final', springF: 'spring', springR: 'spring', damping: 'damping', height: 'height', barF: 'bar', barR: 'bar',
   lockPower: 'lockPower', lockCoast: 'lockCoast', centre: 'centre', bias: 'bias', wingF: 'wing', wingR: 'wing',
 };
 
 /** What a slider position means on the car, read from the tuned spec. */
 function valueText(key: SliderKey, spec: CarSpec, value: number): string {
-  const n = (v: number, d: number): string => v.toFixed(d).replace('.', ',');
-  const down = (cl: number): string => `${Math.round(-cl * 0.6 * (140 / 3.6) ** 2 / 9.81)} кг на 140`;
+  const { decimal: n, workshop: { values } } = T;
+  const down = (cl: number): string => values.wing(Math.round(-cl * 0.6 * (140 / 3.6) ** 2 / 9.81));
   switch (key) {
     case 'final': return n(spec.gearbox.final, 2);
-    case 'springF': return `${n(spec.suspension.front.springRate / 1000, 0)} Н/мм`;
-    case 'springR': return `${n(spec.suspension.rear.springRate / 1000, 0)} Н/мм`;
-    case 'height': return `${value > 0 ? '+' : ''}${n(value * 1000, 0)} мм`;
+    case 'springF': return values.spring(n(spec.suspension.front.springRate / 1000, 0));
+    case 'springR': return values.spring(n(spec.suspension.rear.springRate / 1000, 0));
+    case 'height': return values.height(`${value > 0 ? '+' : ''}${n(value * 1000, 0)}`);
     case 'bias': return `${n(value * 100, 0)}:${n(100 - value * 100, 0)}`;
     case 'centre': return `${n(value * 100, 0)}:${n(100 - value * 100, 0)}`;
     case 'wingF': return down(spec.aero.clAFront);
     case 'wingR': return down(spec.aero.clARear);
-    case 'boost': return `${n(horsepower(spec), 0)} л.с.`;
+    case 'boost': return `${n(horsepower(spec), 0)} ${T.units.power}`;
     default: {
       if (key.startsWith('gear')) return n(spec.gearbox.ratios[Number(key.slice(4)) - 1], 2);
-      return `${n(value * 100, 0)} %`;
+      return values.percent(n(value * 100, 0));
     }
   }
 }
@@ -182,7 +182,8 @@ export class WorkshopScreen extends Screen {
     }
 
     const fitted = car.fitted[group] ?? 0;
-    const opens = (stage: number): string => T.workshop.opens[`${group}${stage}`] ?? (stage === 1 || group === 'turbo' ? (T.workshop.opens[group] ?? '') : '');
+    const unlocks: Partial<Record<string, string>> = T.workshop.opens;
+    const opens = (stage: number): string => unlocks[`${group}${stage}`] ?? (stage === 1 || group === 'turbo' ? (unlocks[group] ?? '') : '');
     const stages = el('div.stages', {}, el('p', {}, T.workshop.about[group]));
     if (group === 'brakes' && !car.fitted.tires && car.wear < 0.03) stages.append(el('p.warn', {}, T.workshop.brakesFirst));
     // The gravel kit is not swapped for anything: it goes on and off by itself.

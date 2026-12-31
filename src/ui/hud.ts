@@ -3,10 +3,10 @@ import { load } from '../core/storage';
 import { formatTime } from '../game/laps';
 import { hundredths, type TestRun } from '../career/licences';
 import type { Participant, Session } from '../game/session';
+import { T } from '../i18n';
 import { el, setText, svg } from './dom';
 import { chip, medal, seconds } from './kit';
 import { trackShape } from './map';
-import { T } from './strings';
 
 /** Dial geometry: degrees clockwise from straight down. */
 const DIAL_FROM = 50;
@@ -34,9 +34,8 @@ const IDLE = 4;
 
 interface RaceBlock {
   session: Session;
-  /** Rows of the order, first place on top; `cars` are the names by participant. */
+  /** Rows of the order, first place on top. */
   rows: { root: HTMLElement; chip: HTMLElement; name: HTMLElement; gap: HTMLElement }[];
-  names: string[];
   dots: HTMLElement[];
   lastLap: boolean;
 }
@@ -71,6 +70,8 @@ export class Hud {
   private readonly raceBox: HTMLElement;
   private readonly lamps = el('div.lamps', {}, el('i'), el('i'), el('i'));
   private readonly testBox = el('div.test');
+  /** Name of the test and times of its medals. */
+  private testCard: (() => (Node | string)[]) | null = null;
   private readonly clock = el('b.clock');
   private readonly aim = el('div.aim');
   private aimText = '';
@@ -78,13 +79,20 @@ export class Hud {
   private raceBlock: RaceBlock | null = null;
   /** Seconds the player has been standing still. */
   private idle = 0;
+  /** Words that stay on the glass from the start to the end, and where they come from. */
+  private readonly labels: [node: HTMLElement, read: () => string][] = [];
 
   constructor() {
-    const row = (label: string, value: HTMLElement, cls = ''): HTMLElement => el(`div.row${cls}` as 'div', {}, el('span', {}, label), value);
+    const label = (cls: string, read: () => string): HTMLElement => {
+      const node = el(`span${cls}` as 'span', {}, read());
+      this.labels.push([node, read]);
+      return node;
+    };
+    const row = (name: () => string, value: HTMLElement, cls = ''): HTMLElement => el(`div.row${cls}` as 'div', {}, label('', name), value);
     this.dial = el('div.dial');
     this.map = el('div.map');
-    this.times = el('div.times', {}, row(T.lap, this.lapNo), row(T.time, this.now, '.now'), row(T.best, this.best, '.best'), row(T.last, this.last));
-    this.raceBox = el('div.race', {}, el('div.place', {}, this.place, this.field), el('div.lap', {}, el('span', {}, T.lap), this.raceLap), this.order);
+    this.times = el('div.times', {}, row(() => T.lap, this.lapNo), row(() => T.time, this.now, '.now'), row(() => T.best, this.best, '.best'), row(() => T.last, this.last));
+    this.raceBox = el('div.race', {}, el('div.place', {}, this.place, this.field), el('div.lap', {}, label('', () => T.lap), this.raceLap), this.order);
     this.root.append(
       this.times,
       this.raceBox,
@@ -93,7 +101,7 @@ export class Hud {
       this.lamps,
       this.aim,
       this.message,
-      el('div.cluster', {}, this.dial, el('div.readout', {}, this.speed, el('span.unit', {}, T.kmh)), el('div.gearbox', {}, this.gear, this.mode)),
+      el('div.cluster', {}, this.dial, el('div.readout', {}, this.speed, label('.unit', () => T.units.speed)), el('div.gearbox', {}, this.gear, this.mode)),
     );
   }
 
@@ -138,14 +146,24 @@ export class Hud {
     this.message.classList.remove('on');
     this.messageLeft = 0;
     this.raceBlock = null;
+    this.testCard = null;
     this.idle = 0;
     this.times.hidden = false;
     this.times.classList.remove('short');
     this.raceBox.hidden = this.testBox.hidden = this.lamps.hidden = this.aim.hidden = true;
   }
 
-  /** Switches the overlay to a race. Call after `attach`; `me` stands for the player in the order. */
-  race(session: Session, me: string): void {
+  /** Everything that is not written anew in every frame, in the language of now. A message that is up runs out by itself. */
+  relabel(): void {
+    for (const [node, read] of this.labels) setText(node, read());
+    if (this.raceBlock) setText(this.field, T.hud.of(this.raceBlock.session.participants.length));
+    if (this.testCard) this.testBox.replaceChildren(...this.testCard());
+    this.clockAt = -1;
+    this.textIn = 0;
+  }
+
+  /** Switches the overlay to a race. Call after `attach`. */
+  race(session: Session): void {
     if (!session.race) return;
     const rows = session.participants.map(() => {
       const row = { root: el('div'), chip: chip('#000'), name: el('span'), gap: el('b') };
@@ -155,7 +173,7 @@ export class Hud {
     this.order.replaceChildren(...rows.map((r) => r.root));
     const dots = session.participants.slice(1).map((p) => el('i.rival', { style: `--c:${p.entry.paint ?? p.entry.spec.paint}` }));
     this.dot.before(...dots);
-    this.raceBlock = { session, rows, names: session.participants.map((p) => p.entry.name ?? me), dots, lastLap: false };
+    this.raceBlock = { session, rows, dots, lastLap: false };
     setText(this.field, T.hud.of(session.participants.length));
     this.times.classList.add('short');
     this.raceBox.hidden = this.lamps.hidden = false;
@@ -164,7 +182,7 @@ export class Hud {
   }
 
   private updateRace(block: RaceBlock): void {
-    const { session, rows, names, dots } = block;
+    const { session, rows, dots } = block;
     const race = session.race!;
     const at = race.standings.findIndex((st) => st.index === 0);
     const me = race.standings[at];
@@ -180,9 +198,9 @@ export class Hud {
       const { entry } = session.participants[st.index];
       row.chip.style.setProperty('--c', entry.paint ?? entry.spec.paint);
       row.root.className = st.index === 0 ? 'me' : '';
-      setText(row.name, names[st.index]);
+      setText(row.name, entry.name ?? T.results.you);
       // Behind the wheel a tenth is exact enough.
-      setText(row.gap, i === at || race.phase === 'grid' ? '' : `${i < at ? '−' : '+'}${Math.abs(gaps[i]).toFixed(1).replace('.', ',')}`);
+      setText(row.gap, i === at || race.phase === 'grid' ? '' : `${i < at ? '−' : '+'}${T.decimal(Math.abs(gaps[i]), 1)}`);
     });
     dots.forEach((dot, i) => {
       const { state } = session.participants[i + 1];
@@ -200,13 +218,11 @@ export class Hud {
   }
 
   /** Switches the overlay to a licence test: its name and the times of gold, silver and bronze. */
-  test(run: TestRun, title: string, medals: readonly number[]): void {
+  test(run: TestRun, title: () => string, medals: readonly number[]): void {
     this.times.hidden = true;
     this.testBox.hidden = false;
-    this.testBox.replaceChildren(
-      el('p', {}, title), this.clock,
-      el('div.medals', {}, ...medals.map((t, i) => el('span', {}, medal(3 - i), seconds(t)))),
-    );
+    this.testCard = () => [el('p', {}, title()), this.clock, el('div.medals', {}, ...medals.map((t, i) => el('span', {}, medal(3 - i), seconds(t))))];
+    this.testBox.replaceChildren(...this.testCard());
     this.aimText = '';
     this.clockAt = -1;
     this.message.classList.remove('on');
@@ -222,7 +238,7 @@ export class Hud {
     const left = run.distance - run.progress;
     this.aim.hidden = run.done;
     const inZone = zone !== undefined && left <= 0;
-    const text = run.phase === 'ready' ? T.hud.ready : inZone ? T.hud.inZone : `${zone === undefined ? T.hud.toFinish : T.hud.toZone} ${T.school.distance(left)}`;
+    const text = run.phase === 'ready' ? T.hud.ready : inZone ? T.hud.inZone : `${zone === undefined ? T.hud.toFinish : T.hud.toZone} ${T.distance(left)}`;
     if (text !== this.aimText) setText(this.aim, (this.aimText = text));
     this.aim.classList.toggle('hot', inZone && speed > 0.3);
     setText(this.clock, seconds(run.time));

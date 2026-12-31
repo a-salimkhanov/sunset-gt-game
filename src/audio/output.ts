@@ -1,4 +1,5 @@
 import { load, save } from '../core/storage';
+import { T } from '../i18n';
 
 /** Loudness of the finished mix before the limiter. */
 const MASTER = 0.8;
@@ -76,14 +77,14 @@ class Output {
     save('muted', this.muted);
     this.unlock();
     this.onMusicSwitch();
-    this.toast(this.muted ? 'Звук выключен' : 'Звук включён');
+    this.toast(this.muted ? T.sound.off : T.sound.on);
   }
 
   toggleMusic(): void {
     this.musicOff = !this.musicOff;
     save('music-off', this.musicOff);
     this.onMusicSwitch();
-    this.toast(this.musicOff ? 'Музыка выключена' : 'Музыка включена');
+    this.toast(this.musicOff ? T.sound.musicOff : T.sound.musicOn);
   }
 
   private settle(): void {

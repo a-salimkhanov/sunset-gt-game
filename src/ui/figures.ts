@@ -1,7 +1,7 @@
 import { peaks, roadTest, type Figures } from '../career/measure';
+import { T, number, type Texts } from '../i18n';
 import type { CarSpec } from '../sim/spec';
 import { el, svg } from './dom';
-import { T, number } from './strings';
 
 type Known = Partial<Figures>;
 
@@ -80,7 +80,7 @@ export function figures(spec: CarSpec, changed?: () => void): Known {
   return f;
 }
 
-export type FigureKey = keyof typeof T.figures & keyof Figures;
+export type FigureKey = keyof Texts['figures'] & keyof Figures;
 
 /** Digits after the point, and whether more is better. */
 const FORMAT: Record<FigureKey, [digits: number, up: boolean]> = {
@@ -88,13 +88,13 @@ const FORMAT: Record<FigureKey, [digits: number, up: boolean]> = {
 };
 
 export const show = (key: FigureKey, v: number | undefined): string =>
-  v === undefined ? '…' : FORMAT[key][0] ? v.toFixed(FORMAT[key][0]).replace('.', ',') : number(v);
+  v === undefined ? '…' : FORMAT[key][0] ? T.decimal(v, FORMAT[key][0]) : number(v);
 
 /** A table of figures; with `other` it shows what would change. */
 export function figureTable(keys: readonly FigureKey[], now: Known, other: Known | null = null): HTMLElement {
   const table = el('dl.figures');
   for (const key of keys) {
-    const [name, unit] = T.figures[key] as readonly [string, string];
+    const [name, unit] = T.figures[key];
     const [digits, up] = FORMAT[key];
     const a = now[key], b = other?.[key];
     const row = el('dd', {}, el('b', {}, show(key, a)));

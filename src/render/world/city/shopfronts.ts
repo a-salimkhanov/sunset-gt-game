@@ -245,7 +245,7 @@ const boutiques: readonly Front[] = [
     dummy(b, 262, '#26223a', false);
     dummy(b, 304, '#d49a2c', true);
     frames(b, [84, 156, 226], undefined, [160, 66]);
-    board(b, 'ЛЮСИНДА', '#ff5aa0', 'rgb(26,12,22)');
+    board(b, 'LUCINDA', '#ff5aa0', 'rgb(26,12,22)');
   },
   (b) => {
     // Watches and rings: dark velvet, small islands of light.
@@ -293,7 +293,7 @@ const boutiques: readonly Front[] = [
       b.lit(x - 11, 186, 22, 10, b.pick(['#ff4a2a', '#1a5cff', '#ffc020', '#20242e']), 0.9);
     }
     frames(b, [148, 190], undefined, [150, 42]);
-    board(b, 'СПОРТТОВАРЫ', '#eaf8ff', 'rgb(18,52,120)', 'box');
+    board(b, 'SPORTS SHOP', '#eaf8ff', 'rgb(18,52,120)', 'box');
   },
   (b) => {
     // Records and posters under violet light.
@@ -354,7 +354,7 @@ const bars: readonly Front[] = [
       b.lit(x - 8, 133, 16, 3, '#1a0c0c', 0);
     }
     frames(b, [106, 244], 'rgb(46,14,12)');
-    board(b, 'ЛАПША', '#ffe2b0', 'rgb(150,24,18)', 'box');
+    board(b, 'NOODLES', '#ffe2b0', 'rgb(150,24,18)', 'box');
   },
   (b) => {
     // Jazz: blue dark, one warm light on the stage.
@@ -404,7 +404,7 @@ const bars: readonly Front[] = [
     b.lit(244, 185, 6, 7, '#ffffff', 0.8);
     frames(b, [144, 160], undefined);
     awning(b, 'rgb(40,92,72)');
-    board(b, 'КОФЕ', '#ffe0a8', 'rgb(24,34,30)');
+    board(b, 'COFFEE', '#ffe0a8', 'rgb(24,34,30)');
   },
 ];
 
@@ -433,7 +433,7 @@ const corners: readonly Front[] = [
     }
     frames(b, [140, 208], undefined, [142, 66]);
     awning(b, 'rgb(196,60,96)');
-    board(b, 'ЦВЕТЫ', '#8dff9a', 'rgb(18,40,30)');
+    board(b, 'FLOWERS', '#8dff9a', 'rgb(18,40,30)');
   },
   (b) => {
     // Closed: a shutter with a lamp over it and what somebody sprayed on it.
@@ -460,7 +460,7 @@ const corners: readonly Front[] = [
     c.font = `800 34px ${FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('РЕМОНТ ЧАСОВ', W / 2, 27, 280);
+    c.fillText('WATCH REPAIRS', W / 2, 27, 280);
   },
   (b) => {
     // Open all night: white tubes, full shelves, fridges.
@@ -481,7 +481,7 @@ const corners: readonly Front[] = [
     b.lit(22, 196, 70, 42, '#e84a2a', 0.6);
     for (let k = 0; k < 8; k++) b.lit(25 + k * 8.2, 180, 6.4, 16, b.pick(['#f6c02a', '#3aa04a', '#f4f0e6', '#2a7ad8']), 0.8);
     frames(b, [236, 116], 'rgb(210,214,220)', [120, 116]);
-    board(b, '24 ЧАСА', '#5affc0', 'rgb(12,44,40)', 'box');
+    board(b, '24 HOURS', '#5affc0', 'rgb(12,44,40)', 'box');
   },
   (b) => {
     // Amusement arcade: cabinets with their screens.
@@ -501,7 +501,7 @@ const corners: readonly Front[] = [
     b.on(Sheet.Near);
     [30, 96, 262].forEach((x, i) => cabinet(x, i));
     frames(b, [188, 216], 'rgb(18,12,30)');
-    board(b, 'АРКАДА', '#ff4ad0', 'rgb(16,8,28)');
+    board(b, 'ARCADE', '#ff4ad0', 'rgb(16,8,28)');
   },
 ];
 
@@ -524,7 +524,7 @@ const lobbies: readonly Front[] = [
     b.lit(286, 216, 24, 22, '#8a4a24', 0.5);
     for (const x of [34, 318]) for (let k = -3; k <= 3; k++) shape(b, k % 2 ? '#2f7a40' : '#1f5a34', 0.45, (ctx) => ctx.ellipse(x + k * 6, 178 + Math.abs(k) * 6, 4, 30, k * 0.24, 0, 7));
     frames(b, [128, 220], 'rgb(120,86,48)');
-    board(b, 'ОТЕЛЬ ПАРУС', '#ffd08a', 'rgb(58,20,26)');
+    board(b, 'SAIL HOTEL', '#ffd08a', 'rgb(58,20,26)');
   },
   (b) => {
     // Dinner by candle light.
@@ -551,7 +551,7 @@ const lobbies: readonly Front[] = [
     }
     frames(b, [96, 175, 252], 'rgb(70,44,36)');
     awning(b, 'rgb(128,30,40)', 'rgb(128,30,40)');
-    board(b, 'РЕСТОРАН', '#ffc070', 'rgb(40,18,18)');
+    board(b, 'RESTAURANT', '#ffc070', 'rgb(40,18,18)');
   },
   (b) => {
     // Winter garden with armchairs.
@@ -572,7 +572,7 @@ const lobbies: readonly Front[] = [
     shape(b, '#2a6a8a', 0.5, (ctx) => ctx.roundRect(200, 186, 38, 50, 9));
     guest(b, 150, 100, '#d8a83a', 0.42);
     frames(b, [118, 184, 280], 'rgb(214,204,188)');
-    board(b, 'КОРАЛЛ', '#7af0ff', 'rgb(22,40,48)');
+    board(b, 'CORAL HOTEL', '#7af0ff', 'rgb(22,40,48)');
   },
   (b) => {
     // Piano bar in blue and gold.

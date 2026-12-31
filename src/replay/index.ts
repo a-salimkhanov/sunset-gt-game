@@ -2,6 +2,7 @@ import type { GameModule, SessionContext } from '../app/module';
 import { shot } from '../camera/shot';
 import { S } from '../core/carstate';
 import type { Participant } from '../game/session';
+import { T } from '../i18n';
 import type { Action } from '../input/devices';
 import { SIM_DT } from '../sim/types';
 import { Cameraman, MODES } from './cameraman';
@@ -10,7 +11,6 @@ import { now } from './now';
 import { Overlay } from './overlay';
 import { PACES, Playback } from './playback';
 import { StateRecorder } from './recorder';
-import { R } from './strings';
 
 /** Longest recording, s. Six cars take 20 MB at this length. */
 const KEEP = 600;
@@ -65,7 +65,7 @@ class Show {
       this.leaving -= dt;
       now.pace = 0;
       now.dt = 0;
-      this.overlay.update({ time: playback.duration, duration: playback.duration, car: '', mode: '', note: R.resume }, 0);
+      this.overlay.update({ time: playback.duration, duration: playback.duration, car: '', mode: '', note: T.replay.resume }, 0);
       if (this.leaving <= 0) this.end();
       return;
     }
@@ -89,8 +89,8 @@ class Show {
     ctx.view = man.view;
     const { spec } = ctx.focus.car;
     this.overlay.update({
-      time: playback.time, duration: playback.duration, car: `${spec.maker} ${spec.name}`, mode: R.modes[man.mode],
-      note: playback.paused ? R.paused : playback.pace > 0 ? R.slow(PACES[playback.pace]) : '',
+      time: playback.time, duration: playback.duration, car: `${spec.maker} ${spec.name}`, mode: T.replay.modes[man.mode],
+      note: playback.paused ? T.replay.paused : playback.pace > 0 ? T.replay.slow(PACES[playback.pace]) : '',
     }, dt);
   }
 

@@ -1,17 +1,17 @@
 import type { Payout, TestOutcome } from '../../career/career';
-import { medalFor, medalTimes, type LicenceTest, type TestFail } from '../../career/licences';
+import { LETTERS, medalFor, medalTimes, type LicenceTest, type TestFail } from '../../career/licences';
 import { carById } from '../../data/cars';
 import { formatTime } from '../../game/laps';
 import type { Race } from '../../game/race';
+import { T, money } from '../../i18n';
 import { el } from '../dom';
 import type { RaceJob, TestDrive } from '../drive';
 import { Screen } from '../front';
 import { button, chip, medal, seconds } from '../kit';
-import { T, money } from '../strings';
 
 /** Pause in a race or a test. The session stands still below it. `way` names the way out. */
 export class PauseScreen extends Screen {
-  constructor(front: Screen['front'], private readonly drive: { again(): void; leave(): void }, private readonly way: string, private readonly note = '') {
+  constructor(front: Screen['front'], private readonly drive: { again(): void; leave(): void }, private readonly way: () => string, private readonly note?: () => string) {
     super(front, 'pause');
   }
 
@@ -39,8 +39,8 @@ export class PauseScreen extends Screen {
         el('div.column', {},
           button('go', T.pause.go, () => this.close()),
           button('again', T.pause.again, () => this.close(() => this.drive.again()), 'plain'),
-          button('leave', this.way, () => this.close(() => this.drive.leave()), 'plain')),
-        ...(this.note ? [el('p', {}, this.note)] : [])),
+          button('leave', this.way(), () => this.close(() => this.drive.leave()), 'plain')),
+        ...(this.note ? [el('p', {}, this.note())] : [])),
     ];
   }
 }
@@ -68,10 +68,14 @@ export class ResultsScreen extends Screen {
   update(race: Race): void {
     if (this.settled) return;
     this.settled = race.complete;
+    this.draw(race);
+  }
+
+  private draw(race: Race): void {
     const { participants } = this.front.app.ctx!.session;
     this.table.replaceChildren(...race.results().map((r) => {
       const { spec, paint } = participants[r.index].entry;
-      const time = !r.finished ? T.results.racing : r.position === 1 ? formatTime(r.time) : `+${r.gap.toFixed(3).replace('.', ',')}`;
+      const time = !r.finished ? T.results.racing : r.position === 1 ? formatTime(r.time) : `+${T.decimal(r.gap, 3)}`;
       return el(`tr${r.index === 0 ? '.me' : ''}${r.finished ? '' : '.racing'}` as 'tr', {},
         el('td', {}, String(r.position)), el('td', {}, r.name || T.results.you),
         el('td', {}, chip(paint ?? spec.paint), spec.name), el('td', {}, time), el('td', {}, formatTime(r.bestLap)));
@@ -82,7 +86,7 @@ export class ResultsScreen extends Screen {
     const { drive, front, outcome: { place, pay } } = this;
     const race = front.app.ctx?.session.race;
     if (!race) return [];
-    this.update(race);
+    this.draw(race);
     const leave = (label: string, cls: string): HTMLElement => button('next', label, () => drive.leave(), cls);
     const again = (cls: string): HTMLElement => button('again', T.results.again, () => drive.again(), cls);
     return [
@@ -134,9 +138,9 @@ export class TestResultScreen extends Screen {
     const box = el('section.sheet.ask', {}, el('h2', {}, ...(got ? [medal(got)] : []), head));
     if (!fail) {
       box.append(el('p.clock', {}, seconds(time)));
-      if (got < 3) box.append(el('p', {}, T.test.gap(got + 1, seconds(time - times[2 - got]))));
+      if (got < 3) box.append(el('p', {}, T.test.gap((got + 1) as 1 | 2 | 3, seconds(time - times[2 - got]))));
       if (outcome?.best && got) box.append(el('p.fine', {}, T.test.best));
-      if (outcome?.licence) box.append(el('p.big', {}, T.test.licence(T.licences[outcome.licence - 1])));
+      if (outcome?.licence) box.append(el('p.big', {}, T.test.licence(LETTERS[outcome.licence - 1])));
       if (outcome?.bonus) box.append(el('p.fine', {}, T.test.bonus(outcome.bonus)));
     }
     const row = el('div.row', {}, button('again', T.test.again, () => drive.again(), this.cursor === 'again' ? '' : 'plain'));

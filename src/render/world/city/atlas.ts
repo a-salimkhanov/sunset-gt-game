@@ -258,14 +258,14 @@ const PINK = '#ff2f8e', CYAN = '#22e6ff', AMBER = '#ffa12e', LIME = '#7dff4a', R
 
 /** Signs over shops: text and colour. Rows of the skin from the top. */
 export const WIDE: readonly [string, string, string][] = [
-  ['BAR SIRENA', PINK, CYAN], ['КИНО ОРБИТА', CYAN, PINK], ['FELDORA', WHITE, AMBER], ['РАДИО КОРДА', VIOLET, CYAN],
-  ['NOMI MOTOR', AMBER, RED], ['КАФЕ ЛУНА', LIME, AMBER], ['DISCO VOLTARA', PINK, BLUE], ['OKTAVIN 98', RED, WHITE],
+  ['BAR SIRENA', PINK, CYAN], ['ORBIT CINEMA', CYAN, PINK], ['FELDORA', WHITE, AMBER], ['RADIO KORDA', VIOLET, CYAN],
+  ['NOMI MOTOR', AMBER, RED], ['CAFE LUNA', LIME, AMBER], ['DISCO VOLTARA', PINK, BLUE], ['OKTAVIN 98', RED, WHITE],
 ];
 /** Signs that hang from a wall and are read from top to bottom. */
-export const TALL: readonly [string, string][] = [['ОТЕЛЬ', PINK], ['BRINKA', RED], ['ТЕАТР', AMBER], ['DORVANE', CYAN], ['РЫНОК', RED], ['TESSARO', LIME], ['АПТЕКА', '#38ff8e'], ['VIRREL', VIOLET]];
+export const TALL: readonly [string, string][] = [['HOTEL', PINK], ['BRINKA', RED], ['THEATRE', AMBER], ['DORVANE', CYAN], ['MARKET', RED], ['TESSARO', LIME], ['PHARMACY', '#38ff8e'], ['VIRREL', VIOLET]];
 /** Long names on landmarks, 512 by 64 each. */
 export const TITLES: readonly [string, string][] = [
-  ['НЕОНОВАЯ БУХТА', PINK], ['ГРАНД ОТЕЛЬ', AMBER], ['ПРИЧАЛ 4', WHITE], ['НОЧНОЙ РЫНОК', RED], ['SUNSET GT', AMBER], ['КОЛЕСО 60', CYAN], ['ISVALD TOWER', BLUE], ['ЛЮСИНДА', WHITE],
+  ['NEON BAY', PINK], ['GRAND HOTEL', AMBER], ['PIER 4', WHITE], ['NIGHT MARKET', RED], ['SUNSET GT', AMBER], ['WHEEL 60', CYAN], ['ISVALD TOWER', BLUE], ['LUCINDA', WHITE],
 ];
 
 const signsWide: Painter = (b) => {
@@ -380,7 +380,7 @@ const tiles: Painter = (b) => {
 /** Rows of `Panels` from the top: bare wall, wall with a stripe, six adverts in three rows, signs of the tunnel, warning stripes, waves. */
 export enum Panel { Bare, Stripe, AdsA, AdsB, AdsC, Signs, Hazard, Waves }
 const WALL_ADS: readonly [string, string, string, string][] = [
-  ['OKTAVIN 98', '#c02a22', '#fff0dc', '#ffb23a'], ['DORVANE TYRES', '#e8b428', '#1b191e', '#8a2a20'], ['РАДИО КОРДА 99.9', '#5a2a86', '#ffd9f2', '#ff5ab0'],
+  ['OKTAVIN 98', '#c02a22', '#fff0dc', '#ffb23a'], ['DORVANE TYRES', '#e8b428', '#1b191e', '#8a2a20'], ['RADIO KORDA 99.9', '#5a2a86', '#ffd9f2', '#ff5ab0'],
   ['ZUNDAR', '#0f7f78', '#fff4d4', '#7af0d0'], ['TESSARO MOTORI', '#efe6d4', '#a11a20', '#a11a20'], ['BRINKA', '#1d4fa8', '#fff6e4', '#ffc83a'],
 ];
 /** Signs in the tunnel, 128 by 64 each: way out ahead and behind, emergency phone, extinguisher. */
@@ -488,7 +488,7 @@ const panels: Painter = (b) => {
     ctx.font = `800 27px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('СТАРЫЙ ГОРОД', N / 2 + 46, h + R / 2 + 1, N / 2 - 58);
+    ctx.fillText('OLD TOWN', N / 2 + 46, h + R / 2 + 1, N / 2 - 58);
     ctx.beginPath();
     for (const [px, py] of [[26, 14], [38, 30], [29, 30], [29, 50], [23, 50], [23, 30], [14, 30]]) ctx.lineTo(N / 2 + px, h + py);
     ctx.fill();
@@ -588,8 +588,8 @@ export function citySkins(): DataArrayTexture {
   const skins = arrayTexture(data, LAYERS);
   skins.wrapS = skins.wrapT = RepeatWrapping;
   const font = `800 40px ${FONT}`;
-  if (!document.fonts.check(font, 'Sю'))
-    void Promise.all([document.fonts.load(font, 'Sю'), document.fonts.load(`italic ${font}`, 'Sю')]).then(() => {
+  if (!document.fonts.check(font))
+    void Promise.all([document.fonts.load(font), document.fonts.load(`italic ${font}`)]).then(() => {
       for (let l = FIRST_LETTERED; l < LAYERS; l++) paint(l);
       for (const l of [Skin.Shops, Skin.Bars, Skin.Corners, Skin.Lobbies, Skin.Boxes]) paint(l);
       skins.needsUpdate = true;

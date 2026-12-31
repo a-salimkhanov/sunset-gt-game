@@ -2,13 +2,13 @@ import type { Career } from '../../career/career';
 import { market, type Listing } from '../../career/market';
 import { SLOTS, horsepower, tune } from '../../career/tune';
 import { carById } from '../../data/cars';
+import { T, money, stop, type Pair } from '../../i18n';
 import type { CarSpec } from '../../sim/spec';
 import { el } from '../dom';
 import { figureTable, figures } from '../figures';
 import { Screen } from '../front';
 import { button, chip, sheet } from '../kit';
 import { item } from '../nav';
-import { T, money, number, stop } from '../strings';
 
 /** Used cars, printed like a page of small ads. */
 export class MarketScreen extends Screen {
@@ -56,14 +56,14 @@ export class MarketScreen extends Screen {
     const left = career.state.credits - l.price;
     if (left < 0) return front.say(T.noMoney(-left));
     const { name } = carById(l.model);
-    front.ask({
+    front.ask(() => ({
       title: T.market.ask(`${name}, ${l.year}`), text: T.market.deal(l.price, left), yes: T.market.buy, no: T.cancel,
       onYes: () => {
         if (!career.buyUsed(l)) return;
         front.say(T.market.bought);
         front.back();
       },
-    });
+    }));
   }
 
   render(): (Node | string)[] {
@@ -81,14 +81,14 @@ export class MarketScreen extends Screen {
       const base = carById(ad.model);
       const spec = this.spec(ad);
       const hp = Math.round(horsepower(spec)), was = Math.round(horsepower(tune(base, ad.fitted)));
-      const extras = SLOTS.filter((s) => ad.fitted[s]).map((s) => `${T.workshop.slots[s].toLowerCase()}, «${T.workshop.stages[s][ad.fitted[s]! - 1]}»`);
+      const extras = SLOTS.filter((s) => ad.fitted[s]).map((s): Pair => [T.workshop.slots[s], T.workshop.stages[s][ad.fitted[s]! - 1]]);
       page.push(
         el('aside.data', {},
           el('h3', {}, `${base.maker} ${base.name}`, el('small', {}, T.market.days(ad.days))),
           el('p', {}, T.cars[base.id] ?? ''),
-          el('p.wear', {}, stop(hp < was ? T.market.wear(hp, was) : T.market.fresh), ...(extras.length ? [` ${T.market.extra} ${extras.join(', ')}.`] : [])),
+          el('p.wear', {}, stop(hp < was ? T.market.wear(hp, was) : T.market.fresh), ...(extras.length ? [` ${T.market.extra(extras)}`] : [])),
           figureTable(['hp', 'mass', 't100', 'topKmh', 'brake100', 'grip80'], figures(spec, this.refresh)),
-          el('div.row', {}, button('buy', `${T.market.buy} за ${number(ad.price)}`, () => this.buy(ad), ad.price > career.state.credits ? 'poor' : ''))),
+          el('div.row', {}, button('buy', T.market.buyFor(ad.price), () => this.buy(ad), ad.price > career.state.credits ? 'poor' : ''))),
       );
     }
     page.push(this.hints());
