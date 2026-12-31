@@ -120,18 +120,16 @@ export class Devices {
     r.digitalSteer = true;
     r.digitalPedals = true;
 
-    // A phone: the screen steers and brakes, and the car gives gas by itself. Whoever braked to a stop goes backwards, as with keys.
+    // A phone: it steers, and the two pedals on its screen are keys. Whoever braked to a stop goes backwards, as with keys.
     const { touch } = this;
     if (touch) touch.live = !this.menu;
-    // After a menu the car waits for the first touch again.
-    if (touch && this.menu) touch.used = false;
+    // A pedal that was down when a menu opened never hears the finger leave.
+    if (touch && this.menu) touch.drop();
     if (touch?.used && !this.menu && keySteer === 0 && keyThrottle === 0 && keyBrake === 0) {
       r.steer = touch.steer;
+      r.throttle = touch.gas;
       r.brake = touch.brake;
-      r.throttle = touch.brake > 0 ? 0 : 1;
       r.digitalSteer = false;
-      // A finger that pulls down is a pedal with travel; a finger that only touches is a key.
-      r.digitalPedals = touch.by === 'tilt';
     }
 
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? navigator.getGamepads?.().find((p) => p?.connected);

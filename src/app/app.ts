@@ -73,7 +73,7 @@ export class App {
   private views: CarView[] = [];
   private player: PlayerDriver | null = null;
   /** Buttons on the screen of a phone. */
-  private readonly touchBar = TOUCH ? new TouchBar((a) => this.devices.press(a)) : null;
+  private readonly touchBar = TOUCH ? new TouchBar((a) => this.devices.press(a), (which, down) => this.devices.touch?.pedal(which, down)) : null;
   private readonly focus = new Vector3();
   private last = 0;
   /** Stops the frame loop while the debug hook steps the game by hand. */
@@ -131,6 +131,7 @@ export class App {
     const touch = (this.devices.touch = new TouchWheel(window, canvas));
     touch.by = this.hud.touch = this.settings.steerBy;
     document.documentElement.classList.add('touch');
+    document.documentElement.classList.toggle('by-finger', touch.by === 'finger');
     let asked = false;
     window.addEventListener('pointerup', () => {
       // Both need a finger that has just touched the screen. An iPhone has no full screen for a page; it stays as it is.
@@ -153,6 +154,8 @@ export class App {
     if (touch) {
       touch.by = this.hud.touch = now;
       touch.release();
+      // The pedals stand where the thumbs are, and those depend on what the wheel is.
+      document.documentElement.classList.toggle('by-finger', now === 'finger');
     }
     this.change({ steerBy: now });
     return ok;
@@ -167,7 +170,7 @@ export class App {
     await Promise.all(CARS.map(loadCarModel));
     this.hud.root.hidden = true;
     this.ui.replaceChildren(this.hud.root, this.front.root);
-    if (this.touchBar) this.ui.append(this.touchBar.root, this.touchBar.turn);
+    if (this.touchBar) this.ui.append(this.touchBar.root, this.touchBar.pedals, this.touchBar.turn);
     this.front.reset(new TitleScreen(this.front));
     this.renderer.setAnimationLoop((now: number) => {
       const dt = this.last ? (now - this.last) / 1000 : 0;

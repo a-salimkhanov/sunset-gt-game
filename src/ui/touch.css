@@ -143,3 +143,74 @@
     }
   }
 }
+
+/* ------------------------------------------------- pedals */
+
+/*
+ * Where racing games on phones put them. The phone is the wheel: both hands hold it, the brake is under the left
+ * thumb and the gas under the right. A finger is the wheel (`html.by-finger`): the left thumb steers, so both pedals
+ * are under the right one, as in a car, the gas outside.
+ */
+.pedals button {
+  pointer-events: auto;
+  position: absolute;
+  bottom: max(4vh, env(safe-area-inset-bottom));
+  width: 5.4em;
+  height: 5.8em;
+  padding: 0;
+  border: 2px solid #fff3df80;
+  border-radius: 0.9em;
+  background: #17121f8c;
+  color: var(--cream);
+  font: italic 800 2em/1 var(--font);
+  text-transform: uppercase;
+  touch-action: none;
+}
+
+/* A thumb misses by a little: the pedal hears a touch near it too. */
+.pedals button::after {
+  content: '';
+  position: absolute;
+  inset: -0.7em;
+}
+
+.pedals .gas {
+  right: max(2.4vw, env(safe-area-inset-right));
+  height: 7.6em;
+}
+
+.pedals .brake {
+  left: max(2.4vw, env(safe-area-inset-left));
+}
+
+.by-finger .pedals .brake {
+  left: auto;
+  right: calc(max(2.4vw, env(safe-area-inset-right)) + 6.4em);
+}
+
+.pedals .down {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+.pedals .brake.down {
+  background: #c8402c;
+  color: var(--cream);
+}
+
+/* The dials and the lap times stand in the corners where the thumbs are: they move in beside the pedals. */
+.touch .cluster {
+  right: calc(max(2.4vw, env(safe-area-inset-right)) + 12.4em);
+}
+
+.touch .times.short {
+  left: calc(max(2.4vw, env(safe-area-inset-left)) + 12.4em);
+}
+
+.touch.by-finger .cluster {
+  right: calc(max(2.4vw, env(safe-area-inset-right)) + 25.2em);
+}
+
+.touch.by-finger .times.short {
+  left: max(2.4vw, env(safe-area-inset-left));
+}
