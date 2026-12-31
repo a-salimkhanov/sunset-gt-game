@@ -168,10 +168,10 @@ function* scenes() {
   }];
 
   yield ['hud/free', async () => { await gt.start('vela', true, 'amber-pass'); gt.run(2400); f().root.hidden = true; }, () => { gt.app.hud.say([T().gearboxManual, T().gearboxAuto, T().tcOn, T().hud.keys, T().hud.stuck, T().newBest].reduce((a, b) => (width(a) > width(b) ? a : b))); gt.app.hud.update(gt.app.ctx.focus, 0); }];
-  const drive = async () => { await race('neon-bay'); gt.run(1500); };
+  const onGrid = async () => { await race('neon-bay'); gt.run(1500); };
   // Asked for alone, without the scenes before it, a group needs its own race.
-  const racing = async () => { if (!gt.app.ctx?.session.race) await drive(); };
-  yield ['hud/race', drive, () => { gt.app.change({ automatic: false, tractionControl: 1 }); gt.app.hud.say(T().hud.keys, 9); gt.app.hud.update(gt.app.ctx.focus, 0); }];
+  const racing = async () => { if (!gt.app.ctx?.session.race) await onGrid(); };
+  yield ['hud/race', onGrid, () => { gt.app.change({ automatic: false, tractionControl: 1 }); gt.app.hud.say(T().hud.keys, 9); gt.app.hud.update(gt.app.ctx.focus, 0); }];
   yield ['pause/quick', async () => { await racing(); f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().quick.change)); settle(); }];
   yield ['pause/race', () => { f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().pause.leave, () => T().pause.note)); settle(); }];
   yield ['pause/test', () => { f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().pause.leaveTest)); settle(); }];
