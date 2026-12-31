@@ -728,6 +728,17 @@
     height: 8.9em;
   }
 
+  /* A low screen, 1366 x 650 in a browser: a smaller map keeps the button off the cars below. */
+  @media (max-height: 700px) {
+    .place svg {
+      height: 8.8em;
+    }
+
+    .place.dirt svg {
+      height: 6.7em;
+    }
+  }
+
   .place path {
     fill: none;
     stroke-linejoin: round;
@@ -1130,10 +1141,6 @@
     align-self: center;
     font: 760 1.55em/1 var(--font);
     font-variant-numeric: tabular-nums;
-  }
-
-  .stage small {
-    font-size: 0.95em;
   }
 
   .sheet .warn,

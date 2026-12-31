@@ -85,7 +85,8 @@ export class RacesScreen extends Screen {
           focus: () => this.look(s.id),
           pick: () => {
             const { nav } = this.front;
-            const node = nav.find(this.next(s)) ?? nav.find('swap');
+            // With the wrong car the way on is to change it, not a round that says no.
+            const node = (open ? null : nav.find('swap')) ?? nav.find(this.next(s));
             if (node) nav.to(node);
           },
         },
@@ -139,7 +140,7 @@ export class RacesScreen extends Screen {
         item(
           el(`button.stage.round${ready ? '' : '.dear'}` as 'button', { type: 'button', tabindex: '-1' },
             el('b', {}, T.races.round(i + 1), ...(done ? [el('em', {}, won ? T.races.won : T.races.place(done.best))] : [])),
-            el('span', {}, (trackById(round.track ?? HOME_TRACK).road === 'gravel' ? T.races.roundNoteGravel : T.races.roundNote)(trackById(round.track ?? HOME_TRACK).name, round.laps, round.rivals), won ? el('small', {}, ` ${T.races.repeat}`) : ''),
+            el('span', {}, (trackById(round.track ?? HOME_TRACK).road === 'gravel' ? T.races.roundNoteGravel : T.races.roundNote)(trackById(round.track ?? HOME_TRACK).name, round.laps, round.rivals)),
             el('strong', {}, money(prizeFor(round, 1, won)))),
           {
             key: `round ${round.id}`,
