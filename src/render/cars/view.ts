@@ -46,6 +46,10 @@ export class CarView {
   private readonly shape: CarGeometry;
   private readonly radius: number;
   private readonly spots: [number, number][];
+  /** Highest place of a wheel of each axle, m of travel, and what stands higher when one goes beyond it. */
+  private readonly top: readonly [number, number];
+  private readonly shell: Object3D[];
+  private readonly lift: number;
 
   readonly materials: CarMaterials;
   private readonly contact: ContactShadow;
@@ -61,8 +65,10 @@ export class CarView {
     const id = spec.model.replace(/\.glb$/, '');
     this.street = streetOf(environment);
     this.night = { x: 0, y: 0, z: 0, dirX: 0, dirZ: 1, brake: false, width: spec.body.width, length: spec.body.length, height: spec.body.height };
-    this.materials = new CarMaterials(paint, isMetallic(id, paint), environment);
-    const shape = (this.shape = carGeometry(source, id));
+    // The gravel kit changes the look of the car, and only with it a car can get dirty.
+    const rally = spec.kit === 'gravel', lift = rally ? (spec.lift ?? 0) : 0;
+    const shape = (this.shape = carGeometry(source, id, rally ? spec : undefined));
+    this.materials = new CarMaterials(paint, isMetallic(id, paint), environment, rally ? { halfBase: spec.wheelbase / 2, radius: spec.wheel.radius, screen: shape.screen } : undefined);
     const { solid, glass } = this.materials;
     const L = spec.wheelbase;
     // The simulation tracks the centre of mass; the model hangs from it.
@@ -74,9 +80,13 @@ export class CarView {
     const panes = new Mesh(shape.glass, glass);
     panes.receiveShadow = true;
     panes.renderOrder = 4;
+    // The body stands higher on its springs; the wheels stay on the road.
+    this.lift = lift;
+    this.shell = rally ? [body, panes, this.glow.mesh] : [];
     this.inner.add(body, panes, this.contact.mesh, this.glow.mesh);
     this.root.add(this.inner);
     this.radius = spec.wheel.radius;
+    this.top = [shape.room[0] + lift, shape.room[1] + lift];
     const { front, rear } = spec.suspension;
     this.spots = [
       [front.track / 2, L / 2],
@@ -125,6 +135,7 @@ export class CarView {
   apply(state: CarState): void {
     const brake = state[S.brake] > 0.02;
     this.materials.setLamps(brake, state[S.gear] < 0);
+    this.materials.setDirt(state[S.dirt]);
     this.glow.set(this.dark, brake);
     this.contact.apply(state);
     const { position: p, quaternion: q } = this.root;
@@ -134,6 +145,7 @@ export class CarView {
     const fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), l = Math.hypot(fx, fz) || 1;
     this.materials.setPlace(p.x, p.y, p.z, fx / l, fz / l, this.travelled);
     Object.assign(this.night, { x: p.x, y: p.y - this.spec.cgHeight, z: p.z, dirX: fx / l, dirZ: fz / l, brake });
+    if (this.shell.length) this.clear(state);
     for (let i = 0; i < 4; i++) {
       const hub = this.hubs[i], w = this.wheels[i];
       const [x, z] = this.spots[i];
@@ -142,6 +154,19 @@ export class CarView {
       w.rotation.x = wheelAt(state, i, W.spin);
       const g = this.shape.wheels[i];
       w.geometry = Math.abs(wheelAt(state, i, W.omega)) > BLUR_FROM ? g.fast : g.still;
+    }
+  }
+
+  /**
+   * The springs of the gravel kit go in further than the arches have room for. The tyre stays on the
+   * road and the body is drawn that much higher, tilted when only one end or side of the car is that low.
+   */
+  private clear(state: CarState): void {
+    const over = (i: number): number => Math.max(0, wheelAt(state, i, W.travel) - this.top[i >> 1]);
+    const fl = over(0), fr = over(1), rl = over(2), rr = over(3), { wheelbase, suspension: { front, rear } } = this.spec;
+    for (const m of this.shell) {
+      m.position.y = this.lift + (fl + fr + rl + rr) / 4;
+      m.rotation.set(-(fl + fr - rl - rr) / 2 / wheelbase, 0, (fl - fr + rl - rr) / (front.track + rear.track));
     }
   }
 }

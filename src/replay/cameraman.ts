@@ -4,7 +4,7 @@ import { S, type CarState } from '../core/carstate';
 import { clamp, wrapAngle } from '../core/math';
 import type { CarSpec } from '../sim/spec';
 import { makeGroundSample } from '../sim/types';
-import { Director, ON_BOARD, Operator, Scout, type Segment, type Sees, type ShotKind, type Spot } from './director';
+import { Director, ON_BOARD, Operator, Scout, onTripod, type Segment, type Sees, type ShotKind, type Spot } from './director';
 
 export const MODES = ['tv', 'board', 'chase'] as const;
 export type Mode = (typeof MODES)[number];
@@ -44,7 +44,7 @@ export class Cameraman {
   get view(): string {
     if (this.mode === 'chase') return 'chase';
     if (this.kind === 'air') return 'air';
-    return this.kind === 'pan' || this.kind === 'still' ? 'trackside' : 'onboard';
+    return onTripod(this.kind) ? 'trackside' : 'onboard';
   }
 
   /** Start a new picture on the next frame, after a jump in time or another car. */
@@ -75,13 +75,14 @@ export class Cameraman {
       this.side = segment.index % 2 ? 1 : -1;
       this.heading = Math.atan2(state[S.vx], state[S.vz] || 1e-6);
       if (this.kind === 'air' && !hasty && !this.clearSky(segment)) this.kind = 'pan';
-      this.place = this.kind === 'pan' || this.kind === 'still' ? scout.spot(segment, this.kind, hasty ? 0 : SCOUT_AT_ONCE) : null;
+      if (this.kind === 'tail' && segment.loose) this.kind = 'right';
+      this.place = onTripod(this.kind) ? scout.spot(segment, this.kind, hasty ? 0 : SCOUT_AT_ONCE) : null;
     }
     if (this.mode === 'tv')
       for (const ahead of [1, 2]) {
         const n = director.next(ahead);
         // A flight that turns out to be blocked becomes a tripod shot, so prepare that one.
-        if (n.kind === 'pan' || n.kind === 'still' || n.kind === 'air') scout.want(n.segment, n.kind === 'still' ? 'still' : 'pan');
+        if (onTripod(n.kind) || n.kind === 'air') scout.want(n.segment, onTripod(n.kind) ? n.kind : 'pan');
       }
     scout.work(SCOUT_PER_FRAME);
   }
@@ -109,7 +110,8 @@ export class Cameraman {
   }
 
   private airPlace(x: number, y: number, z: number, yaw: number, out: Vector3): Vector3 {
-    const a = yaw + Math.PI + this.side * 0.75;
+    // Behind and to the side; on gravel ahead of the car, which leaves its cloud in the background.
+    const a = this.segment.loose ? yaw + this.side * 0.8 : yaw + Math.PI + this.side * 0.75;
     return out.set(x + Math.sin(a) * 20, y + 7, z + Math.cos(a) * 20);
   }
 
@@ -133,7 +135,9 @@ export class Cameraman {
       } else {
         // Aim a little ahead, which takes back the lag of the operator.
         v.copy(car).addScaledVector(vel, 0.07).sub(camera.position);
-        operator.update(v.x, v.y - 0.05, v.z, this.frameHeight(), dt);
+        if (kind === 'low') this.overCrest(v);
+        // Down on the verge the car comes over the crest and fills the picture.
+        operator.update(v.x, v.y + (kind === 'low' ? 0.25 : -0.05), v.z, kind === 'low' ? Math.min(6.4, this.frameHeight()) : this.frameHeight(), dt);
       }
       this.point(camera);
       return;
@@ -150,6 +154,18 @@ export class Cameraman {
     }
     camera.near = this.near;
     bracket(camera, kind, state, spec);
+  }
+
+  /** The operator hears the car before the hill lets it be seen, and waits with the lens on the top of the road. */
+  private overCrest(way: Vector3): void {
+    const { ctx: { track }, segment: { scene }, place } = this;
+    if (scene?.kind !== 'crest' || !place) return;
+    const p = { x: 0, y: 0, z: 0 };
+    track.point(scene.s, 0, p);
+    const lift = (p.y + 0.5 - place.y) / Math.hypot(p.x - place.x, p.z - place.z);
+    // Once the car is over the top it is what counts again.
+    const past = clamp(1 - track.delta(this.ground.s, scene.s) / 6, 0, 1), flat = Math.hypot(way.x, way.z);
+    way.y = Math.max(way.y, lift * flat * (1 - past) + way.y * past);
   }
 
   /** Metres of scene from the bottom to the top of the picture: more when others are close. */
@@ -169,7 +185,7 @@ export class Cameraman {
 }
 
 /** Cameras screwed to the bodywork: position and target in the frame of the car, m from the ground and the middle of the wheelbase. */
-function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { body, cgHeight, wheelbase, frontWeight }: CarSpec): void {
+function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { body, cgHeight, lift = 0, wheelbase, frontWeight }: CarSpec): void {
   const mid = -wheelbase * (frontWeight - 0.5), half = body.width / 2, nose = body.centerZ + body.length / 2, end = body.centerZ - body.length / 2;
   // +X is left.
   if (kind === 'left' || kind === 'right') {
@@ -185,7 +201,7 @@ function bracket(camera: PerspectiveCamera, kind: ShotKind, state: CarState, { b
   }
   q.set(state[S.qx], state[S.qy], state[S.qz], state[S.qw]);
   for (const p of [v, w]) {
-    p.y -= cgHeight;
+    p.y += lift - cgHeight;
     p.z += mid;
     p.applyQuaternion(q);
   }

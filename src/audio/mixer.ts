@@ -3,7 +3,7 @@ import { clamp, saturate } from '../core/math';
 import type { CarSpec } from '../sim/spec';
 import { Surface } from '../sim/types';
 import { layerSpeeds } from './engine-synth';
-import { KERB_SPEED } from './samples';
+import { KERB_SPEED, LUG_SPEED } from './samples';
 import type { Voice } from './voices';
 
 /**
@@ -34,9 +34,27 @@ export class CarSound {
   road = 0;
   wind = 0;
   windRate = 1;
+  /** Gravel under rolling tyres, under sliding ones, and what it throws at the body. */
+  gravel = 0;
+  gravelRate = 1;
+  plough = 0;
+  ploughRate = 1;
+  stones = 0;
+  stonesRate = 1;
+  /** Growl of a gravel tyre on tarmac. */
+  lugs = 0;
+  lugsRate = 1;
   /** Loudness of a gear change or blow-off that starts in this frame, else 0. */
   shift = 0;
   blowoff = 0;
+  /** The same for the end of a jump and for a spring that is fully in. Only cars with the gravel kit jump high enough to be heard. */
+  land = 0;
+  bump = 0;
+  /** How long no wheel has touched the ground, s, and how fast the car was coming down, m/s. */
+  private air = 0;
+  private sink = 0;
+  private sinceBump = Infinity;
+  private readonly deep = [0, 0, 0, 0];
   private gear = NaN;
   private x = NaN;
   private z = NaN;
@@ -51,6 +69,34 @@ export class CarSound {
   private cut(): void {
     this.gear = NaN;
     this.boost = 0;
+    this.air = 0;
+    this.deep.fill(1);
+  }
+
+  /** Jumps, landings and springs that hit their stops. */
+  private leaps(state: CarState, dt: number): void {
+    const { front, rear } = this.spec.suspension;
+    let grounded = 0, blow = 0;
+    for (let i = 0; i < 4; i++) {
+      if (wheelAt(state, i, W.surface) >= 0) grounded++;
+      // How far past nine tenths of the way in, and how fast it got there.
+      const in_ = wheelAt(state, i, W.travel) / (i < 2 ? front : rear).bumpTravel;
+      if (in_ > 0.9 && this.deep[i] <= 0.9) blow = Math.max(blow, saturate(0.3 + (in_ - this.deep[i]) * 1.6));
+      this.deep[i] = in_;
+    }
+    this.sinceBump += dt;
+    this.land = this.bump = 0;
+    if (!grounded) {
+      this.air += dt;
+      this.sink = -state[S.vy];
+      return;
+    }
+    if (this.air > 0.14) this.land = saturate(0.18 + this.air * 0.5 + Math.max(0, this.sink) * 0.09);
+    this.air = 0;
+    if (blow > 0 && this.sinceBump > 0.25) {
+      this.bump = blow * 0.8;
+      this.sinceBump = 0;
+    }
   }
 
   update(state: CarState, dt: number): void {
@@ -87,7 +133,7 @@ export class CarSound {
     this.whine = voice.whine * saturate(v / 30) * (0.03 + 0.05 * this.load);
     this.whineRate = clamp(v / 40, 0.15, 2.2);
 
-    let grass = 0, kerb = 0, scrub = 0, ground = 0;
+    let grass = 0, kerb = 0, scrub = 0, ground = 0, loose = 0, plough = 0;
     for (let axle = 0; axle < 2; axle++) {
       let slide = 0;
       for (let i = axle * 2; i < axle * 2 + 2; i++) {
@@ -97,6 +143,10 @@ export class CarSound {
         if (on === Surface.Grass) {
           grass += 0.25;
           scrub += s * 0.1;
+        } else if (on === Surface.Gravel) {
+          // Nothing sings on loose stones: a slide digs.
+          loose += 0.25;
+          plough += s * 0.25;
         } else {
           slide = Math.max(slide, s);
           if (on === Surface.Kerb) kerb += 0.25;
@@ -112,6 +162,20 @@ export class CarSound {
     this.grass = Math.sqrt(grass) * saturate(v / 22) * 0.75;
     this.kerb = Math.sqrt(kerb) * saturate(v / 14) * 0.7;
     this.kerbRate = clamp(v / KERB_SPEED, 0.3, 3);
+    this.gravel = Math.sqrt(loose) * Math.pow(saturate(v / 34), 0.8) * (0.56 - 0.16 * plough);
+    this.gravelRate = 0.78 + 0.5 * saturate(v / 45);
+    this.plough = plough * (0.25 + 0.75 * saturate(v / 16)) * 0.62;
+    this.ploughRate = 0.82 + 0.35 * saturate(v / 35);
+    this.stones = loose * saturate((v - 4) / 26) * (0.24 + 0.26 * plough);
+    this.stonesRate = 0.85 + 0.3 * saturate(v / 40);
+    if (this.spec.kit === 'gravel') {
+      const hard = Math.max(0, ground - loose - grass);
+      this.lugs = Math.sqrt(hard) * saturate((v - 2) / 24) * 0.34;
+      this.lugsRate = clamp(v / LUG_SPEED, 0.2, 2.6);
+      this.leaps(state, dt);
+    }
+    // Loose stones drown the hum of the road.
+    ground -= loose * 0.6;
     this.road = ground * Math.pow(saturate(v / 55), 1.3) * 0.32;
     // Behind another car the air goes quiet and dull: that is how a slipstream is felt.
     const calm = state[S.draft];

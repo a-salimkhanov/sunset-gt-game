@@ -2,6 +2,7 @@ import { Color, CustomBlending, DataTexture, LinearFilter, LinearMipmapLinearFil
 import { makeRng } from '../../core/math';
 import type { StreetLight } from '../street';
 import { carAtlas } from './atlas';
+import { DIRT_FRAGMENT, DIRT_FRAGMENT_HEAD, DIRT_VERTEX, DIRT_VERTEX_HEAD, splashTexture } from './dirt';
 import { dress, liveryUniforms, paintLivery, type LiveryUniforms } from './livery';
 import { Kind } from './parts';
 
@@ -125,6 +126,10 @@ interface Uniforms extends LiveryUniforms {
   uLamp: { value: Color };
   uRow: { value: Vector4 };
   uRowTint: { value: Color };
+  /** Only for cars that can get dirty, see dirt.ts. */
+  uDirt?: { value: number };
+  uMeasure?: { value: Vector3 };
+  uSplash?: { value: Texture };
 }
 
 function patch(shader: WebGLProgramParametersWithUniforms, uniforms: Uniforms, glass: boolean): void {
@@ -154,9 +159,25 @@ function patch(shader: WebGLProgramParametersWithUniforms, uniforms: Uniforms, g
     fs = replace(fs, '#include <opaque_fragment>', /* glsl */ `
 	float pane = mix( diffuseColor.a, 1.0, smoothstep( 45.0, 130.0, length( vViewPosition ) ) );
 	gl_FragColor = vec4( totalSpecular + totalDiffuse * pane, pane );`);
+  if (uniforms.uDirt) {
+    vs = replace(vs, VERTEX_HEAD, VERTEX_HEAD + DIRT_VERTEX_HEAD);
+    vs = replace(vs, VERTEX_COLOR, VERTEX_COLOR + DIRT_VERTEX);
+    fs = replace(fs, 'diffuseColor.rgb * vGlow', 'lampTint * vGlow');
+    // From here on the surface is what the dirt left of it.
+    fs = fs.replaceAll('vSurf.', 'vSkin.');
+    fs = replace(fs, FRAGMENT_HEAD, FRAGMENT_HEAD + DIRT_FRAGMENT_HEAD);
+    fs = replace(fs, '#include <color_fragment>', `#include <color_fragment>${DIRT_FRAGMENT}`);
+  }
   shader.vertexShader = vs;
   shader.fragmentShader = fs;
   if (!glass) paintLivery(shader);
+}
+
+/** What a car that can get dirty has to say about its shape, m. */
+export interface Measure {
+  halfBase: number;
+  radius: number;
+  screen: number;
 }
 
 export class CarMaterials {
@@ -164,7 +185,8 @@ export class CarMaterials {
   readonly glass: MeshStandardMaterial;
   private readonly uniforms: Uniforms;
 
-  constructor(paint: string, metallic: boolean, environment: Texture | null) {
+  /** `measure` makes a car that can get dirty: it has shader programs of its own. */
+  constructor(paint: string, metallic: boolean, environment: Texture | null, measure?: Measure) {
     this.uniforms = {
       ...liveryUniforms(paint),
       uSunVis: { value: 1 },
@@ -178,14 +200,16 @@ export class CarMaterials {
       uLamp: { value: new Color(1, 1, 1) },
       uRow: { value: new Vector4(8, 6, 30, 0) },
       uRowTint: { value: new Color(1, 1, 1) },
+      ...(measure && { uDirt: { value: 0 }, uMeasure: { value: new Vector3(measure.halfBase, measure.radius, measure.screen) }, uSplash: { value: splashTexture() } }),
     };
     const base = { map: carAtlas(), vertexColors: true, envMap: environment };
     this.solid = new MeshStandardMaterial({ ...base, name: 'car' });
     this.glass = new MeshStandardMaterial({ ...base, name: 'car-glass', transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
     this.solid.onBeforeCompile = (s) => patch(s, this.uniforms, false);
     this.glass.onBeforeCompile = (s) => patch(s, this.uniforms, true);
-    this.solid.customProgramCacheKey = () => 'car-solid';
-    this.glass.customProgramCacheKey = () => 'car-glass';
+    const key = measure ? '-dirt' : '';
+    this.solid.customProgramCacheKey = () => `car-solid${key}`;
+    this.glass.customProgramCacheKey = () => `car-glass${key}`;
     this.setLamps(false, false);
   }
 
@@ -213,6 +237,11 @@ export class CarMaterials {
     u.uTunnel.value.z = phase;
     u.uTunnel.value.w = 0;
     this.solid.envMapIntensity = this.glass.envMapIntensity = 1;
+  }
+
+  /** 0 clean .. 1 as dirty as it gets. Does nothing to a car without the gravel kit. */
+  setDirt(dirt: number): void {
+    if (this.uniforms.uDirt) this.uniforms.uDirt.value = dirt;
   }
 
   setLamps(brake: boolean, reverse: boolean): void {

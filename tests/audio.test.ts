@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { band, mean, peak, rms, spectrum } from '../src/audio/dsp';
 import { LOOP_RATE, LOOP_RMS, engineLoop, layerSpeeds, type EngineLoop } from '../src/audio/engine-synth';
 import { CarSound, HitGate, crossfade, hear, type Ears, type Heard } from '../src/audio/mixer';
-import { centroid, lineAt, offFire, steps, tile } from '../src/audio/report';
+import { centroid, lineAt, mixOn, offFire, steps, tile } from '../src/audio/report';
 import { HIT_NAMES, LOOP_NAMES, RATE, renderHit, renderLoop, tunnelImpulse } from '../src/audio/samples';
 import { VOICES, voiceOf } from '../src/audio/voices';
 import { S, W, makeCarState } from '../src/core/carstate';
 import { CARS, carById } from '../src/data/cars';
+import { gravelKit } from '../src/sim/gravel';
+import { Surface } from '../src/sim/types';
 
 const loopsOf = (id: string, load: 0 | 1): EngineLoop[] => {
   const { model, engine } = carById(id);
@@ -163,6 +165,82 @@ describe('mix of a car', () => {
     expect(m.grass).toBeGreaterThan(0.3);
     expect(of(1, 0).kerb).toBeGreaterThan(0.3);
     expect(of(-1, 1).squeal[1] + m.road + m.grass).toBe(0);
+  });
+
+  it('gravel rushes and rattles instead of singing', () => {
+    const m = new CarSound(vela, voiceOf(vela.model));
+    const of = (surface: number, slide: number, speed = 25): CarSound => (m.update(state({ rpm: 4000, speed }, { slide, surface }), 1 / 60), m);
+    const asphalt = of(Surface.Asphalt, 0.9);
+    expect(asphalt.gravel + asphalt.plough + asphalt.stones + asphalt.lugs).toBe(0);
+    const { road } = of(Surface.Asphalt, 0);
+    of(Surface.Gravel, 0);
+    const rolling = { gravel: m.gravel, stones: m.stones };
+    expect(m.squeal[0] + m.squeal[1] + m.scrub + m.plough).toBe(0);
+    expect(m.gravel).toBeGreaterThan(0.3);
+    expect(m.road).toBeLessThan(road);
+    of(Surface.Gravel, 0.9);
+    expect(m.squeal[0] + m.squeal[1] + m.scrub).toBe(0);
+    expect(m.plough).toBeGreaterThan(0.3);
+    expect(m.stones).toBeGreaterThan(rolling.stones * 1.5);
+    of(Surface.Gravel, 0, 40);
+    expect(m.gravel).toBeGreaterThan(rolling.gravel);
+    expect(of(-1, 0.9).gravel + m.plough + m.stones).toBe(0);
+    expect(of(Surface.Gravel, 0, 0).gravel + m.stones).toBe(0);
+  });
+
+  it('on gravel the tyres are heard over the engine but do not drown it, and tarmac sounds different', () => {
+    const db = (v: number, engine: number): number => 20 * Math.log10(v / engine);
+    for (const { id } of CARS) {
+      const tyres = (surface: Surface, kmh: number, slide: number): number => {
+        const { engine, wind: _, ...m } = mixOn(id, surface, kmh / 3.6, slide);
+        return db(Math.hypot(...Object.values(m)), engine);
+      };
+      expect(tyres(Surface.Gravel, 90, 0), id).toBeGreaterThan(-9);
+      expect(tyres(Surface.Gravel, 90, 0), id).toBeLessThan(-1);
+      expect(tyres(Surface.Gravel, 90, 0.8), id).toBeGreaterThan(tyres(Surface.Gravel, 90, 0) + 1.5);
+      expect(tyres(Surface.Gravel, 170, 0.8), id).toBeLessThan(3);
+      expect(tyres(Surface.Gravel, 90, 0), id).toBeGreaterThan(tyres(Surface.Gravel, 30, 0) + 5);
+      // Into the village: the rush stops, the tread growls, all in all quieter.
+      expect(tyres(Surface.Asphalt, 90, 0), id).toBeLessThan(tyres(Surface.Gravel, 90, 0) - 2);
+    }
+    const bright = (n: 'gravel' | 'lugs'): number => centroid(spectrum(renderLoop(n)), RATE);
+    expect(bright('gravel')).toBeGreaterThan(bright('lugs') * 2);
+  });
+
+  it('the growl of a gravel tyre follows the speed', () => {
+    const x = renderLoop('lugs'), p = spectrum(x);
+    let top = 1;
+    for (let i = 1; i < p.length; i++) if (p[i] > p[top]) top = i;
+    // Blocks 0.124 m apart at 20 m/s.
+    expect((top * RATE) / 2 / p.length).toBeCloseTo(20 / 0.124, -1);
+    expect(mixOn('piko', Surface.Asphalt, 20, 0).lugs).toBeGreaterThan(0.2);
+  });
+
+  it('a jump ends with one thump, louder from higher, and a spring at its stop knocks once', () => {
+    const kit = gravelKit(fjell), run = (air: number, spec = kit): number[] => {
+      const m = new CarSound(spec, voiceOf(spec.model)), out: number[] = [];
+      for (let i = 0; i < 90; i++) {
+        const up = i >= 20 && i < 20 + air * 60, s = state({ rpm: 5000, speed: 0 }, { surface: up ? -1 : Surface.Gravel });
+        s[S.vy] = up ? 4.9 * air - ((i - 20) / 60) * 9.81 : 0;
+        m.update(s, 1 / 60);
+        if (m.land) out.push(m.land);
+      }
+      return out;
+    };
+    expect(run(0.05)).toHaveLength(0);
+    expect(run(0.4)).toHaveLength(1);
+    expect(run(0.8)[0]).toBeGreaterThan(run(0.4)[0] + 0.1);
+    // On asphalt tracks everything sounds as it did.
+    expect(run(0.8, fjell)).toHaveLength(0);
+    const m = new CarSound(kit, voiceOf(kit.model));
+    let knocks = 0;
+    for (let i = 0; i < 90; i++) {
+      const s = state({ rpm: 5000 }, { surface: Surface.Gravel }), k = Math.max(0, 1 - Math.abs(i - 30) / 12) * 1.05;
+      for (let w = 0; w < 4; w++) s[S.wheel + w * S.wheelStride + W.travel] = k * kit.suspension.front.bumpTravel;
+      m.update(s, 1 / 60);
+      if (m.bump) knocks++;
+    }
+    expect(knocks).toBe(1);
   });
 
   it('never asks for more than the limiter can take', () => {

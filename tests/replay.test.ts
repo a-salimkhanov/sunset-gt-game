@@ -1,12 +1,15 @@
 import { DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { S, makeCarState } from '../src/core/carstate';
+import { carById } from '../src/data/cars';
 import { trackById } from '../src/data/tracks';
 import { sightLine } from '../src/replay/cameraman';
-import { Director, Operator, Scout, kindOf, spotsFor, type ShotKind } from '../src/replay/director';
+import { Director, Operator, Scout, kindOf, onTripod, scenesOf, spotsFor, type ShotKind } from '../src/replay/director';
 import { ImpactLog, type Impact } from '../src/replay/impacts';
 import { PACES, Playback, SCRUB, TAP } from '../src/replay/playback';
 import { StateRecorder } from '../src/replay/recorder';
+import { gravelKit } from '../src/sim/gravel';
+import { World } from '../src/sim/world';
 import { Track, makeFrame } from '../src/track/track';
 
 const track = new Track(trackById('amber-pass'));
@@ -187,6 +190,57 @@ describe('director', () => {
   });
 });
 
+describe('director on a dirt track', () => {
+  // The hollow with a hump in the middle of its longest straight and nothing else changed.
+  const data = trackById('birch-hollow'), hump = 3;
+  const dirt = new Track({ ...data, nodes: data.nodes.map((n, i) => (i === hump ? { ...n, y: n.y + 18 } : n)) }), { segments } = new Director(dirt);
+  const scenes = scenesOf(dirt), crest = scenes.find((s) => s.kind === 'crest')!;
+
+  it('gives every crest and hairpin a low picture of its own, on every lap', () => {
+    expect(crest).toBeDefined();
+    expect(scenesOf(track)).toEqual([]);
+    for (const scene of scenes) {
+      const seg = segments.filter((s) => s.scene?.s === scene.s);
+      expect(seg).toHaveLength(1);
+      expect(seg[0].from).toBeLessThan(scene.s - 15);
+      expect(seg[0].to).toBeGreaterThan(scene.s + 15);
+      for (let lap = 0; lap < 4; lap++) expect(kindOf(seg[0], lap)).toBe('low');
+    }
+    segments.forEach((s, i) => {
+      if (i) expect(s.from).toBe(segments[i - 1].to);
+      expect(s.to - s.from).toBeGreaterThan(38);
+      expect(s.to - s.from).toBeLessThan(440);
+    });
+    expect(segments[0].from).toBe(0);
+    expect(segments.at(-1)!.to).toBeCloseTo(dirt.length, 3);
+  });
+
+  it('puts that camera on the ground beside the road, behind the crest', () => {
+    const f = makeFrame(), seg = segments.find((s) => s.scene?.s === crest.s)!, p = { x: 0, y: 0, z: 0 };
+    for (const spot of spotsFor(dirt, seg, 'low')) {
+      dirt.frameAt(spot.s, f);
+      dirt.point(spot.s, spot.lateral, p);
+      expect(Math.abs(spot.lateral)).toBeGreaterThan(f.half + 0.4);
+      expect(Math.abs(spot.lateral)).toBeLessThan(f.half + 2);
+      expect(spot.y - p.y).toBeLessThan(0.8);
+      expect(dirt.delta(crest.s, spot.s)).toBeGreaterThan(10);
+      expect(dirt.delta(crest.s, spot.s)).toBeLessThan(40);
+    }
+  });
+
+  it('never stands in the cloud behind the car', () => {
+    for (const seg of segments)
+      for (let lap = 0; lap < 16; lap++) {
+        const kind = kindOf(seg, lap);
+        expect(kind).not.toBe('tail');
+        // A tripod is passed near the end of its picture, so the car comes towards it for most of the time.
+        if (kind === 'pan') for (const p of spotsFor(dirt, seg, kind)) expect(dirt.wrap(p.s - seg.from) / (seg.to - seg.from)).toBeGreaterThan(0.75);
+      }
+    expect(onTripod('low')).toBe(true);
+    expect(onTripod('air')).toBe(false);
+  });
+});
+
 it('no tripod stands with a sign in front of the lens, even one the sight line just misses', () => {
   const look = (name: string, aside: number, ahead: number, up = 1.6): boolean => {
     const world = new Group(), sign = new Mesh(new PlaneGeometry(1.24, 1.24), new MeshBasicMaterial({ side: DoubleSide }));
@@ -248,6 +302,28 @@ describe('recording', () => {
     for (const u of [2.1, 2.4, 2.6, 2.9]) expect([2, 300]).toContain(r.sample(0, u / 30, out)[S.x]);
   });
 
+  it('keeps the dirt a car had at every moment, and a real car gets it on gravel only', () => {
+    const track = new Track(trackById('birch-hollow')), sim = new World(track), car = sim.addCar(gravelKit(carById('fjell'))), p = { x: 0, y: 0, z: 0 };
+    const r = new StateRecorder(1, 30), out = makeCarState(), seen: number[] = [], tarmac = trackById('birch-hollow').tarmac![0];
+    const drive = (from: number, ticks: number, at: number): void => {
+      track.point(from, 0, p);
+      car.place(track, p.x, p.z, track.yawAt(from), from);
+      for (let i = 0; i < ticks; i++) {
+        car.controls.throttle = 1;
+        sim.step();
+        r.record(at + i, (_, data, offset) => car.writeState(data, offset));
+        seen.push(car.dirt);
+      }
+    };
+    drive(480, 600, 0);
+    const after = car.dirt;
+    expect(after).toBeGreaterThan(0.005);
+    expect(r.sample(0, 0, out)[S.dirt]).toBeLessThan(after * 0.1);
+    expect(r.sample(0, 596 / 120, out)[S.dirt]).toBeCloseTo(seen[596], 6);
+    expect(r.sample(0, 300 / 120, out)[S.dirt]).toBeCloseTo(seen[300], 6);
+    drive((tarmac.from + tarmac.to) / 2, 120, 600);
+    expect(car.dirt).toBeCloseTo(after, 5);
+  });
   it('keeps contacts in order and finds those of one frame', () => {
     const log = new ImpactLog(), out: Impact[] = [];
     const hit = (time: number, speed: number, car = 0): void => void log.add({ type: 'impact', car, x: 0, y: 0, z: 0, impulse: 1, speed, with: 'barrier' }, time);

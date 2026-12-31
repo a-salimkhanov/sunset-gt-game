@@ -18,5 +18,5 @@ const EYES: Record<string, readonly [y: number, z: number]> = {
 /** Eye point relative to the centre of mass: up and forward along the car's axes. */
 export function hoodEye(spec: CarSpec): readonly [up: number, forward: number] {
   const [y, z] = EYES[spec.model] ?? [spec.body.height * 0.8, spec.wheelbase * 0.32];
-  return [y - spec.cgHeight, z - spec.wheelbase * (spec.frontWeight - 0.5)];
+  return [y + (spec.lift ?? 0) - spec.cgHeight, z - spec.wheelbase * (spec.frontWeight - 0.5)];
 }

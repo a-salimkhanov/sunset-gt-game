@@ -11,6 +11,8 @@ export type ShotKind =
   | 'pan'
   /** A camera left on the ground: the car comes, passes and is gone. */
   | 'still'
+  /** On the verge below a crest or in a hairpin of a dirt track: the car jumps over it or slides past. */
+  | 'low'
   /** Flying along. */
   | 'air'
   /** Bolted to the car. */
@@ -26,6 +28,10 @@ export interface Segment {
   tunnel: boolean;
   /** Largest curvature in the segment with its sign, 1/m. */
   bend: number;
+  /** The road is loose: a car drags a cloud behind it, and no camera should stand in it. */
+  loose: boolean;
+  /** What a dirt track is loved for: where the crest or the middle of the hairpin is. */
+  scene?: { kind: 'crest' | 'hairpin'; s: number };
 }
 
 /** A place a tripod can stand on. */
@@ -43,6 +49,44 @@ export type Sees = (from: Spot, x: number, y: number, z: number) => boolean;
 
 /** Rough speed at a lap distance, for the length of shots only. */
 const pace = (curvature: number): number => clamp(Math.sqrt(8.5 / Math.max(1e-4, Math.abs(curvature))), 15, 46);
+
+/** A crest that a car leaves at some 45 m/s, 1/m, and a bend one drives around the handbrake. The next best on the lap are far below. */
+const LEAP = 0.004, TIGHT = 0.034;
+/** How far a shot of either reaches before and behind the place, m. */
+const REACH = { crest: [46, 58], hairpin: [48, 52] } as const;
+
+/** Crests and hairpins of a dirt track, the best first; none on asphalt. */
+export function scenesOf(track: Track): NonNullable<Segment['scene']>[] {
+  if (track.data.road !== 'gravel') return [];
+  const { count, ds, py, curvature } = track, out: (NonNullable<Segment['scene']> & { worth: number })[] = [], w = Math.max(1, Math.round(9 / ds));
+  const at = (i: number): number => ((i % count) + count) % count;
+  for (let i = 0; i < count; i++) {
+    const over = (2 * py[i] - py[at(i - w)] - py[at(i + w)]) / (w * ds) ** 2, turn = Math.abs(curvature[i]);
+    if (over > LEAP) out.push({ kind: 'crest', s: i * ds, worth: over / LEAP });
+    if (turn > TIGHT) out.push({ kind: 'hairpin', s: i * ds, worth: turn / TIGHT });
+  }
+  out.sort((a, b) => b.worth - a.worth);
+  const picked: typeof out = [];
+  for (const o of out) {
+    const [before, after] = REACH[o.kind];
+    // One picture per place, and none across the finish line.
+    if (o.s < before || o.s > track.length - after || picked.some((p) => Math.abs(p.s - o.s) < 130)) continue;
+    picked.push(o);
+  }
+  return picked.map(({ kind, s }) => ({ kind, s }));
+}
+
+/** Gives every scene a segment of its own and joins the scraps around it to their neighbours. */
+function makeRoom(marks: readonly number[], scenes: readonly NonNullable<Segment['scene']>[]): number[] {
+  const rooms = scenes.map(({ kind, s }) => [s - REACH[kind][0], s + REACH[kind][1]] as const).sort((a, b) => a[0] - b[0]);
+  const last = marks[marks.length - 1], edges = rooms.flat();
+  const kept = marks.filter((m) => m === 0 || m === last || edges.every((e) => Math.abs(e - m) > 55) && !rooms.some(([a, b]) => m > a && m < b));
+  return [...new Set([...kept, ...edges.map((e) => (e < 55 ? 0 : last - e < 55 ? last : e))])].sort((a, b) => a - b).filter((m, i, all) => {
+    // Two scenes close together share the cut between them.
+    const before = all[i - 1];
+    return i === 0 || m === last || m - before > 40;
+  });
+}
 
 /** Cuts the lap into shots of 4 to 7 seconds that change on the straighter bits of road. */
 export function cutLap(track: Track): Segment[] {
@@ -70,15 +114,17 @@ export function cutLap(track: Track): Segment[] {
     marks.push(to);
     s = to;
   }
-  return marks.slice(1).map((to, index) => {
-    const from = marks[index];
+  const scenes = scenesOf(track), loose = track.data.road === 'gravel', cuts = scenes.length ? makeRoom(marks, scenes) : marks;
+  return cuts.slice(1).map((to, index) => {
+    const from = cuts[index];
     let bend = 0, dark = 0, n = 0;
     for (let d = from; d < to; d += track.ds, n++) {
       const c = track.curvature[Math.floor(d / track.ds) % track.count];
       if (Math.abs(c) > Math.abs(bend)) bend = c;
       dark += track.tunnelAt(d);
     }
-    return { index, from, to, tunnel: dark / n > 0.35, bend };
+    const scene = scenes.find((e) => e.s > from + 15 && e.s < to - 15);
+    return { index, from, to, tunnel: dark / n > 0.35, bend, loose, ...(scene && { scene }) };
   });
 }
 
@@ -87,6 +133,9 @@ const REEL: readonly ShotKind[] = ['pan', 'pan', 'right', 'pan', 'still', 'air',
 
 export function kindOf(seg: Segment, lap: number): ShotKind {
   const kind = REEL[(seg.index + lap * 5) % REEL.length];
+  if (seg.scene && !seg.tunnel) return 'low';
+  // Behind a car on gravel there is nothing to see but its own dust.
+  if (seg.loose && kind === 'tail') return 'right';
   // No room for a flight inside a tunnel, and a wide bend wants a tripod.
   if (seg.tunnel) return kind === 'air' || kind === 'still' ? ON_BOARD[(seg.index + lap) % ON_BOARD.length] : kind;
   if (kind === 'still' && Math.abs(seg.bend) > 0.02) return 'pan';
@@ -97,20 +146,37 @@ export function kindOf(seg: Segment, lap: number): ShotKind {
 export function spotsFor(track: Track, seg: Segment, kind: ShotKind): Spot[] {
   const f = makeFrame(), out: Spot[] = [], p = { x: 0, y: 0, z: 0 };
   const outside = seg.bend > 0 ? -1 : 1, len = seg.to - seg.from;
+  if (kind === 'low' && seg.scene) return lowSpots(track, seg, outside);
   const heights = seg.tunnel ? [2.2] : kind === 'still' ? [0.45, 0.9] : [[1.7, 4.2, 7.5], [4.2, 1.7, 7.5], [7.5, 1.7, 4.2]][seg.index % 3];
   // A tripod stands past the middle: the car comes closer for most of the shot.
-  const along = kind === 'still' ? [0.86, 0.78] : [0.62, 0.45, 0.78];
+  // On gravel it stands near the end: once the car has passed, its cloud hides it.
+  const along = kind === 'still' ? [0.86, 0.78] : seg.loose ? [0.88, 0.8, 0.94] : [0.62, 0.45, 0.78];
   for (const h of heights)
     for (const u of along)
       for (const side of [outside, -outside]) {
         const s = track.wrap(seg.from + len * u);
         track.frameAt(s, f);
         const wall = side > 0 ? f.barrierLeft : -f.barrierRight;
-        // On the ground it hides at the foot of the rail, on a mast it stands right behind it.
-        const lateral = side * (seg.tunnel ? wall * 0.86 : kind === 'still' ? wall - 0.4 : wall + 0.25);
+        // On the ground it hides at the foot of the rail, on a mast it stands right behind it. A dirt track has a bank where the rail would be.
+        const lateral = side * (seg.tunnel ? wall * 0.86 : kind === 'still' ? (seg.loose ? Math.min(f.half + 1.2, wall - 0.4) : wall - 0.4) : wall + 0.25);
         track.point(s, lateral, p);
         out.push({ x: p.x, y: p.y + h, z: p.z, s, lateral });
       }
+  return out;
+}
+
+/** On the ground at the edge of the road: behind a crest, where the car is still in the air, or outside of a hairpin. */
+function lowSpots(track: Track, { scene }: Segment, outside: number): Spot[] {
+  const f = makeFrame(), out: Spot[] = [], p = { x: 0, y: 0, z: 0 }, crest = scene!.kind === 'crest';
+  for (const d of crest ? [17, 24, 31] : [6, 14, -4])
+    for (const side of [outside, -outside]) {
+      const s = track.wrap(scene!.s + d);
+      track.frameAt(s, f);
+      const wall = side > 0 ? f.barrierLeft : -f.barrierRight, h = crest ? 0.32 : 0.75;
+      const lateral = side * Math.min(f.half + (crest ? 0.7 : 1.4), wall - 0.35);
+      track.point(s, lateral, p);
+      out.push({ x: p.x, y: p.y + h, z: p.z, s, lateral });
+    }
   return out;
 }
 
@@ -134,6 +200,10 @@ function appeal(points: readonly { x: number; y: number; z: number }[], spot: Sp
   }
   return -(near < 4 ? 3 : 0) - Math.max(0, near - 35) * 0.05 + (lit / points.length) * 0.8 - order * 0.12;
 }
+
+/** Shots from a place beside the road. */
+export type Tripod = 'pan' | 'still' | 'low';
+export const onTripod = (kind: ShotKind): kind is Tripod => kind === 'pan' || kind === 'still' || kind === 'low';
 
 /** What seeing the car all the way is worth against everything else. */
 const SIGHT = 10;
@@ -161,7 +231,7 @@ export class Scout {
   constructor(private readonly track: Track, private readonly sees: Sees, private readonly sunX: number, private readonly sunZ: number) {}
 
   /** Asks for a place in advance. */
-  want(seg: Segment, kind: 'pan' | 'still'): void {
+  want(seg: Segment, kind: Tripod): void {
     const key = `${seg.index}:${kind}`;
     if (this.done.has(key) || this.queue.some((q) => q.key === key)) return;
     const spots = spotsFor(this.track, seg, kind);
@@ -197,7 +267,7 @@ export class Scout {
    * The place for a shot that starts now. After a jump nothing is prepared, so a few sight
    * lines are drawn on the spot and the best place so far has to do.
    */
-  spot(seg: Segment, kind: 'pan' | 'still', hurry: number): Spot {
+  spot(seg: Segment, kind: Tripod, hurry: number): Spot {
     const key = `${seg.index}:${kind}`;
     if (!this.done.has(key)) {
       this.want(seg, kind);
