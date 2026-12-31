@@ -1,4 +1,5 @@
 import { pack, replace, unpack } from '../../career/backup';
+import { BINDS, keys, keyName, type Bind } from '../../input/keys';
 import { LOOKS } from '../../render/post';
 import { SHARPNESS } from '../../render/quality';
 import { el } from '../dom';
@@ -7,8 +8,39 @@ import { item } from '../nav';
 import { T } from '../strings';
 
 export class SettingsScreen extends Screen {
+  /** The action that waits for its new key. */
+  private waiting: Bind | null = null;
+
   constructor(front: Screen['front']) {
     super(front, 'settings');
+  }
+
+  /** The next key pressed goes to `bind`. Esc, or anything a pad or the mouse does, calls it off. */
+  private listen(bind: Bind): void {
+    const s = T.settings;
+    this.waiting = bind;
+    keys.capture = (code) => {
+      // Not at once: other listeners of this very key press must still see that it was spoken for.
+      setTimeout(() => this.hush());
+      if (code === 'Escape') return;
+      const old = keys.name(bind), done = keys.set(bind, code);
+      if (!done.ok) this.front.say(s.keyTaken(keyName(code)));
+      else if (done.swapped) this.front.say(s.keySwapped(s.binds[bind], keyName(code), s.binds[done.swapped], old));
+      else this.front.say(s.keySet(s.binds[bind], keyName(code)));
+    };
+    this.refresh();
+  }
+
+  private hush(): void {
+    if (!this.waiting) return;
+    this.waiting = null;
+    keys.capture = null;
+    this.refresh();
+  }
+
+  override back(): void {
+    if (this.waiting) this.hush();
+    else super.back();
   }
 
   override enter(): void {
@@ -59,7 +91,30 @@ export class SettingsScreen extends Screen {
       el(
         'section.sheet', {}, list,
         el('h3', {}, s.controls),
-        el('dl.keys', {}, ...T.help.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))),
+        el(
+          'div.binds', {},
+          ...BINDS.map((b) =>
+            item(
+              el(`button.bind${this.waiting === b ? '.wait' : ''}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, this.waiting === b ? s.press : s.binds[b]), el('kbd', {}, this.waiting === b ? '?' : keys.name(b))),
+              { key: `key-${b}`, pick: () => (this.waiting === b ? this.hush() : this.listen(b)) },
+            ),
+          ),
+        ),
+        el(
+          'div.binds-foot', {},
+          // Always there, so that nobody has to look for the way back; pale while there is nothing to undo.
+          item(el(`button.bind${keys.changed ? '' : '.mute'}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, s.keysReset)), {
+            key: 'keys-reset',
+            pick: () => {
+              this.hush();
+              if (!keys.changed) return this.front.say(s.keysAlready);
+              keys.reset();
+              this.refresh();
+              this.front.say(s.keysResetDone);
+            },
+          }),
+          el('p.binds-note', {}, s.keysNote),
+        ),
       ),
       this.hints(true),
     ];
