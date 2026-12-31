@@ -38,6 +38,10 @@ export interface Participant {
 /** Distance of the first grid slot before the line, and between slots. */
 const GRID_FIRST = 14;
 const GRID_GAP = 9;
+/** A car rolls back onto its wheels by itself. One that still lies after this long, or leans on a fence, is wedged in: it is put back on the road, s. */
+const WEDGED = 8;
+const aslant = ({ up, ground, vel }: Vehicle): boolean =>
+  up.x * ground.normal.x + up.y * ground.normal.y + up.z * ground.normal.z < 0.85 && Math.hypot(vel.x, vel.y, vel.z) < 2;
 
 /** Which side of the road a car comes past on, `gap` m further on. On gravel he drifts across it, and the racing line does not tell. */
 const headingFor = ({ ground, vel, speed }: Vehicle, gap: number): number =>
@@ -56,6 +60,8 @@ export class Session {
   private readonly curr: CarState[] = [];
   private readonly around: Surroundings & { held: boolean };
   private acc = 0;
+  /** How long each car has lain on its roof or side, or stood aslant, s. */
+  private readonly lain: number[] = [];
   /** Counts restarts: anything that remembers the run, like a recording, starts over when it changes. */
   runs = 1;
 
@@ -163,7 +169,8 @@ export class Session {
     const held = this.race?.phase === 'grid';
     this.around.held = held;
     for (const p of this.participants) {
-      if (p.entry.driver.stranded) this.recover(p.index);
+      this.lain[p.index] = aslant(p.car) ? (this.lain[p.index] ?? 0) + SIM_DT : 0;
+      if (p.entry.driver.stranded || this.lain[p.index] > WEDGED) this.recover(p.index);
       p.entry.driver.drive(p.car, SIM_DT, this.around);
       if (held) Object.assign(p.car.controls, { throttle: 0, brake: 0, handbrake: 1 });
     }

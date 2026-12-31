@@ -240,7 +240,8 @@ export class Hud {
   private watchIdle({ state, car }: Participant, dt: number): void {
     const race = this.raceBlock?.session.race;
     const waits = !this.testBox.hidden || (race && race.phase !== 'racing');
-    this.idle = waits || Math.abs(state[S.speed]) > 0.5 ? 0 : this.idle + dt;
+    // A car on its roof gets up by itself: nothing to press.
+    this.idle = waits || car.up.y < 0.5 || Math.abs(state[S.speed]) > 0.5 ? 0 : this.idle + dt;
     if (this.idle < IDLE) return;
     this.idle = 0;
     this.say(car.controls.throttle > 0.3 ? T.hud.stuck : T.hud.keys, IDLE - 1);
