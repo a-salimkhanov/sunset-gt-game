@@ -149,9 +149,8 @@ def capital(src, plain, weight, slant):
         kx, ky = want_w / (x1 - x0), (oy1 - oy0) / (y1 - y0)
         return [((x - x0) * kx, (y - y0) * ky + oy0) for x, y in c], ends, flags
 
-    lo, hi = (1, 1000)
-    wx = search(lambda w: strokes(*fitted(w))[0], up, lo, hi)
-    wy = search(lambda w: strokes(*fitted(w))[1], level, lo, hi)
+    wx = search(lambda w: strokes(*fitted(w))[0], up, 1, 1000)
+    wy = search(lambda w: strokes(*fitted(w))[1], level, 1, 1000)
     across, ends, flags = fitted(wx)
     along, _, _ = fitted(wy)
     # The round side of the letter is on the right now: it gets the margin that the "C" has on its round left.
@@ -223,7 +222,9 @@ def build(style):
     fb.setupGvar(variations)
     font = fb.font
     font['gasp'], font['prep'] = base['gasp'], base['prep']
-    # Overlaps of the contours are none, but the bit keeps old rasterisers from cutting holes.
+    # The same input gives the same file, whenever it is built.
+    font.recalcTimestamp = False
+    font['head'].created = font['head'].modified = base['head'].modified
     font.flavor = 'woff2'
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f'sunset-schwa-{style}.woff2'
