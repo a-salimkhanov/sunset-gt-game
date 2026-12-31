@@ -174,8 +174,9 @@ export class RetroPipeline implements PostPipeline {
     scene.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       for (const m of Array.isArray(o.material) ? (o.material as Material[]) : [o.material as Material]) {
-        const map = (m as Material & { map?: Texture | null }).map;
-        if (map instanceof Texture && !this.styled.has(map)) maps.add(map);
+        // `userData.maps`: further pictures of a material with a shader of its own.
+        for (const map of [(m as Material & { map?: Texture | null }).map, ...((m.userData.maps as Texture[] | undefined) ?? [])])
+          if (map instanceof Texture && !this.styled.has(map)) maps.add(map);
       }
     });
     for (const t of maps) {

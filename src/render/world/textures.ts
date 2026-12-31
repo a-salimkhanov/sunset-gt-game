@@ -4,7 +4,7 @@ import { makeRng } from '../../core/math';
 const FONT = '"Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif';
 
 /** Small textures painted in code at start-up. Nothing is loaded from the network. */
-type Paint = (c: CanvasRenderingContext2D, w: number, h: number, rng: () => number) => void;
+export type Paint = (c: CanvasRenderingContext2D, w: number, h: number, rng: () => number) => void;
 
 function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
   const canvas = document.createElement('canvas');
@@ -22,7 +22,7 @@ function texture(w: number, h: number, seed: number, paint: Paint, anisotropy = 
 }
 
 /** Same, for textures with lettering: painted again once the web font has arrived. */
-function lettered(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
+export function lettered(w: number, h: number, seed: number, paint: Paint, anisotropy = 4): Texture {
   const t = texture(w, h, seed, paint, anisotropy);
   // The "1999" look halves most textures again and again; letters have to stay readable.
   t.userData.retroTexels = 512;

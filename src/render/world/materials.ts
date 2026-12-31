@@ -18,17 +18,19 @@ export interface Air {
   glare: number;
   /** Strength of the soft glow around everything bright. */
   bloom: number;
+  /** Mist that lies in low ground: thickest at `base` m, thinner by a factor of e every `height` m up; `density` per metre there. */
+  mist?: { base: number; height: number; density: number };
 }
 
-/** `uAir` in every program: fog cool, fog warm, sun direction, grade of shadows, grade of highlights. Shared by reference. */
-export const AIR = { value: new Float32Array(15) };
+/** `uAir` in every program: fog cool, fog warm, sun direction, grade of shadows, grade of highlights, mist. Shared by reference. */
+export const AIR = { value: new Float32Array(18) };
 
 /** Two chunks need it, and either may be missing from a program. */
-const AIR_PARS = '#ifndef AIR\n#define AIR\nuniform vec3 uAir[5];\n#endif';
+const AIR_PARS = '#ifndef AIR\n#define AIR\nuniform vec3 uAir[6];\n#endif';
 
 /** Makes an air the current one. Four digits are plenty, and every machine rounds them the same way. */
-export function breathe({ fog, sunDir, grade }: Air): void {
-  [...fog.cool, ...fog.warm, sunDir.x, sunDir.y, sunDir.z, ...grade.dark, ...grade.light].forEach((v, i) => (AIR.value[i] = Math.round(v * 1e4) / 1e4));
+export function breathe({ fog, sunDir, grade, mist }: Air): void {
+  [...fog.cool, ...fog.warm, sunDir.x, sunDir.y, sunDir.z, ...grade.dark, ...grade.light, mist?.density ?? 0, mist?.base ?? 0, mist?.height ?? 1].forEach((v, i) => (AIR.value[i] = Math.round(v * 1e4) / 1e4));
 }
 
 /**
@@ -57,6 +59,32 @@ const patchChunk = (name: keyof typeof ShaderChunk, from: string | RegExp, to: s
   ShaderChunk[name] = after;
 };
 
+/** GLSL: how much haze lies between the eye and a point, and its colour. */
+const HAZE = /* glsl */ `	float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
+	if ( uAir[5].x > 0.0 ) {
+		// Mist thins out with height, so its share is an integral along the ray.
+		float rise = vFogRay.y / uAir[5].z, low = max( cameraPosition.y - uAir[5].y, 0.0 ) / uAir[5].z;
+		float through = abs( rise ) < 0.001 ? 1.0 : ( 1.0 - exp( - rise ) ) / rise;
+		fogFactor = 1.0 - ( 1.0 - fogFactor ) * exp( - uAir[5].x * vFogDepth * exp( - low ) * min( through, 12.0 ) );
+	}
+	float fogSun = max( dot( normalize( vFogRay ), uAir[2] ), 0.0 );
+	vec3 fogTint = mix( uAir[0], uAir[1], ${warmSide('fogSun')} );
+`;
+const HAZE_OVER = 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );';
+
+/**
+ * For small faces that cover each other many times, such as leaves: the haze is worked out at the
+ * corners instead of in every pixel. Call it in `onBeforeCompile`.
+ */
+export function hazeAtCorners(shader: { vertexShader: string; fragmentShader: string }): void {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n#ifdef USE_FOG\n${AIR_PARS}\nuniform float fogDensity;\nvarying vec4 vHaze;\n#endif`)
+    .replace('#include <fog_vertex>', `#include <fog_vertex>\n#ifdef USE_FOG\n\t{\n${HAZE}\tvHaze = vec4( fogTint, fogFactor );\n\t}\n#endif`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\n#ifdef USE_FOG\nvarying vec4 vHaze;\n#endif')
+    .replace('#include <tonemapping_fragment>', ShaderChunk.tonemapping_fragment.replace(HAZE, '').replace(HAZE_OVER, 'gl_FragColor.rgb = mix( gl_FragColor.rgb, vHaze.rgb, vHaze.a );'));
+}
+
 let patched = false;
 
 export function patchShaders(): void {
@@ -76,10 +104,7 @@ export function patchShaders(): void {
   ShaderChunk.fog_fragment = '';
   ShaderChunk.tonemapping_fragment = /* glsl */ `
 #ifdef USE_FOG
-	float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
-	float fogSun = max( dot( normalize( vFogRay ), uAir[2] ), 0.0 );
-	vec3 fogTint = mix( uAir[0], uAir[1], ${warmSide('fogSun')} );
-	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );
+${HAZE}	${HAZE_OVER}
 #endif
 ${ShaderChunk.tonemapping_fragment}
 #if defined( TONE_MAPPING )
@@ -250,7 +275,7 @@ export function withSunUniform(material: Material, uniform: { value: number }): 
   material.customProgramCacheKey = () => 'uniform-sun';
 }
 
-function sunMultiplier(fragment: string, declaration: string, factor: string): string {
+export function sunMultiplier(fragment: string, declaration: string, factor: string): string {
   // The chunk is not expanded yet, so expand it here and scale the directional light.
   const chunk = ShaderChunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
