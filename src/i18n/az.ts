@@ -406,7 +406,7 @@ export const az: Texts = {
       a1: ['Ton yarım', 'İri kupedə tam qaz və dəqiq dayanış.'],
       a2: ['Arxadan itələyən', 'Həmin kəskin döngə, amma indi arxadan itələyirlər.'],
       a3: ['Tam qazla sağa', 'Tanış döngə və dörd təkərə 280 at gücü.'],
-      a4: ['Üçü bir-birinin ardınca', 'Sol, sağ, sol, başının üstündə dam olmadan.'],
+      a4: ['Üçü dalbadal', 'Sol, sağ, sol, başının üstündə dam olmadan.'],
       a5: ['Kupe ilə dövrə', 'Yerindən startla bütün aşırım. Bir təkər də ota dəyməsin.'],
       s1: ['Yarış əyləcləri', 'Rook göründüyündən tez sürətlənir. Onu dayandır.'],
       s2: ['Yoxuş', 'Startdan kəskin döngəyə qədər, mühərrik kürəyinin arxasında.'],
