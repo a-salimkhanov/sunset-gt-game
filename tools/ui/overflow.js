@@ -168,16 +168,19 @@ function* scenes() {
   }];
 
   yield ['hud/free', async () => { await gt.start('vela', true, 'amber-pass'); gt.run(2400); f().root.hidden = true; }, () => { gt.app.hud.say([T().gearboxManual, T().gearboxAuto, T().tcOn, T().hud.keys, T().hud.stuck, T().newBest].reduce((a, b) => (width(a) > width(b) ? a : b))); gt.app.hud.update(gt.app.ctx.focus, 0); }];
-  yield ['hud/race', async () => { await race('neon-bay'); gt.run(1500); }, () => { gt.app.change({ automatic: false, tractionControl: 1 }); gt.app.hud.say(T().hud.keys, 9); gt.app.hud.update(gt.app.ctx.focus, 0); }];
-  yield ['pause/quick', () => { f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().quick.change)); settle(); }];
+  const drive = async () => { await race('neon-bay'); gt.run(1500); };
+  // Asked for alone, without the scenes before it, a group needs its own race.
+  const racing = async () => { if (!gt.app.ctx?.session.race) await drive(); };
+  yield ['hud/race', drive, () => { gt.app.change({ automatic: false, tractionControl: 1 }); gt.app.hud.say(T().hud.keys, 9); gt.app.hud.update(gt.app.ctx.focus, 0); }];
+  yield ['pause/quick', async () => { await racing(); f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().quick.change)); settle(); }];
   yield ['pause/race', () => { f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().pause.leave, () => T().pause.note)); settle(); }];
   yield ['pause/test', () => { f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().pause.leaveTest)); settle(); }];
   const title = () => T().races.roundOf(T().races.series.midnight[0], 3);
   const job = { get title() { return title(); }, again() {}, leave() {} };
-  yield ['results/quick', () => { f().reset(new mod.overlays.ResultsScreen(f(), gt.app.front.module.job, outcome(6))); settle(); }];
+  yield ['results/quick', async () => { await racing(); f().reset(new mod.overlays.ResultsScreen(f(), gt.app.front.module.job, outcome(6))); settle(); }];
   yield ['results/win', () => { career(); f().reset(new mod.overlays.ResultsScreen(f(), job, outcome(1, { repeat: true, pay: { place: 1, prize: 12300, bonus: 16000, car: { model: 'rook' } } }))); settle(); }];
   yield ['results/none', () => { f().reset(new mod.overlays.ResultsScreen(f(), job, outcome(5, { pay: { place: 5, prize: 0, bonus: 0, car: null } }))); settle(); }];
-  yield ['replay/play', async () => { f().reset(); gt.key('KeyP', true); gt.app.devices.poll(); gt.key('KeyP', false); if (!gt.app.ctx.playback) gt.app.send('replay'); gt.app.frame(0.016); }, () => gt.app.frame(0.016)];
+  yield ['replay/play', async () => { await racing(); f().reset(); gt.key('KeyP', true); gt.app.devices.poll(); gt.key('KeyP', false); if (!gt.app.ctx.playback) gt.app.send('replay'); gt.app.frame(0.016); }, () => gt.app.frame(0.016)];
   yield ['replay/slow', () => { gt.app.send('back'); }, () => gt.app.frame(0)];
   yield ['test/ready', async () => { career({ licence: 1 }); gt.app.leave(); const t = mod.licences.allTests().find((x) => x.id === 'a2'); await new mod.drive.TestDrive(f(), t).begin(); gt.app.paused = true; f().root.hidden = true; }, () => { gt.app.hud.showTest(gt.app.front.module.job.run, 0, mod.licences.medalTimes('a2')); }];
   for (const t of mod.licences.allTests()) yield [`test/${t.id}`, () => { const { hud } = gt.app; hud.root.hidden = false; hud.test(gt.app.front.module.job.run, () => `S-5. ${T().school.tests[t.id][0]}`, mod.licences.medalTimes(t.id)); }, () => gt.app.hud.showTest(gt.app.front.module.job.run, 0, mod.licences.medalTimes(t.id))];
