@@ -123,9 +123,10 @@ export class Tactics {
   private readonly power: number;
   private readonly drag: number;
   private readonly launch: number;
-  readonly scores = new Float64Array(LINE + 1);
+  readonly scores: Float64Array;
 
   constructor(private readonly lanes: Lanes, private readonly plans: readonly SpeedPlan[], private readonly spec: CarSpec, private readonly who: Character) {
+    this.scores = new Float64Array(lanes.paths.length);
     this.power = wheelPower(spec) / spec.mass;
     this.drag = (0.5 * AIR_DENSITY * spec.aero.cdA) / spec.mass;
     this.launch = GRAVITY * (spec.layout === 'AWD' ? 0.55 : 0.4);
@@ -161,10 +162,12 @@ export class Tactics {
     for (const o of near) o.predict(me, this.lanes, this.plans[LINE], dt);
     const stuck = near.some((o) => o.along > 0 && o.along - o.long < 4 + me.speed * 0.4);
     this.urge = clamp(this.urge + (stuck ? dt / 25 : -dt / 6), 0, 1);
+    // The verge is only for getting past somebody who stands in the way.
+    const ways = now > LINE || near.some((o) => o.along > 0 && Math.abs(o.speed) < 2) ? this.lanes.paths.length : LINE + 1;
     let best = now, top = -Infinity;
-    for (let p = 0; p <= LINE; p++) {
+    for (let p = 0; p < ways; p++) {
       // Changing one's mind must be worth it, and the racing line is where the grip is.
-      const score = this.score(me, p, near, pace) + (p === now ? 2.5 : 0) + (p === LINE ? 1 : 0);
+      const score = this.score(me, p, near, pace) + (p === now ? 2.5 : 0) + (p === LINE ? 1 : p > LINE ? -4 : 0);
       this.scores[p] = score;
       if (score > top) {
         top = score;
@@ -207,7 +210,7 @@ export class Tactics {
         const ahead = o.s[k] - s;
         if (ahead > o.long + gap || ahead < -o.long - 3) continue;
         // Ahead of him: a way too narrow for his own brakes (`trafficLimit`) would leave him standing there.
-        const need = o.wide + (o.along > o.long * 0.7 ? Math.max(room, 0.25) : room);
+        const need = o.wide + (path > LINE ? 0.25 : o.along > o.long * 0.7 ? Math.max(room, 0.25) : room);
         const side = Math.max(o.lo[k] - y, y - o.hi[k], 0);
         if (side >= need) continue;
         const bite = (need - side) / need;

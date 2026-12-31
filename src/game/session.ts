@@ -39,6 +39,10 @@ export interface Participant {
 const GRID_FIRST = 14;
 const GRID_GAP = 9;
 
+/** Which side of the road a car comes past on, `gap` m further on. On gravel he drifts across it, and the racing line does not tell. */
+const headingFor = ({ ground, vel, speed }: Vehicle, gap: number): number =>
+  ground.lateral + (vel.x * ground.leftX + vel.z * ground.leftZ) * Math.min(1.5, gap / Math.max(4, speed));
+
 /**
  * A run on a track: free practice, or a race when it is given rules. Owns the simulation, the
  * drivers and the lap timers. Knows nothing about rendering or the DOM.
@@ -119,15 +123,18 @@ export class Session {
     const { s, lateral, barrierLeft, barrierRight } = car.ground;
     const p = { x: 0, y: 0, z: 0 };
     const others = this.world.cars.filter((c) => c !== car);
-    const coming = others.some((c) => {
+    // Gravel takes nearly twice the way to stop, and the road leaves less room beside the car.
+    const dirt = this.track.data.road === 'gravel', brakes = dirt ? 9 : 16, wall = dirt ? 1.05 : 1.3;
+    let next: Vehicle | null = null, gap = Infinity;
+    for (const c of others) {
       const d = this.track.delta(c.ground.s, s), v = Math.max(0, c.speed);
-      return d > 0 && d < v * 0.5 + (v * v) / 16;
-    });
+      if (d > 0 && d < gap && d < v * 0.5 + (v * v) / brakes) [next, gap] = [c, d];
+    }
     // With a clear road the car goes to the middle, or to either side of it. Who is too close to brake has already
     // chosen his way past a car that stands: it only turns round where it is. He counts on one that still slides to
     // go on, so that one makes room for him, at the wall away from the racing line.
-    const left = barrierLeft - 1.3, right = barrierRight + 1.3, sliding = Math.hypot(car.vel.x, car.vel.z) > 5;
-    const sides = !coming ? [0, 2.6, -2.6] : sliding ? [this.line.offsetAt(s) > 0 ? right : left] : [clamp(lateral, right, left)];
+    const left = barrierLeft - wall, right = barrierRight + wall, sliding = Math.hypot(car.vel.x, car.vel.z) > 5;
+    const sides = !next ? [0, 2.6, -2.6] : sliding ? [(dirt ? headingFor(next, gap) : this.line.offsetAt(s)) > 0 ? right : left] : [clamp(lateral, right, left)];
     // Not on top of somebody: the best side first, then the others, then a little further back.
     for (let i = 0; i < sides.length * 4; i++) {
       const at = s - Math.floor(i / sides.length) * 7, side = sides[i % sides.length];

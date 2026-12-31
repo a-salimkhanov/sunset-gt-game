@@ -150,16 +150,16 @@ export function spotsFor(track: Track, seg: Segment, kind: ShotKind): Spot[] {
   const heights = seg.tunnel ? [2.2] : kind === 'still' ? [0.45, 0.9] : [[1.7, 4.2, 7.5], [4.2, 1.7, 7.5], [7.5, 1.7, 4.2]][seg.index % 3];
   // A tripod stands past the middle: the car comes closer for most of the shot.
   // On gravel it stands near the end: once the car has passed, its cloud hides it.
-  // Where the wood and the houses leave no view from there, it moves up the road.
-  const along = seg.loose ? (kind === 'still' ? [0.86, 0.78, 0.68, 0.58] : [0.88, 0.8, 0.94, 0.7, 0.6]) : kind === 'still' ? [0.86, 0.78] : [0.62, 0.45, 0.78];
+  // Where the wood and the houses leave no view from there, it moves up the road; one that cannot turn after the car would show an empty road from there.
+  const along = kind === 'still' ? [0.86, 0.78] : seg.loose ? [0.88, 0.8, 0.94, 0.7, 0.6] : [0.62, 0.45, 0.78];
   for (const h of heights)
     for (const u of along)
       for (const side of [outside, -outside]) {
         const s = track.wrap(seg.from + len * u);
         track.frameAt(s, f);
         const wall = side > 0 ? f.barrierLeft : -f.barrierRight;
-        // On the ground it hides at the foot of the rail, on a mast it stands right behind it. A dirt track has a bank where the rail would be.
-        const lateral = side * (seg.tunnel ? wall * 0.86 : kind === 'still' ? (seg.loose ? Math.min(f.half + 1.2, wall - 0.4) : wall - 0.4) : wall + 0.25);
+        // On the ground it hides at the foot of the rail, on a mast it stands right behind it.
+        const lateral = side * (seg.tunnel ? wall * 0.86 : kind === 'still' ? wall - 0.4 : wall + 0.25);
         track.point(s, lateral, p);
         out.push({ x: p.x, y: p.y + h, z: p.z, s, lateral });
       }

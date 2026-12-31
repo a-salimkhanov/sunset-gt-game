@@ -57,8 +57,8 @@ export class Autopilot implements Driver {
   private rng: () => number;
 
   /** Share of each path in the way he takes now, and in the way he left. */
-  private readonly mix = new Float64Array(LINE + 1);
-  private readonly from = new Float64Array(LINE + 1);
+  private readonly mix: Float64Array;
+  private readonly from: Float64Array;
   private blend = 1;
   private blendTime = 1;
   private pedal = 0;
@@ -100,6 +100,8 @@ export class Autopilot implements Driver {
     this.skill = skill = Math.min(skill, most);
     this.press = airPress(spec);
     this.lanes = lanesOf(line);
+    this.mix = new Float64Array(this.lanes.paths.length);
+    this.from = new Float64Array(this.lanes.paths.length);
     // The lanes run along the edges and leave no road to drift out on, so the last few per cent stay in hand there.
     this.plans = this.lanes.paths.map((p) => new SpeedPlan(p, spec, p === line ? skill : Math.min(skill, most * EDGE)));
     this.plan = this.plans[LINE];
@@ -196,13 +198,13 @@ export class Autopilot implements Driver {
 
   private mixed(s: number): number {
     let y = 0;
-    for (let i = 0; i <= LINE; i++) if (this.mix[i] > 0) y += this.mix[i] * this.offsetOn(i, s);
+    for (let i = 0; i < this.mix.length; i++) if (this.mix[i] > 0) y += this.mix[i] * this.offsetOn(i, s);
     return y;
   }
 
   private planned(s: number): number {
     let v = 0;
-    for (let i = 0; i <= LINE; i++) if (this.mix[i] > 0) v += this.mix[i] * this.plans[i].at(s);
+    for (let i = 0; i < this.mix.length; i++) if (this.mix[i] > 0) v += this.mix[i] * this.plans[i].at(s);
     return v;
   }
 
@@ -223,7 +225,7 @@ export class Autopilot implements Driver {
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendTime);
       const b = smoothstep(0, 1, this.blend);
-      for (let i = 0; i <= LINE; i++) mix[i] = this.from[i] * (1 - b) + (i === this.path ? b : 0);
+      for (let i = 0; i < mix.length; i++) mix[i] = this.from[i] * (1 - b) + (i === this.path ? b : 0);
     }
     const { s, lateral } = car.ground;
     const v = Math.max(0, car.speed);
@@ -263,7 +265,7 @@ export class Autopilot implements Driver {
       this.target.z = sampleAt(line, track.pz, p) - sampleAt(line, track.tx, p) * y;
     } else if (mix[LINE] === 1 && Math.abs(aim - lateral) < 1 && this.asideAhead === 0 && this.slip !== 'wide') line.pointAt(s + ahead, this.target);
     else {
-      const edge = sampleAt(line, track.half, s + ahead) - car.spec.body.width / 2 + 0.1;
+      const edge = sampleAt(line, track.half, s + ahead) - car.spec.body.width / 2 + (this.path > LINE ? 0.5 : 0.1);
       let y = clamp(there + this.asideAhead, -edge, edge);
       // Far from his path he works his way back instead of swerving, on the grass more gently still.
       const err = lateral - aim;
@@ -504,7 +506,7 @@ export class Autopilot implements Driver {
       c.throttle = v < -3.5 ? 0 : 0.75;
       c.brake = 0;
       const wall = Math.sin(off) > 0 ? g.lateral - g.barrierRight : g.barrierLeft - g.lateral;
-      if (this.rescueTime > 3 || this.idle > 1.6 || (this.rescueTime > 1 && wall < 2.9 && v < -0.5 && Math.abs(Math.sin(off)) > 0.5)) this.enter('turn');
+      if (this.rescueTime > (this.runUp() ? 6 : 3) || this.idle > 1.6 || (this.rescueTime > 1 && wall < 2.9 && v < -0.5 && Math.abs(Math.sin(off)) > 0.5)) this.enter('turn');
     }
     this.pedal = 0;
     return true;
@@ -514,6 +516,11 @@ export class Autopilot implements Driver {
     this.rescue = state;
     this.rescueTime = 0;
     this.idle = 0;
+  }
+
+  /** Past somebody who stands on a narrow road he has to go by its very edge, and that takes a longer run-up. */
+  private runUp(): boolean {
+    return this.lanes.paths.length > LINE + 1 && this.tactics.others.some((o) => o.along > 0 && o.along < o.long + 14 && Math.abs(o.speed) < 0.5);
   }
 
   /** Somebody stands right in front: waiting or steering round him beats backing off. */

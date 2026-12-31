@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Autopilot } from '../../src/ai/autopilot';
 import { quickGrid } from '../../src/career/arcade';
+import { dressed } from '../../src/career/tune';
 import { carById } from '../../src/data/cars';
 import { Session } from '../../src/game/session';
 import { lineOf } from '../helpers';
@@ -52,7 +53,7 @@ it.each([
 
 /** Hardest hit on a player who slides along the racing line, turned by 70°, with two rivals close behind, and presses R after half a second. */
 function pressSliding(id: string, s0: number, gap: number): number {
-  const line = lineOf(id), { track } = line, spec = carById('vela');
+  const line = lineOf(id), { track } = line, spec = dressed(carById('vela'), track.data);
   const { rivals } = quickGrid(spec, { level: 1, rivals: 3, laps: 2 }, line, 31);
   const s = new Session(track, line, [{ spec, driver: { drive: (car) => void (car.controls.brake = 1) }, grid: 3 }, ...rivals], { laps: 2, countdown: 0 });
   const me = s.participants[0].car, p = { x: 0, y: 0, z: 0 }, yaw = track.yawAt(s0), v = 30;
@@ -74,7 +75,11 @@ function pressSliding(id: string, s0: number, gap: number): number {
   return worst;
 }
 
-it.each([['neon-bay', 700], ['neon-bay', 2000], ['amber-pass', 300], ['amber-pass', 2450]] as const)('who spins and presses R at once is out of the way of the cars behind: %s, %i m', (id, s0) => {
+it.each([
+  ['neon-bay', 700], ['neon-bay', 2000], ['amber-pass', 300], ['amber-pass', 2450],
+  // On gravel the others need twice the way to stop and drift across a road half as wide.
+  ['birch-hollow', 1000], ['birch-hollow', 1255], ['birch-hollow', 1800], ['birch-hollow', 2300],
+] as const)('who spins and presses R at once is out of the way of the cars behind: %s, %i m', (id, s0) => {
   for (const gap of [18, 25, 32]) expect(pressSliding(id, s0, gap), `${gap} m behind`).toBeLessThan(5);
 });
 

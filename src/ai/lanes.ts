@@ -5,10 +5,16 @@ import { measurePath, type Path, type RacingLine } from '../track/line';
 export const LANES = 9;
 /** Index of the racing line among the paths. */
 export const LINE = LANES;
-/** Distance of the outermost lane centres from the edge of the asphalt, m. */
+/** Distance of the outermost lane centres from the edge of the road, m. */
 const EDGE = 1.3;
+/** The two lanes half on the verge of a dirt road: distance from its edge and at least from the fence, m. */
+const VERGE = 0.1;
+const FENCE = 1.03;
 
-/** Every way round the lap the drivers choose from: the fixed lanes, then the racing line. */
+/**
+ * Every way round the lap the drivers choose from: the fixed lanes, then the racing line. A dirt road is so narrow
+ * that a car standing across it blocks every lane: there two more follow, along the verges, for getting past it.
+ */
 export interface Lanes {
   readonly line: RacingLine;
   readonly paths: readonly Path[];
@@ -22,12 +28,16 @@ export function lanesOf(line: RacingLine): Lanes {
   if (!lanes) {
     const { track } = line;
     const paths: Path[] = [];
+    const add = (offset: Float64Array): void => void paths.push({ track, offset, ...measurePath(track, offset) });
     for (let j = 0; j < LANES; j++) {
       const side = (j / (LANES - 1)) * 2 - 1;
-      const offset = Float64Array.from(track.half, (half) => side * (half - EDGE));
-      paths.push({ track, offset, ...measurePath(track, offset) });
+      add(Float64Array.from(track.half, (half) => side * (half - EDGE)));
     }
     paths.push(line);
+    if (track.data.road === 'gravel') {
+      add(Float64Array.from(track.half, (half, i) => -Math.min(half - VERGE, -track.barrierR[i] - FENCE)));
+      add(Float64Array.from(track.half, (half, i) => Math.min(half - VERGE, track.barrierL[i] - FENCE)));
+    }
     lanes = { line, paths };
     known.set(line, lanes);
   }

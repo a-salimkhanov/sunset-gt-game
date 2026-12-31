@@ -233,6 +233,16 @@ describe('director on a dirt track', () => {
     }
   });
 
+  it('a camera that lies still is at the fence, where nobody drives, and near the end of its picture', () => {
+    const f = makeFrame(), length = (s: { from: number; to: number }): number => s.to - s.from;
+    for (const seg of segments)
+      for (const spot of spotsFor(dirt, seg, 'still')) {
+        dirt.frameAt(spot.s, f);
+        expect((spot.lateral > 0 ? f.barrierLeft : -f.barrierRight) - Math.abs(spot.lateral)).toBeLessThan(0.5);
+        expect(dirt.wrap(spot.s - seg.from) / length(seg)).toBeGreaterThan(0.75);
+      }
+  });
+
   it('never stands in the cloud behind the car', () => {
     for (const seg of segments)
       for (let lap = 0; lap < 16; lap++) {

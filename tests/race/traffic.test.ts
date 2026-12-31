@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
 import { Autopilot } from '../../src/ai/autopilot';
 import { createRivals } from '../../src/ai/rivals';
+import { quickGrid } from '../../src/career/arcade';
+import { dressed } from '../../src/career/tune';
 import { CARS, carById } from '../../src/data/cars';
 import { Session } from '../../src/game/session';
-import { DEG, Dawdler, line, runRace, track } from '../helpers';
+import { DEG, Dawdler, line, lineOf, runRace, track } from '../helpers';
 
 it.each([
   [14, 1],
@@ -80,4 +82,28 @@ it('a player parked across the road does not stop the race', () => {
   const log = runRace(s, 175);
   expect(log.sane).toBe(true);
   expect(s.race!.standings.filter((st) => st.finish !== null).length).toBe(5);
+});
+
+it.each([
+  ['fjell', 800], ['fjell', 1265], ['ostra', 2400], ['vela', 3000],
+])('on the narrow gravel road the field gets round a %s that stands across the middle, at %i m', (id, s0) => {
+  const gravel = lineOf('birch-hollow'), road = gravel.track, spec = dressed(carById(id), road.data);
+  const { rivals } = quickGrid(spec, { level: 1, rivals: 5, laps: 2 }, gravel, 11);
+  for (const yaw of [45, 70, 90]) {
+    const s = new Session(road, gravel, [{ spec, driver: { drive: (car) => void (car.controls.brake = 1) }, grid: 5 }, ...rivals], { laps: 2, countdown: 0 });
+    const p = { x: 0, y: 0, z: 0 };
+    road.point(s0, 0, p);
+    s.participants[0].car.place(road, p.x, p.z, road.yawAt(s0) + yaw / DEG, s0);
+    rivals.forEach((r, k) => {
+      const at = road.wrap(s0 - 170 - 16 * k);
+      s.placeAt(k + 1, at, gravel.offsetAt(at));
+      s.participants[k + 1].car.launchAt((r.driver as Autopilot).plan.at(at) * 0.95);
+    });
+    const past = new Set<number>();
+    for (let i = 0; i < 120 * 60 && past.size < 5; i++) {
+      s.step();
+      for (const { index, car } of s.participants) if (index && road.delta(s0, car.ground.s) > 8) past.add(index);
+    }
+    expect(past.size, `turned by ${yaw}`).toBe(5);
+  }
 });
