@@ -309,9 +309,14 @@ export class Vehicle {
       }
     }
     if (this.gear > 1 && this.sinceShift > 0.45) {
-      const share = c.brake > 0.1 ? 0.8 : 0.42 + 0.36 * thr;
+      // On gravel the wheels spin up to the next gear long before the car is that fast: without a gap it would go up and down for ever.
+      const share = c.brake > 0.1 ? 0.8 : Math.min(0.42 + 0.36 * thr, this.onGravel ? 0.66 : 1);
       if (this.drivelineRpm(this.gear - 1) < engine.redlineRpm * share) this.shift(this.gear - 1);
     }
+  }
+
+  private get onGravel(): boolean {
+    return this.wheels.some((w, i) => this.driveShare[i] > 0 && w.surface === Surface.Gravel);
   }
 
   private shift(to: number): void {

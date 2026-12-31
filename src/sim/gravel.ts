@@ -11,7 +11,7 @@ const MU = 0.96, HOLD = 1.32;
 const SAG = 0.1;
 
 /** Grip of the rear tyres against the front ones. Where the rear wheels do not push, the tail has to be thrown out; where they do, the gas does it soon enough. */
-const TAIL = { FWD: 0.94, AWD: 0.97, RWD: 1.05 } as const;
+const TAIL = { FWD: 0.94, AWD: 0.97, RWD: 1.08 } as const;
 
 const tyre = (t: TireSpec, hold = 1): TireSpec => ({
   ...t,
