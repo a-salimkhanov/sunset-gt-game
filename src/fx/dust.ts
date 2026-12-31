@@ -118,8 +118,8 @@ export class Dust {
           // Too much dust: some clouds go and the others stay as they are, which looks the same and costs less.
           float share = min( 1.0, 0.25 + thin * 1.1 ), other = fract( seed * 57.0 );
           float a = look.a * min( 1.0, age * 16.0 ) * pow( 1.0 - t, 1.1 ) * thin / share * ( 1.0 - smoothstep( share - 0.06, share, other * 0.94 ) );
-          // Right in front of the lens it would hide everything and cost the most.
-          a *= smoothstep( 1.0 + size * 0.6, 3.0 + size * 1.25, d );
+          // Right in front of the lens it would hide everything and cost the most. It comes in slowly: a sharp start would draw a clear circle around the car ahead of the lens.
+          a *= smoothstep( 1.0 + size * 0.6, 3.4 + size * 2.0, d );
           if ( a < 0.03 ) return;
           float turn = seed * 6.283 + age * ( seed - 0.5 ) * 0.9;
           float cs = cos( turn ), sn = sin( turn );

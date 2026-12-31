@@ -4,7 +4,7 @@ import { S, type CarState } from '../core/carstate';
 import { clamp, wrapAngle } from '../core/math';
 import type { CarSpec } from '../sim/spec';
 import { makeGroundSample } from '../sim/types';
-import { Director, ON_BOARD, Operator, Scout, onTripod, type Segment, type Sees, type ShotKind, type Spot } from './director';
+import { Director, ON_BOARD, Operator, SEEN, Scout, onTripod, type Segment, type Sees, type ShotKind, type Spot } from './director';
 
 export const MODES = ['tv', 'board', 'chase'] as const;
 export type Mode = (typeof MODES)[number];
@@ -35,8 +35,9 @@ export class Cameraman {
     this.director = new Director(ctx.track);
     this.segment = this.director.segments[0];
     this.near = ctx.camera.near;
-    this.sees = sightLine(ctx.world.group);
-    const { sunDir } = ctx.world;
+    const { sunDir, solidAt, group } = ctx.world, ray = sightLine(group);
+    // A crown is a handful of cards: a sight line slips through between them where the eye sees nothing but leaves.
+    this.sees = ctx.track.data.road === 'gravel' && solidAt ? (spot, x, y, z) => airy(solidAt, spot, x, y, z) && ray(spot, x, y, z) : ray;
     this.scout = new Scout(ctx.track, this.sees, sunDir.x, sunDir.z);
   }
 
@@ -77,6 +78,11 @@ export class Cameraman {
       if (this.kind === 'air' && !hasty && !this.clearSky(segment)) this.kind = 'pan';
       if (this.kind === 'tail' && segment.loose) this.kind = 'right';
       this.place = onTripod(this.kind) ? scout.spot(segment, this.kind, hasty ? 0 : SCOUT_AT_ONCE) : null;
+      // Trees or houses all along the road: then the picture comes from the car.
+      if (segment.loose && (this.kind === 'pan' || this.kind === 'still') && scout.share(segment, this.kind) < SEEN) {
+        this.kind = this.side > 0 ? 'left' : 'right';
+        this.place = null;
+      }
     }
     if (this.mode === 'tv')
       for (const ahead of [1, 2]) {
@@ -231,6 +237,13 @@ function signsOf(world: Object3D): { at: Vector3; half: number }[] {
     at.multiplyScalar(0.25);
     return { at: at.applyMatrix4(mesh.matrixWorld), half: v.fromBufferAttribute(p, 4 * i).applyMatrix4(mesh.matrixWorld).distanceTo(at) * Math.SQRT1_2 };
   });
+}
+
+/** Whether the way to a point leads past everything the world calls solid. */
+function airy(solid: NonNullable<SessionContext['world']['solidAt']>, from: Spot, x: number, y: number, z: number): boolean {
+  const dx = x - from.x, dy = y - from.y, dz = z - from.z, d = Math.hypot(dx, dy, dz);
+  for (let far = 0.7; far < d - 1.5; far += 0.7) if (solid(from.x + (dx * far) / d, from.y + (dy * far) / d, from.z + (dz * far) / d, 0)) return false;
+  return true;
 }
 
 /**

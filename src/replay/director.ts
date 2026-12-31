@@ -150,7 +150,8 @@ export function spotsFor(track: Track, seg: Segment, kind: ShotKind): Spot[] {
   const heights = seg.tunnel ? [2.2] : kind === 'still' ? [0.45, 0.9] : [[1.7, 4.2, 7.5], [4.2, 1.7, 7.5], [7.5, 1.7, 4.2]][seg.index % 3];
   // A tripod stands past the middle: the car comes closer for most of the shot.
   // On gravel it stands near the end: once the car has passed, its cloud hides it.
-  const along = kind === 'still' ? [0.86, 0.78] : seg.loose ? [0.88, 0.8, 0.94] : [0.62, 0.45, 0.78];
+  // Where the wood and the houses leave no view from there, it moves up the road.
+  const along = seg.loose ? (kind === 'still' ? [0.86, 0.78, 0.68, 0.58] : [0.88, 0.8, 0.94, 0.7, 0.6]) : kind === 'still' ? [0.86, 0.78] : [0.62, 0.45, 0.78];
   for (const h of heights)
     for (const u of along)
       for (const side of [outside, -outside]) {
@@ -182,7 +183,8 @@ function lowSpots(track: Track, { scene }: Segment, outside: number): Spot[] {
 
 /** Points of the segment the camera should be able to see, at roof height. */
 function targets(track: Track, seg: Segment): { x: number; y: number; z: number }[] {
-  return [0.08, 0.27, 0.46, 0.65, 0.82, 0.96].map((u) => {
+  // Between birches a gap of ten metres is a long one.
+  return (seg.loose ? [0.06, 0.15, 0.24, 0.33, 0.42, 0.51, 0.6, 0.69, 0.78, 0.87, 0.96] : [0.08, 0.27, 0.46, 0.65, 0.82, 0.96]).map((u) => {
     const p = { x: 0, y: 0, z: 0 };
     track.point(track.wrap(seg.from + (seg.to - seg.from) * u), 0, p);
     p.y += 0.9;
@@ -207,6 +209,8 @@ export const onTripod = (kind: ShotKind): kind is Tripod => kind === 'pan' || ki
 
 /** What seeing the car all the way is worth against everything else. */
 const SIGHT = 10;
+/** On a dirt track a place that sees less of the road than this is no place for a tripod. */
+export const SEEN = 0.72;
 
 interface Search {
   key: string;
@@ -218,6 +222,8 @@ interface Search {
   seen: number;
   best: Spot;
   score: number;
+  /** Share of the points the best place sees. */
+  share: number;
 }
 
 /**
@@ -225,7 +231,7 @@ interface Search {
  * and rock takes milliseconds, and a cut must never cost a frame.
  */
 export class Scout {
-  private readonly done = new Map<string, Spot>();
+  private readonly done = new Map<string, { spot: Spot; share: number }>();
   private readonly queue: Search[] = [];
 
   constructor(private readonly track: Track, private readonly sees: Sees, private readonly sunX: number, private readonly sunZ: number) {}
@@ -235,7 +241,7 @@ export class Scout {
     const key = `${seg.index}:${kind}`;
     if (this.done.has(key) || this.queue.some((q) => q.key === key)) return;
     const spots = spotsFor(this.track, seg, kind);
-    this.queue.push({ key, points: targets(this.track, seg), spots, next: 0, drawn: 0, seen: 0, best: spots[0], score: -Infinity });
+    this.queue.push({ key, points: targets(this.track, seg), spots, next: 0, drawn: 0, seen: 0, best: spots[0], score: -Infinity, share: 1 });
   }
 
   /** Draws up to `n` sight lines for the oldest request. */
@@ -252,11 +258,12 @@ export class Scout {
       }
       if (!hopeless) {
         q.score = base + (SIGHT * q.seen) / all;
+        q.share = q.seen / all;
         q.best = spot;
       }
       // A clear view of everything is good enough: the first choices come first for a reason.
       if (q.seen === all || ++q.next === q.spots.length) {
-        this.done.set(q.key, q.best);
+        this.done.set(q.key, { spot: q.best, share: q.share });
         this.queue.shift();
       }
       q.drawn = q.seen = 0;
@@ -275,7 +282,12 @@ export class Scout {
       this.queue.unshift(...this.queue.splice(i, 1));
       this.work(hurry);
     }
-    return this.done.get(key) ?? this.queue[0].best;
+    return this.done.get(key)?.spot ?? this.queue[0].best;
+  }
+
+  /** Share of the road the place for a shot sees, 1 while nobody has looked yet. */
+  share(seg: Segment, kind: Tripod): number {
+    return this.done.get(`${seg.index}:${kind}`)?.share ?? 1;
   }
 }
 

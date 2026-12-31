@@ -187,6 +187,11 @@ describe('director', () => {
     const easy = new Scout(track, () => (few++, true), 0, 1);
     expect(easy.spot(seg, 'pan', 12)).toEqual(places[0]);
     expect(few).toBe(6);
+    // How good the best place is decides whether a tripod is worth it at all.
+    expect(easy.share(seg, 'pan')).toBe(1);
+    const wall = new Scout(track, () => false, 0, 1);
+    wall.spot(seg, 'pan', 1e4);
+    expect(wall.share(seg, 'pan')).toBe(0);
   });
 });
 
@@ -233,8 +238,8 @@ describe('director on a dirt track', () => {
       for (let lap = 0; lap < 16; lap++) {
         const kind = kindOf(seg, lap);
         expect(kind).not.toBe('tail');
-        // A tripod is passed near the end of its picture, so the car comes towards it for most of the time.
-        if (kind === 'pan') for (const p of spotsFor(dirt, seg, kind)) expect(dirt.wrap(p.s - seg.from) / (seg.to - seg.from)).toBeGreaterThan(0.75);
+        // A tripod is passed near the end of its picture, so the car comes towards it for most of the time. Only where trees leave no view from there it moves up the road.
+        if (kind === 'pan') spotsFor(dirt, seg, kind).forEach((p, i) => expect(dirt.wrap(p.s - seg.from) / (seg.to - seg.from)).toBeGreaterThan(i < 6 ? 0.75 : 0.55));
       }
     expect(onTripod('low')).toBe(true);
     expect(onTripod('air')).toBe(false);
