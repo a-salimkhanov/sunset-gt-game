@@ -1,6 +1,6 @@
 import { clamp, lerp, moveToward, smoothstep } from '../core/math';
 import { SURFACES, gripOn } from '../sim/tire';
-import { Surface } from '../sim/types';
+import { Surface, isDirt } from '../sim/types';
 import type { Vehicle } from '../sim/vehicle';
 
 /** Gravel. Body slip the front wheels do not answer by themselves, rad; the reach of the wheels as a share of the tyre's peak. */
@@ -22,6 +22,8 @@ const KEYS = {
   calm: 0.08, free: 0.42, soft: 0.12, ease: 0.8,
   /** What the handbrake adds to the slides above, rad, and the share of the damping it takes away. */
   throwOut: 0.2, letGo: 0.8,
+  /** After this long with no key down, s, not even a small slide is meant any more. */
+  idle: 1,
 } as const;
 
 /**
@@ -41,9 +43,11 @@ export class SteeringShaper {
   /** Body slip at the last step and how fast it grows, rad and rad/s. */
   private slip = 0;
   private swing = 0;
+  /** How long no key has been down on gravel, s. */
+  private idle = 0;
 
   reset(): void {
-    this.value = this.hand = this.slip = this.swing = 0;
+    this.value = this.hand = this.slip = this.swing = this.idle = 0;
     this.loose = NaN;
     this.foot = 1;
   }
@@ -61,7 +65,7 @@ export class SteeringShaper {
   private feel(car: Vehicle, dt: number): number {
     const { surface } = car.wheels[0];
     if (surface === Surface.Grass) return (this.loose ||= 0);
-    const now = surface === Surface.Gravel ? 1 : 0;
+    const now = isDirt(surface) ? 1 : 0;
     return (this.loose = this.loose === this.loose ? moveToward(this.loose, now, 4 * dt) : now);
   }
 
@@ -111,7 +115,9 @@ export class SteeringShaper {
     const range = SteeringShaper.range(car, loose);
     const beyond = Math.max(0, -soon * Math.sign(hand) - KEYS.hold - pull * KEYS.throwOut);
     const want = hand * range * clamp(1 - beyond / KEYS.width, -1, 1);
-    const caster = Math.sign(slip) * clamp((Math.abs(slip) - DRIFT - pull * KEYS.throwOut) * 0.85, 0, 0.62);
+    // Full gas alone would lead a strong car into a long bend, a few degrees sideways.
+    this.idle = Math.abs(hand) > 0.01 ? 0 : this.idle + dt;
+    const caster = Math.sign(slip) * clamp((Math.abs(slip) - DRIFT * (1 - smoothstep(0.3, 1, this.idle / KEYS.idle)) - pull * KEYS.throwOut) * 0.85, 0, 0.62);
     const turn = hand * Math.min((KEYS.ask * tyre.mu * 9.81 * gripOn(Surface.Gravel, tyre)) / v, (v * Math.tan(range)) / spec.wheelbase);
     // How unwilling the car is to turn against the leverage of its front wheels, about 1.
     const inert = spec.inertia.yaw / (spec.mass * spec.wheelbase * (1 - spec.frontWeight));

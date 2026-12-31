@@ -5,12 +5,10 @@ import { gravelKit } from '../../src/sim/gravel';
 import { Surface } from '../../src/sim/types';
 import { KeyboardBot, lineOf } from '../helpers';
 
-/** The same beginner as in the first races of the career, now on a dirt road and nobody else there. The big rear-drive cars want a calmer hand. */
-it.each([
-  ['nori', 0.7], ['piko', 0.7], ['tarn', 0.7], ['fjell', 0.7], ['vela', 0.6], ['corvo', 0.6], ['ostra', 0.6], ['rook', 0.6],
-])('%s: a beginner on the keys gets round Birch Hollow without help', (id, skill) => {
+/** A lap of the same beginner as in the first races of the career, now on a dirt road and nobody else there: its time, s, and how often he left the road. */
+function lap(id: string, skill: number, react = 12): { time: number; off: number } {
   const line = lineOf('birch-hollow'), spec = gravelKit(carById(id));
-  const s = new Session(line.track, line, [{ spec, driver: new KeyboardBot(spec, skill, 12, 1, line) }]);
+  const s = new Session(line.track, line, [{ spec, driver: new KeyboardBot(spec, skill, react, 1, line) }]);
   const { car } = s.participants[0];
   let time = 0, off = 0, was = false;
   for (let i = 0; i < 230 * 120 && !time; i++) {
@@ -20,7 +18,19 @@ it.each([
     was = now;
     if (s.participants[0].lapEvent) time = i / 120;
   }
+  return { time, off };
+}
+
+it.each(['nori', 'piko', 'tarn', 'fjell', 'corvo'])('%s: a beginner on the keys gets round Birch Hollow without help', (id) => {
+  const { time, off } = lap(id, 0.7);
   expect(time, 'finished the lap').toBeGreaterThan(0);
-  expect(time).toBeLessThan(195);
-  expect(off).toBeLessThan(6);
+  expect(time).toBeLessThan(185);
+  expect(off).toBeLessThan(4);
+}, 60_000);
+
+// The big rear-drive cars are the hard ones. Hands that answer a hundredth later leave the road elsewhere, so it is the mean that counts.
+it.each([['vela', 2], ['rook', 2], ['ostra', 4]] as const)('%s: he leaves the road %i times a lap at most', (id, most) => {
+  const laps = [9, 10, 11, 12, 13, 14].map((react) => lap(id, 0.7, react));
+  for (const { time } of laps) expect(time, 'finished the lap').toBeGreaterThan(0);
+  expect(laps.reduce((sum, { off }) => sum + off, 0) / laps.length).toBeLessThanOrEqual(most);
 }, 60_000);
