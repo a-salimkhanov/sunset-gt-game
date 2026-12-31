@@ -93,7 +93,8 @@ export class CarView {
     this.inner.add(body, panes, this.contact.mesh, this.glow.mesh);
     this.root.add(this.inner);
     this.radius = spec.wheel.radius;
-    this.top = [shape.room[0] + lift, shape.room[1] + lift];
+    const [atFront, atRear] = shape.room(spec);
+    this.top = [atFront + lift, atRear + lift];
     const { front, rear } = spec.suspension;
     this.spots = [
       [front.track / 2, L / 2],
@@ -166,9 +167,9 @@ export class CarView {
 
   /**
    * Leans the body on its springs, outwards in a bend and forwards under braking, further than they
-   * really let it go. The wheels stay where the simulation has them. The springs of the gravel kit go
-   * in further than the arches have room for: there the tyre stays on the road and the body is drawn
-   * that much higher, tilted when only one end or side of the car is that low.
+   * really let it go. The wheels stay where the simulation has them. Where the springs go in further than
+   * the arch has room for, the tyre stays on the road and the body is drawn that much higher, tilted
+   * when only one end or side of the car is that low.
    */
   private settle(state: CarState): void {
     const { wheelbase, suspension: { front, rear } } = this.spec, wide = (front.track + rear.track) / 2;

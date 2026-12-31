@@ -26,8 +26,11 @@ export interface CarGeometry {
   tail: Lamp[];
   /** Half the width of the windscreen, m; only measured for a car with the gravel kit. */
   screen: number;
-  /** How far the wheels of the front and rear axle may go up into the arches, m; only measured with the kit. */
-  room: readonly [number, number];
+  /**
+   * How far the wheels of the front and rear axle may go up into the arches, m.
+   * Asked per car: tyres from the workshop stand further out than the ones the shapes were made for.
+   */
+  room(car: CarSpec): readonly [number, number];
 }
 
 const v = new Vector3();
@@ -155,6 +158,16 @@ function lamps(list: Piece[], names: string[], front: boolean): Lamp[] {
   return sum.filter((s) => s.n > 0).map((s) => ({ x: s.x / s.n, y: s.y / s.n, z: s.z / s.n + (front ? 0.08 : -0.06), nz: front ? 1 : -1 }));
 }
 
+/** `archRoom` of one body, worked out once per track width. */
+function roomOf(body: readonly Piece[], road: boolean): CarGeometry['room'] {
+  const known = new Map<string, readonly [number, number]>();
+  return (car) => {
+    const key = `${car.suspension.front.track} ${car.suspension.rear.track}`, room = known.get(key) ?? archRoom(body, car, road);
+    known.set(key, room);
+    return room;
+  };
+}
+
 /**
  * Folds a loaded model into a few geometries whose vertices carry colour, gloss and lamp circuit.
  * With `kit`, the spec of a car made ready for gravel, it gets what rally.ts adds and can get dirty.
@@ -211,7 +224,7 @@ export function carGeometry(source: Object3D, car: string, kit?: CarSpec): CarGe
     head: [...lamps(body, ['lamp', 'lamp_round'], true), ...(extra?.lamps ?? []).map(([x, y, z]) => ({ x, y, z, nz: 1 }))],
     tail: lamps(body, ['tail', 'tail_round'], false),
     screen: screen?.half ?? 0,
-    room: kit ? archRoom(body, kit) : [1, 1],
+    room: roomOf(body, !kit),
   };
   store.set(source, out);
   return out;

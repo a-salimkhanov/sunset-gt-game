@@ -4,6 +4,7 @@ import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeo
 import { describe, expect, it, vi } from 'vitest';
 import { S, W, makeCarState, wheelAt } from '../src/core/carstate';
 import { CARS, carById } from '../src/data/cars';
+import { tune } from '../src/career/tune';
 import { hoodEye } from '../src/camera/eyes';
 import { DIRT_FRAGMENT, Place, paintSplash } from '../src/render/cars/dirt';
 import { carGeometry } from '../src/render/cars/merge';
@@ -70,7 +71,7 @@ describe.each(CARS.map((c) => [c.id, c] as const))('%s on gravel', (id, spec) =>
     };
     state[S.y] = kit.cgHeight;
     travel(0);
-    const { room } = carGeometry(model, id, kit), hub = view.root.children[0].children.at(-1)!;
+    const room = carGeometry(model, id, kit).room(kit), hub = view.root.children[0].children.at(-1)!;
     expect(body.position.y).toBeCloseTo(kit.lift!, 6);
     expect(hub.position.y).toBeCloseTo(spec.wheel.radius, 6);
     const deep = kit.suspension.front.bumpTravel + 0.01;
@@ -82,6 +83,11 @@ describe.each(CARS.map((c) => [c.id, c] as const))('%s on gravel', (id, spec) =>
     expect(deep - at(spec.wheelbase / 2)).toBeLessThan(room[0] + 0.011);
     expect(deep - at(-spec.wheelbase / 2)).toBeLessThan(room[1] + 0.011);
     expect(at(0) - kit.lift!).toBeLessThan(0.1);
+    // Tyres from the workshop stand further out, where the wing is another height.
+    const shape = carGeometry(model, id, kit), wide = gravelKit(tune(spec, { tires: 3 }));
+    expect(carGeometry(model, id, wide)).toBe(shape);
+    expect(shape.room(wide)).not.toEqual(room);
+    expect(shape.room(kit)).toEqual(room);
     // The camera on the bonnet goes up with the bonnet.
     expect(hoodEye(kit)[0] + kit.cgHeight).toBeCloseTo(hoodEye(spec)[0] + spec.cgHeight + kit.lift!, 6);
   });

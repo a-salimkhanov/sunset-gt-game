@@ -182,21 +182,25 @@ export function wells(body: readonly Piece[], { wheelbase, wheel, suspension: { 
 
 /**
  * How far a wheel of each axle, front and rear, can go up into the body before its tread comes out
- * through the wing, m. The long springs of the kit reach further than the arches were drawn for.
+ * through the wing, m. The long springs of the kit reach further than the arches were drawn for, and the
+ * wide tyres of the workshop stand where the wing is lower. A car on road springs stays low as long as
+ * nothing shows: only the outer skin over the wheel counts, with the front wheels turned as far as at speed.
  */
-export function archRoom(body: readonly Piece[], { wheelbase, wheel, suspension: { front, rear } }: CarSpec): [front: number, rear: number] {
+export function archRoom(body: readonly Piece[], { wheelbase, wheel, suspension: { front, rear } }: CarSpec, road = false): [front: number, rear: number] {
   // The lining of the arch is black, like the tyre, and may be crossed.
   const skin = soup(body, ['under', 'interior', 'seat', 'mudflap']), R = wheel.radius, half = wheel.width / 2;
-  return [[front.track / 2, wheelbase / 2, 0.3], [rear.track / 2, -wheelbase / 2, 0]].map(([x, hub, lock]) => {
+  return [[front.track / 2, wheelbase / 2, road ? 0.1 : 0.3], [rear.track / 2, -wheelbase / 2, 0]].map(([x, hub, lock]) => {
     let room = 1;
     for (const turn of lock ? [-lock, 0, lock] : [0])
       for (const [dx, r] of [[EDGE.low - half, R - GROOVE], [EDGE.top - half, R], [0, R], [half - EDGE.top, R], [half - EDGE.low, R - GROOVE]])
         for (let along = -0.8; along <= 0.81; along += 0.2) {
           const dz = along * r, top = R + Math.sqrt(r * r - dz * dz);
           const px = x + dx * Math.cos(turn) + dz * Math.sin(turn), pz = hub - dx * Math.sin(turn) + dz * Math.cos(turn);
+          let metal = road ? -Infinity : Infinity;
           pierce(skin, 1, px, pz, (y) => {
-            if (y > top) room = Math.min(room, y - top);
+            if (y > top) metal = road ? Math.max(metal, y) : Math.min(metal, y);
           });
+          if (Number.isFinite(metal)) room = Math.min(room, metal - top);
         }
     return room - 0.01;
   }) as [number, number];
