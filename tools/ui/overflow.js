@@ -39,6 +39,8 @@ export async function open(w, h, touch = false) {
   frame?.remove();
   size = [w, h];
   phone = touch;
+  // It belongs to the page that goes now, and measures nothing without it.
+  width.c = null;
   document.body.replaceChildren();
   document.body.style.cssText = 'margin:0;overflow:hidden;background:#000';
   frame = document.createElement('iframe');
@@ -232,7 +234,7 @@ function* scenes() {
     // The widest name beside each of the labels.
     yield ['keys/widest', () => {}, () => win.document.querySelectorAll('.binds kbd').forEach((k) => (k.textContent = 'Num Enter'))];
     yield ['keys/wait', () => { f().top.refresh(); press('key-reset'); clickItem('key-reset'); }];
-    yield ['keys/taken', () => { f().back(); }, () => f().say(longest(['Enter', 'Num Enter'].map(T().settings.keyTaken)))];
+    yield ['keys/taken', () => { f().top.back(); }, () => f().say(longest(['Enter', 'Num Enter'].map(T().settings.keyTaken)))];
     yield ['keys/swapped', () => {}, () => {
       const { binds, keySwapped } = T().settings, [a, b] = Object.values(binds).sort((x, y) => width(y) - width(x));
       f().say(keySwapped(a, 'Num Enter', b, 'Backspace'));
@@ -259,7 +261,9 @@ const overlay = (make) => { fill = make; cover(el('div.loading')); redraw(); };
 function width(text) {
   const c = (width.c ??= win.document.createElement('canvas').getContext('2d'));
   c.font = 'italic 780 30px "Sofia Sans Extra Condensed Variable"';
-  return c.measureText(text).width;
+  const w = c.measureText(text).width;
+  if (!w) throw new Error('No width for a text: the canvas is gone');
+  return w;
 }
 
 // -------------------------------------------------------------------- measuring
