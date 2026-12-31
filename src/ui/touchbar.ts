@@ -1,21 +1,27 @@
+import { T, type Texts } from '../i18n';
 import type { Action } from '../input/devices';
 import type { Pedal } from '../input/touch';
 import { el } from './dom';
-import { T } from './strings';
 
 /** What keys do on a computer, as buttons on a phone's screen: at the top on the road and in a replay, and the two pedals in the lower corners. */
 export class TouchBar {
   readonly root = el('div.touchbar');
   /** Brake under the left thumb, gas under the right. */
   readonly pedals = el('div.pedals');
+  private readonly turnTitle = el('strong');
+  private readonly turnNote = el('span');
   /** Shown to whoever holds the phone upright. It covers everything, and the game waits behind it. */
-  readonly turn = el('div.turn', {}, el('i'), el('strong', {}, T.touch.turn), el('span', {}, T.touch.turnNote));
+  readonly turn = el('div.turn', {}, el('i'), this.turnTitle, this.turnNote);
   private readonly road: HTMLElement;
   private readonly show: HTMLElement;
+  /** What the phone reads out for each button. */
+  private readonly labels: [HTMLElement, (t: Texts['touch']) => string][] = [];
+  private readonly feet: [HTMLElement, Pedal][] = [];
 
   constructor(press: (a: Action) => void, pedal: (which: Pedal, down: boolean) => void) {
-    const foot = (which: Pedal, label: string): HTMLElement => {
-      const b = el(`button.${which}` as 'button', { type: 'button' }, label);
+    const foot = (which: Pedal): HTMLElement => {
+      const b = el(`button.${which}` as 'button', { type: 'button' });
+      this.feet.push([b, which]);
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         // The thumb may slide off the pedal and still hold it.
@@ -32,9 +38,10 @@ export class TouchBar {
       b.addEventListener('lostpointercapture', up);
       return b;
     };
-    this.pedals.append(foot('brake', T.touch.brake), foot('gas', T.touch.gas));
-    const button = (a: Action, sign: string, label: string): HTMLElement => {
-      const b = el('button', { type: 'button', 'aria-label': label }, sign);
+    this.pedals.append(foot('brake'), foot('gas'));
+    const button = (a: Action, sign: string, label: (t: Texts['touch']) => string): HTMLElement => {
+      const b = el('button', { type: 'button' }, sign);
+      this.labels.push([b, label]);
       // On the way down, like a key: a tap must not wait for the finger to leave.
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -42,11 +49,20 @@ export class TouchBar {
       });
       return b;
     };
-    const t = T.touch;
-    this.road = el('div', {}, button('menu', 'II', t.pause), button('camera', '◉', t.camera), button('reset', '↺', t.reset));
-    this.show = el('div', {}, button('replay', '✕', t.leave), button('confirm', '▶II', t.pause), button('camera', '◉', t.camera), button('shiftUp', '⇄', t.other));
+    this.road = el('div', {}, button('menu', 'II', (t) => t.pause), button('camera', '◉', (t) => t.camera), button('reset', '↺', (t) => t.reset));
+    this.show = el('div', {}, button('replay', '✕', (t) => t.leave), button('confirm', '▶II', (t) => t.pause), button('camera', '◉', (t) => t.camera), button('shiftUp', '⇄', (t) => t.other));
     this.root.append(this.road, this.show);
+    this.relabel();
     this.update(false, false);
+  }
+
+  /** Puts the texts in, now and after every change of the language. */
+  relabel(): void {
+    const t = T.touch;
+    this.turnTitle.textContent = t.turn;
+    this.turnNote.textContent = t.turnNote;
+    for (const [button, label] of this.labels) button.setAttribute('aria-label', label(t));
+    for (const [button, which] of this.feet) button.textContent = t[which];
   }
 
   update(driving: boolean, replay: boolean): void {

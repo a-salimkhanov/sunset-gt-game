@@ -17,10 +17,19 @@ async function allowed(request, login) {
   return crypto.subtle.timingSafeEqual(await digest(given), await digest(login));
 }
 
+/** What a visitor without the login reads. English for everybody whose browser asks for none of the others first. */
+const REFUSAL = {
+  en: 'you need a login and a password.',
+  ru: 'нужен логин и пароль.',
+  az: 'giriş adı və parol lazımdır.',
+  tr: 'kullanıcı adı ve parola gerekli.',
+};
+const refusal = (request) => REFUSAL[(request.headers.get('Accept-Language') ?? '').slice(0, 2).toLowerCase()] ?? REFUSAL.en;
+
 export default {
   async fetch(request, env) {
     if (!(await allowed(request, env.BASIC_AUTH))) {
-      return new Response('Sunset GT beta: нужен логин и пароль.\n', {
+      return new Response(`Sunset GT beta: ${refusal(request)}\n`, {
         status: 401,
         headers: {
           'WWW-Authenticate': 'Basic realm="Sunset GT beta", charset="UTF-8"',

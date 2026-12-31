@@ -1,0 +1,21 @@
+/*
+ * The Azerbaijani schwa, which Sofia Sans does not have. Built by tools/font/schwa.py from its own "e".
+ * The browser asks for a file only when one of the two letters is on the page.
+ */
+@font-face {
+  font-family: 'Sunset Schwa';
+  font-style: normal;
+  font-weight: 400 1000;
+  font-display: swap;
+  src: url(./sunset-schwa-normal.woff2) format('woff2');
+  unicode-range: U+18F, U+259;
+}
+
+@font-face {
+  font-family: 'Sunset Schwa';
+  font-style: italic;
+  font-weight: 400 1000;
+  font-display: swap;
+  src: url(./sunset-schwa-italic.woff2) format('woff2');
+  unicode-range: U+18F, U+259;
+}

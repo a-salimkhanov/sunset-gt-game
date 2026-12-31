@@ -1,4 +1,5 @@
 import { load, save } from '../core/storage';
+import { T } from '../i18n';
 import type { Action } from './devices';
 
 /** What the player can put on a key of his own. The order is the order in the settings. */
@@ -63,16 +64,19 @@ const TAKEN = /^(Shift|Control|Alt|Meta|OS|CapsLock|NumLock|ScrollLock|Tab|Conte
 export const assignable = (code: string): boolean => !(code in FIXED) && !TAKEN.test(code);
 
 const NAMES: Record<string, string> = {
-  Space: 'Пробел', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn',
+  Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn',
   ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Enter: 'Enter', Escape: 'Esc',
   Minus: '−', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`',
   Comma: ',', Period: '.', Slash: '/', IntlBackslash: '\\',
   NumpadAdd: 'Num +', NumpadSubtract: 'Num −', NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num .', NumpadEnter: 'Num Enter',
 };
 
-/** What stands on the key of a US keyboard: codes are places, and that is how the keys have always been named here. */
+/**
+ * What stands on the key of a US keyboard: codes are places, and that is how the keys have always been named here.
+ * The space bar has nothing on it and is called by a word.
+ */
 export function keyName(code: string): string {
-  return NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
+  return code === 'Space' ? T.space : NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 }
 
 /** What became of a wish for a key. `swapped` names the action that had it and took the old key in exchange. */

@@ -1,15 +1,16 @@
 import type { Career } from '../../career/career';
 import type { OwnedCar } from '../../career/state';
+import { LETTERS } from '../../career/licences';
 import { SERIES, prizeFor, type LimitKey, type Limits, type Series } from '../../career/series';
 import { horsepower, partPrice } from '../../career/tune';
 import { carById } from '../../data/cars';
 import { HOME_TRACK, trackById } from '../../data/tracks';
+import { T, money } from '../../i18n';
 import { el } from '../dom';
 import { RaceDrive } from '../drive';
 import { Screen } from '../front';
 import { button, plate } from '../kit';
 import { item } from '../nav';
-import { T, money } from '../strings';
 import { WorkshopScreen } from './workshop';
 
 const limitTexts = (limits: Limits): [key: LimitKey | null, text: string][] => {
@@ -117,9 +118,9 @@ export class RacesScreen extends Screen {
     const verdict = lacks ? T.races.kitMissing(carName) : dirt ? T.races.kitReady(carName) : T.races.fits(carName);
     const box = el('div.stages.series', {},
       el('h3', {}, name), el('p', {}, about),
-      el('p.limits', {}, ...limitTexts(series.limits).map(([key, t]) => el(`span${key && misses.includes(key) ? '.miss' : ''}` as 'span', {}, t)), el(`span${licensed ? '' : '.miss'}` as 'span', {}, series.licence ? T.races.licence(T.licences[series.licence - 1]) : T.races.free)),
+      el('p.limits', {}, ...limitTexts(series.limits).map(([key, t]) => el(`span${key && misses.includes(key) ? '.miss' : ''}` as 'span', {}, t)), el(`span${licensed ? '' : '.miss'}` as 'span', {}, series.licence ? T.races.licence(LETTERS[series.licence - 1]) : T.races.free)),
       el('p.field', {}, T.races.field([...new Set(series.field.map((f) => carById(f.model).name))].join(', '))),
-      el(`p.${licensed && fits && !lacks ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? verdict : fails));
+      el(`p.${licensed && fits && !lacks ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(LETTERS[series.licence - 1]) : fits ? verdict : fails));
 
     const other = licensed ? career.otherFor(series, car) : null;
     const swap = (label: string, to: OwnedCar): HTMLElement =>
@@ -139,16 +140,17 @@ export class RacesScreen extends Screen {
       const done = career.state.rounds[round.id];
       const won = done?.best === 1;
       const ready = licensed && fits;
+      const track = round.track ?? HOME_TRACK;
       box.append(
         item(
           el(`button.stage.round${ready ? '' : '.dear'}` as 'button', { type: 'button', tabindex: '-1' },
             el('b', {}, T.races.round(i + 1), ...(done ? [el('em', {}, won ? T.races.won : T.races.place(done.best))] : [])),
-            el('span', {}, (trackById(round.track ?? HOME_TRACK).road === 'gravel' ? T.races.roundNoteGravel : T.races.roundNote)(trackById(round.track ?? HOME_TRACK).name, round.laps, round.rivals)),
+            el('span', {}, (trackById(track).road === 'gravel' ? T.races.roundNoteGravel : T.races.roundNote)(T.tracks[track][0], round.laps, round.rivals)),
             el('strong', {}, money(prizeFor(round, 1, won)))),
           {
             key: `round ${round.id}`,
             pick: () => {
-              if (!ready) return front.say(licensed ? fails : T.races.needLicence(T.licences[series.licence - 1]));
+              if (!ready) return front.say(licensed ? fails : T.races.needLicence(LETTERS[series.licence - 1]));
               void new RaceDrive(front, series, round).begin();
             },
           },

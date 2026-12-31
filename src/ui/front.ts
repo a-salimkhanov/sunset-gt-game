@@ -3,12 +3,12 @@ import { music } from '../audio/music';
 import type { CareerModule } from '../career';
 import { eraseCareer, openCareer, startCareer, type Career } from '../career/career';
 import { HOME_TRACK } from '../data/tracks';
+import { T, money } from '../i18n';
 import type { Action } from '../input/devices';
 import type { CarSpec } from '../sim/spec';
 import { el } from './dom';
 import { button, plate } from './kit';
 import { Nav } from './nav';
-import { T, money } from './strings';
 
 /** One page of the menus. `render` returns its whole content; `refresh` draws it again around the same cursor. */
 export abstract class Screen {
@@ -83,9 +83,14 @@ export interface Question {
 }
 
 class Dialog extends Screen {
-  constructor(front: Front, private readonly q: Question) {
+  /** `ask` is a function, so an open question follows the language. */
+  constructor(front: Front, private readonly ask: () => Question) {
     super(front, 'dialog');
-    this.cursor = q.careful ? 'no' : 'yes';
+    this.cursor = this.q.careful ? 'no' : 'yes';
+  }
+
+  private get q(): Question {
+    return this.ask();
   }
 
   render(): (Node | string)[] {
@@ -221,8 +226,13 @@ export class Front {
     if (top && nav.root === top.root) top.cursor = nav.current?.dataset.k ?? top.cursor;
   }
 
-  ask(q: Question): void {
-    this.go(new Dialog(this, q));
+  ask(question: () => Question): void {
+    this.go(new Dialog(this, question));
+  }
+
+  /** Every open screen in the language of now. The ones that are covered may show through a dialog. */
+  reread(): void {
+    for (const s of this.stack) s.refresh();
   }
 
   say(text: string): void {

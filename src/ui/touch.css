@@ -90,6 +90,35 @@
   color: var(--ink);
 }
 
+/* They stand where a computer has the lights, the way to go in a test and the hint. All three hang below them here. */
+.touch #ui {
+  --below: calc(max(1.2vh, env(safe-area-inset-top)) + 14.5vh);
+}
+
+.touch .lamps,
+.touch .aim {
+  top: var(--below);
+}
+
+.touch .message {
+  top: calc(var(--below) + 10vh);
+  width: max-content;
+  max-width: 60vw;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* A replay has four of them, wide enough to stand on the name of the car: it moves under the title. */
+.touch .replay header {
+  flex-wrap: wrap;
+  gap: 0.2em 0.9em;
+  max-width: 31vw;
+}
+
+.touch .replay em {
+  flex-basis: 100%;
+}
+
 /* ------------------------------------------------- held upright */
 
 .turn {

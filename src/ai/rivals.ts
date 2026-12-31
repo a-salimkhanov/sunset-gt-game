@@ -28,11 +28,11 @@ export interface Rival extends Entry {
   driver: Autopilot;
 }
 
-/** Invented people. */
-const NAMES = [
-  'Тим Оркель', 'Рия Солан', 'Марек Дубрен', 'Юна Хольцер', 'Каспер Линдаль', 'Нико Фальвер', 'Сайо Миренн', 'Данте Корвелл',
-  'Агнес Торнби', 'Ясон Велиди', 'Милош Граник', 'Фрея Аскольм', 'Рауль Сендеро', 'Инга Вестрин', 'Тео Маршан', 'Кейдзи Арамото',
-  'Лив Эстергор', 'Бруно Таласси', 'Эмиль Ростек', 'Норико Хаясэ', 'Отто Брейдер', 'Стелла Вирен', 'Павел Зорич', 'Морис Дельгар',
+/** Invented people. In a race of the game `T.drivers` gives them names in the letters of the language. */
+export const NAMES: readonly string[] = [
+  'Tim Orkel', 'Ria Solan', 'Marek Dubren', 'Yuna Holzer', 'Kasper Lindal', 'Niko Falver', 'Sayo Mirenn', 'Dante Corvell',
+  'Agnes Thornby', 'Jason Velidi', 'Milosh Granik', 'Freya Askholm', 'Raul Sendero', 'Inga Vestrin', 'Theo Marchand', 'Keiji Aramoto',
+  'Liv Estergor', 'Bruno Talassi', 'Emil Rostek', 'Noriko Hayase', 'Otto Breider', 'Stella Viren', 'Pavel Zorich', 'Maurice Delgar',
 ];
 
 const PAINTS = ['#e8e6df', '#8d949b', '#1d3f73', '#7a1626', '#d96a1d', '#1f6d63', '#4b2f6b', '#17181b', '#c9b46a', '#5b7f3a', '#2f8fc4', '#b8b9bd'];
