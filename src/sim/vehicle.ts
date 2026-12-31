@@ -57,6 +57,17 @@ export interface WheelState {
 /** A clean car is two thirds as dirty as it gets after this many metres of gravel. */
 const DIRT_LENGTH = 4000;
 
+/** A car that lies on its roof or side and does not move for this long rolls back onto its wheels by itself, s. */
+const RIGHT_AFTER = 1.5;
+/** It tries for this long, s, at this roll rate, rad/s, and lets go at this cosine of the lean: gravity does the rest. */
+const RIGHT_LIMIT = 5;
+const RIGHT_RATE = 1.3;
+const RIGHT_DONE = 0.8;
+/** Cosine of the lean from which the wheels carry a car that is getting up. */
+const RIGHT_WHEELS = 0.5;
+/** Cosine of the lean from which the wheels no longer get it up again. */
+const TIPPED = 0.35;
+
 /** Flat snapshot layout used by replays. See writeState. */
 export const STATE_SIZE = 3 + 4 + 3 + 6 + 4 * 6 + 2;
 
@@ -102,6 +113,12 @@ export class Vehicle {
   draft = 0;
   /** How dirty the car is, 0..1. Looks only. It comes off when a session starts anew, not when the car is put back on the road. */
   dirt = 0;
+  /** Set while the car rolls itself back onto its wheels. */
+  righting = false;
+  /** How long it has lain still, or how long it has been getting up, s. */
+  private lain = 0;
+  /** Which way it rolls to get up: the sign of the turn about `fwd`. */
+  private rollTo = 1;
 
   private readonly wheelGround: GroundSample[] = [0, 1, 2, 3].map(makeGroundSample);
   private readonly driveShare: number[];
@@ -208,6 +225,8 @@ export class Vehicle {
     this.limiting = false;
     this.tcCut = 1;
     this.throttle = this.brake = this.engineTorque = this.draft = 0;
+    this.righting = false;
+    this.lain = 0;
     Object.assign(this.controls, makeControls());
   }
 
@@ -245,6 +264,7 @@ export class Vehicle {
   /** One fixed step. World calls this; collisions run between substeps via `afterSubstep`. */
   step(ground: GroundQuery, afterSubstep: (car: Vehicle, dt: number) => void): void {
     this.updateGearbox();
+    this.watchRoll();
     const dt = SIM_DT / SUBSTEPS;
     const vx = this.vel.x, vy = this.vel.y, vz = this.vel.z;
     for (let k = 0; k < SUBSTEPS; k++) {
@@ -261,6 +281,30 @@ export class Vehicle {
     let loose = 0;
     for (const w of this.wheels) if (w.contact && w.surface >= Surface.Grass) loose++;
     this.dirt += ((1 - this.dirt) * loose * Math.abs(this.speed) * SIM_DT) / (4 * DIRT_LENGTH);
+  }
+
+  /** Decides when a car that lies on its roof or side starts to get up, and when it has done so. */
+  private watchRoll(): void {
+    const { vel, angVel } = this;
+    const lean = dot(this.up, this.ground.normal);
+    if (this.righting) {
+      this.lain += SIM_DT;
+      if (lean > RIGHT_DONE || this.lain > RIGHT_LIMIT) {
+        this.righting = false;
+        this.lain = 0;
+      }
+      return;
+    }
+    this.lain = lean < TIPPED && dot(vel, vel) < 4 && dot(angVel, angVel) < 1 ? this.lain + SIM_DT : 0;
+    if (this.lain > RIGHT_AFTER) {
+      this.righting = true;
+      this.lain = 0;
+      // The short way round. Flat on the roof both ways are as long: towards the middle of the road then, away from the fence.
+      const { fwd, ground } = this;
+      const short = dot(cross(this.tmp, this.up, ground.normal), fwd);
+      const inward = -ground.lateral * (fwd.x * ground.leftZ - fwd.z * ground.leftX);
+      this.rollTo = (Math.abs(short) > 0.25 ? short : inward) < 0 ? -1 : 1;
+    }
   }
 
   // ------------------------------------------------------------------ gearbox
@@ -405,6 +449,15 @@ export class Vehicle {
       this.addForceAt(p.x, p.y, p.z, up.x * lift, up.y * lift, up.z * lift);
     }
 
+    // Getting up: a steady roll about the long axis. No more torque than lifts the car over its edge.
+    if (this.righting) {
+      const most = spec.mass * GRAVITY * spec.body.width;
+      const t = clamp((this.rollTo * RIGHT_RATE - dot(angVel, fwd)) * spec.inertia.roll * 40, -most, most);
+      torque.x += fwd.x * t;
+      torque.y += fwd.y * t;
+      torque.z += fwd.z * t;
+    }
+
     // Integrate: semi-implicit Euler, angular part in the car frame with the gyroscopic term.
     const im = dt / spec.mass;
     vel.x += force.x * im;
@@ -474,7 +527,8 @@ export class Vehicle {
       const gap = ((hub.y - h) * n.y) / cosU;
       const travel = R - gap;
       const axle = w.front ? 0 : 1;
-      w.contact = up.y > 0 && travel > -this.staticComp[axle];
+      // A car that is getting up stands on its shell until the wheels are under it: a strut that lies flat would push it back.
+      w.contact = (this.righting ? dot(up, n) > RIGHT_WHEELS : up.y > 0) && travel > -this.staticComp[axle];
       w.travel = Math.max(travel, -this.staticComp[axle]);
       setV(w.point, hub.x - up.x * gap, hub.y - up.y * gap, hub.z - up.z * gap);
     }

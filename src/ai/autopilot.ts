@@ -456,12 +456,12 @@ export class Autopilot implements Driver {
     const g = car.ground;
     const v = car.speed;
 
-    // No ground covered for long, or lying on the roof: he needs a hand.
+    // No ground covered for long, or lying on the roof for longer than the car takes to roll back by itself: he needs a hand.
     if (!(Math.abs(track.delta(this.anchorS, g.s)) < 12)) {
       this.anchorS = g.s;
       this.helpless = 0;
     } else this.helpless += dt;
-    this.stranded = this.helpless > (car.up.y < 0.3 ? 3 : 14);
+    this.stranded = this.helpless > (car.up.y < 0.3 ? 6 : 14);
 
     const off = wrapAngle(Math.atan2(car.fwd.x, car.fwd.z) - Math.atan2(-g.leftZ, g.leftX));
     const lost = Math.abs(off) > 1.1;
