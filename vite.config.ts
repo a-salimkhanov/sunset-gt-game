@@ -31,6 +31,6 @@ export default defineConfig({
   base: './',
   plugins: [shotSink()],
   server: { port: 5180, strictPort: true, watch: { ignored: ['**/.shots/**', '**/tools/**'] } },
-  build: { target: 'es2023', chunkSizeWarningLimit: 1200 },
+  build: { target: 'es2023', chunkSizeWarningLimit: 1400 },
   test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
 } as Parameters<typeof defineConfig>[0]);
