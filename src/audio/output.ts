@@ -1,5 +1,6 @@
 import { load, save } from '../core/storage';
 import { T } from '../i18n';
+import { keys } from '../input/keys';
 
 /** Loudness of the finished mix before the limiter. */
 const MASTER = 0.8;
@@ -46,7 +47,7 @@ class Output {
     if (typeof document === 'undefined') return;
     document.addEventListener('visibilitychange', () => this.settle());
     window.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyM' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code !== keys.map.sound || keys.capture || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.shiftKey) this.toggleMusic();
       else this.toggle();
     });

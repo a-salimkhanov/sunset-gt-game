@@ -1,4 +1,6 @@
-/** Raw devices. Key codes are physical positions, so any keyboard layout works. */
+import { keys } from './keys';
+
+/** Raw devices. Which key does what is the player's choice: see `keys`. */
 export interface RawInput {
   /** -1..1, + left. */
   steer: number;
@@ -16,30 +18,6 @@ export type Action =
 /** Actions that repeat while held, but only in menus. */
 const REPEATS = new Set<Action>(['left', 'right', 'up', 'down']);
 const REPEAT_DELAY = 380, REPEAT_EVERY = 95;
-
-/** No Ctrl here: Ctrl+W with the throttle down would close the tab. */
-const KEY_ACTIONS: Record<string, Action> = {
-  KeyC: 'camera',
-  KeyR: 'reset',
-  Backspace: 'restart',
-  Escape: 'menu',
-  KeyE: 'shiftUp',
-  KeyQ: 'shiftDown',
-  KeyG: 'gearbox',
-  KeyT: 'traction',
-  KeyF: 'look',
-  KeyP: 'replay',
-  ArrowLeft: 'left',
-  KeyA: 'left',
-  ArrowRight: 'right',
-  KeyD: 'right',
-  ArrowUp: 'up',
-  KeyW: 'up',
-  ArrowDown: 'down',
-  KeyS: 'down',
-  Enter: 'confirm',
-  Space: 'confirm',
-};
 
 /** Standard gamepad mapping: button index to actions. B shifts up on the road and goes back in menus. */
 const PAD_ACTIONS: Record<number, Action[]> = {
@@ -66,15 +44,25 @@ export class Devices {
   private readonly stale = new Set<string>();
   private inMenu = false;
   private readonly listeners = new Set<(a: Action) => void>();
+  /** The screen of a phone, when there is one. */
+  touch: import('./touch').TouchWheel | null = null;
   readonly raw: RawInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0, digitalSteer: true, digitalPedals: true };
 
   constructor(target: Window) {
     target.addEventListener('keydown', (e) => {
       if (e.metaKey || e.altKey || e.ctrlKey) return;
+      // The settings wait for a key: it goes there and does nothing else. It is held when they close, so it counts as let go.
+      if (keys.capture) {
+        e.preventDefault();
+        if (!e.repeat) keys.capture(e.code);
+        this.stale.add(e.code);
+        return;
+      }
       // Enter as well: a focused button would otherwise be pressed twice, by the browser and by `confirm`.
-      if (/^(Arrow|Space|Backspace|Enter)/.test(e.code)) e.preventDefault();
+      // And every key of the player's: the browser has plans of its own for a slash or a quote.
+      if (/^(Arrow|Space|Backspace|Enter)/.test(e.code) || keys.bindOf(e.code)) e.preventDefault();
       this.down.add(e.code);
-      const action = KEY_ACTIONS[e.code];
+      const action = keys.actionOf(e.code);
       if (!action || (e.repeat && !(this.menu && REPEATS.has(action) && !this.stale.has(e.code)))) return;
       this.fire(action);
     });
@@ -101,6 +89,11 @@ export class Devices {
     this.inMenu = open;
   }
 
+  /** What a button on the screen does: the same as its key. */
+  press(a: Action): void {
+    this.fire(a);
+  }
+
   onAction(fn: (a: Action) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -117,15 +110,29 @@ export class Devices {
   /** Reads all devices. Call once per frame. */
   poll(): RawInput {
     const r = this.raw;
-    const keySteer = this.key('KeyA', 'ArrowLeft') - this.key('KeyD', 'ArrowRight');
-    const keyThrottle = this.key('KeyW', 'ArrowUp');
-    const keyBrake = this.key('KeyS', 'ArrowDown');
+    const keySteer = this.key(...keys.held('steerLeft')) - this.key(...keys.held('steerRight'));
+    const keyThrottle = this.key(...keys.held('throttle'));
+    const keyBrake = this.key(...keys.held('brake'));
     r.steer = keySteer;
     r.throttle = keyThrottle;
     r.brake = keyBrake;
-    r.handbrake = this.key('Space');
+    r.handbrake = this.key(keys.map.handbrake);
     r.digitalSteer = true;
     r.digitalPedals = true;
+
+    // A phone: the screen steers and brakes, and the car gives gas by itself. Whoever braked to a stop goes backwards, as with keys.
+    const { touch } = this;
+    if (touch) touch.live = !this.menu;
+    // After a menu the car waits for the first touch again.
+    if (touch && this.menu) touch.used = false;
+    if (touch?.used && !this.menu && keySteer === 0 && keyThrottle === 0 && keyBrake === 0) {
+      r.steer = touch.steer;
+      r.brake = touch.brake;
+      r.throttle = touch.brake > 0 ? 0 : 1;
+      r.digitalSteer = false;
+      // A finger that pulls down is a pedal with travel; a finger that only touches is a key.
+      r.digitalPedals = touch.by === 'tilt';
+    }
 
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? navigator.getGamepads?.().find((p) => p?.connected);
     if (!pad) return r;

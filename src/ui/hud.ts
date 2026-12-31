@@ -4,6 +4,7 @@ import { formatTime } from '../game/laps';
 import { hundredths, type TestRun } from '../career/licences';
 import type { Participant, Session } from '../game/session';
 import { T } from '../i18n';
+import { hints } from '../input/hints';
 import { el, setText, svg } from './dom';
 import { chip, medal, seconds } from './kit';
 import { trackShape } from './map';
@@ -43,6 +44,8 @@ interface RaceBlock {
 /** Overlay on the road: tachometer with speed and gear, lap times, map, and the race or the licence test. */
 export class Hud {
   readonly root = el('div.hud');
+  /** Set on a phone: what steers there. The hints name the screen instead of keys. */
+  touch: 'finger' | 'tilt' | null = null;
   private readonly speed = el('b.speed', {}, '0');
   private readonly gear = el('b.gear', {}, 'N');
   private readonly mode = el('span.mode');
@@ -178,7 +181,7 @@ export class Hud {
     this.times.classList.add('short');
     this.raceBox.hidden = this.lamps.hidden = false;
     this.updateRace(this.raceBlock);
-    if (!load('raced', false)) this.say(T.hud.keys, session.race.rules.countdown);
+    if (!load('raced', false)) this.say(this.touch ? T.touch.drive[this.touch] : hints.drive(), session.race.rules.countdown);
   }
 
   private updateRace(block: RaceBlock): void {
@@ -256,10 +259,12 @@ export class Hud {
   private watchIdle({ state, car }: Participant, dt: number): void {
     const race = this.raceBlock?.session.race;
     const waits = !this.testBox.hidden || (race && race.phase !== 'racing');
-    this.idle = waits || Math.abs(state[S.speed]) > 0.5 ? 0 : this.idle + dt;
+    // A car on its roof gets up by itself: nothing to press.
+    this.idle = waits || car.up.y < 0.5 || Math.abs(state[S.speed]) > 0.5 ? 0 : this.idle + dt;
     if (this.idle < IDLE) return;
     this.idle = 0;
-    this.say(car.controls.throttle > 0.3 ? T.hud.stuck : T.hud.keys, IDLE - 1);
+    if (this.touch) this.say(car.controls.throttle > 0.3 ? T.touch.stuck : T.touch.drive[this.touch], IDLE - 1);
+    else this.say(car.controls.throttle > 0.3 ? hints.stuck() : hints.drive(), IDLE - 1);
   }
 
   update(me: Participant, dt: number): void {

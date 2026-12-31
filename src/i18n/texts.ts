@@ -1,3 +1,5 @@
+import type { Bind } from '../input/keys';
+import type { SteerBy } from '../input/touch';
 import type { SliderKey, Slot } from '../career/tune';
 import type { TestFail } from '../career/licences';
 import type { PaintName } from '../render/cars/paints';
@@ -30,7 +32,26 @@ export interface Texts extends Numbers {
   money(v: number): string;
   loading: string;
   /** Instead of the game, when it could not be played. */
-  gate: { touch: string; touchGo: string; broken: string };
+  gate: { broken: string };
+  /** On a phone. */
+  touch: {
+    /** To whoever holds it upright: instead of the game. */
+    turn: string;
+    turnNote: string;
+    /** The buttons on the road and in a replay show signs. These are read out by the phone. */
+    pause: string;
+    camera: string;
+    reset: string;
+    leave: string;
+    other: string;
+    /** In the settings: what steers. */
+    steer: string;
+    by: Readonly<Record<SteerBy, string>>;
+    noTilt: string;
+    /** On the road, for who has not driven yet. */
+    drive: Readonly<Record<SteerBy, string>>;
+    stuck: string;
+  };
   layout: Readonly<Record<DriveLayout, string>>;
   units: { power: string; mass: string; torque: string; speed: string; second: string };
   /** Engine speed under a figure: 5600 rpm. */
@@ -53,13 +74,13 @@ export interface Texts extends Numbers {
   manual: string;
   tc: string;
   gearboxAuto: string;
-  gearboxManual: string;
+  gearboxManual(up: string, down: string): string;
   tcOn: string;
   tcOff: string;
-  /** Keys and what they do, for the settings. */
-  help: List<12, Pair>;
-  /** The most important of them, for the way to the grid. */
-  helpShort: string;
+  /** The space bar. The other keys are called by what stands on them, the same in every language. */
+  space: string;
+  /** The most important keys, for the way to the grid. `drive` is WASD, or the four keys the player drives with. */
+  helpShort(drive: string, camera: string, reset: string): string;
 
   hint: { move: string; ok: string; back: string; slide: string };
   cancel: string;
@@ -129,6 +150,18 @@ export interface Texts extends Numbers {
     resetNo: string;
     resetDone: string;
     controls: string;
+    /** What a key does. Three columns of these stand in the settings, so they are short. */
+    binds: Readonly<Record<Bind, string>>;
+    keysNote: string;
+    /** In the row that waits for its new key. */
+    press: string;
+    keyTaken(key: string): string;
+    keySet(what: string, key: string): string;
+    /** The key had an action already: that one has got the old key. */
+    keySwapped(what: string, key: string, other: string, old: string): string;
+    keysReset: string;
+    keysResetDone: string;
+    keysAlready: string;
   };
 
   town: {
@@ -280,7 +313,8 @@ export interface Texts extends Numbers {
     yourTime: string;
     none: string;
     go: string;
-    rules: string;
+    /** `restart` is the key that starts again. */
+    rules(restart: string): string;
   };
 
   hud: {
@@ -293,8 +327,8 @@ export interface Texts extends Numbers {
     toFinish: string;
     inZone: string;
     ready: string;
-    keys: string;
-    stuck: string;
+    keys(gas: string, left: string, right: string): string;
+    stuck(reset: string): string;
   };
 
   results: {
@@ -337,7 +371,8 @@ export interface Texts extends Numbers {
     slow(pace: number): string;
     resume: string;
     timeline: string;
-    keys: List<6, Pair>;
+    /** What the keys do: pause, wind, speed, camera, other car, end. */
+    keys: List<6>;
   };
 
   /** Surnames for the rivals. Invented; the same people turn up in every series. */

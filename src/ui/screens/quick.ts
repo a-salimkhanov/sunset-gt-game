@@ -7,6 +7,7 @@ import { CARS } from '../../data/cars';
 import { TRACKS, trackById } from '../../data/tracks';
 import { formatTime } from '../../game/laps';
 import { T } from '../../i18n';
+import { hints } from '../../input/hints';
 import type { CarSpec } from '../../sim/spec';
 import { el, svg } from '../dom';
 import { QuickDrive } from '../drive';
@@ -142,7 +143,7 @@ export class QuickScreen extends Screen {
         { key: c.id, calm: true, focus: () => this.pick(i), pick: () => (this.index === i ? void this.start() : this.pick(i)) },
       )));
     const foot = this.hints(true);
-    foot.append(el('span.keys-note', {}, T.helpShort));
+    foot.append(el('span.keys-note', {}, hints.short()));
     return [
       el('header.bar', {}, el('h1', {}, T.menu.quick), el('p', {}, T.quick.pick)),
       el(

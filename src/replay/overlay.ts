@@ -1,5 +1,6 @@
 import { clamp } from '../core/math';
 import { T, onLanguage } from '../i18n';
+import { hints } from '../input/hints';
 import './replay.css';
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -45,9 +46,9 @@ export class Overlay {
 
   /** The rest is written in every frame. */
   private readonly relabel = (): void => {
-    const { title, keys, timeline } = T.replay;
+    const { title, timeline } = T.replay;
     put(this.title, title);
-    this.keys.replaceChildren(...keys.map(([key, what]) => node('span', '', node('kbd', '', key), what)));
+    this.keys.replaceChildren(...hints.replay().map(([key, what]) => node('span', '', node('kbd', '', key), what)));
     this.bar.setAttribute('aria-label', timeline);
   };
   private readonly deaf = onLanguage(this.relabel);

@@ -63,7 +63,7 @@ export async function speak(l: Lang): Promise<void> {
   T = texts;
   lang = l;
   // For screen readers, and for i and İ wherever the browser changes the case.
-  document.documentElement.lang = l;
+  if (typeof document !== 'undefined') document.documentElement.lang = l;
   for (const fn of listeners) fn();
 }
 

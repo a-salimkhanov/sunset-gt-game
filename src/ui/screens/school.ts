@@ -3,6 +3,7 @@ import { GOLD_BONUS } from '../../career/career';
 import { LETTERS, LICENCES, distanceOf, medalTimes, schoolCar, type LicenceTest } from '../../career/licences';
 import { HOME_TRACK } from '../../data/tracks';
 import { T } from '../../i18n';
+import { hints } from '../../input/hints';
 import { el, svg } from '../dom';
 import { TestDrive } from '../drive';
 import { Screen } from '../front';
@@ -86,7 +87,7 @@ export class SchoolScreen extends Screen {
           el('dl.times-list', {},
             ...[3, 2, 1].flatMap((m) => [el('dt', {}, medal(m), T.school.medals[m]), el('dd', {}, seconds(times[3 - m]))]),
             el('dt', {}, T.school.yourTime), el('dd.mine', {}, best ? seconds(best.time) : T.school.none))),
-        el('p.rules', {}, T.school.rules),
+        el('p.rules', {}, hints.schoolRules()),
         el('div.row', {}, button('go', T.school.go, () => this.start(), level > career.licence ? 'poor' : ''))),
       this.hints(),
     ];

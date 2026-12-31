@@ -3,6 +3,7 @@ import '@fontsource-variable/sofia-sans-extra-condensed/wght-italic.css';
 import './ui/fonts/schwa.css';
 import './ui/style.css';
 import './ui/menu.css';
+import './ui/touch.css';
 import { App } from './app/app';
 import { installHook } from './debug/hook';
 import { T, TITLE, preferred, speak } from './i18n';
@@ -29,15 +30,6 @@ function start(): void {
   }, 30);
 }
 
-function greet(): void {
-  // A phone would load the whole city only to find that it has no keys to drive with.
-  if (matchMedia('(hover: none) and (pointer: coarse)').matches && !navigator.getGamepads().some(Boolean)) {
-    const go = el('button.gate', { type: 'button' }, T.gate.touchGo);
-    go.addEventListener('click', start);
-    card(el('span', {}, T.gate.touch), go);
-  } else start();
-}
-
 card();
 // When the texts of a language cannot be had, the game goes on in English.
-void speak(preferred()).catch(() => {}).then(greet);
+void speak(preferred()).catch(() => {}).then(start);
