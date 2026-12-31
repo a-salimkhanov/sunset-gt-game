@@ -33,6 +33,13 @@ export function boxModel(spec: CarSpec): Group {
 const BLUR_FROM = 38;
 
 /**
+ * How far the body is drawn beyond what the springs really do, so that the lean can be seen from
+ * behind: share of the real angle added, and the most that is ever added, rad.
+ */
+export const LEAN = { roll: 1.3, rollMost: 0.055, dive: 0.6, diveMost: 0.02 };
+const soft = (v: number, most: number): number => most * Math.tanh(v / most);
+
+/**
  * Places a car model from a CarState. Model contract: origin on the ground under
  * the middle of the wheelbase, +Z forward, +X left, children wheel_FL / FR / RL /
  * RR with their origin at the hub and the axle along X; optional caliper_FL... steer
@@ -82,7 +89,7 @@ export class CarView {
     panes.renderOrder = 4;
     // The body stands higher on its springs; the wheels stay on the road.
     this.lift = lift;
-    this.shell = rally ? [body, panes, this.glow.mesh] : [];
+    this.shell = [body, panes, this.glow.mesh];
     this.inner.add(body, panes, this.contact.mesh, this.glow.mesh);
     this.root.add(this.inner);
     this.radius = spec.wheel.radius;
@@ -145,7 +152,7 @@ export class CarView {
     const fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), l = Math.hypot(fx, fz) || 1;
     this.materials.setPlace(p.x, p.y, p.z, fx / l, fz / l, this.travelled);
     Object.assign(this.night, { x: p.x, y: p.y - this.spec.cgHeight, z: p.z, dirX: fx / l, dirZ: fz / l, brake });
-    if (this.shell.length) this.clear(state);
+    this.settle(state);
     for (let i = 0; i < 4; i++) {
       const hub = this.hubs[i], w = this.wheels[i];
       const [x, z] = this.spots[i];
@@ -158,15 +165,24 @@ export class CarView {
   }
 
   /**
-   * The springs of the gravel kit go in further than the arches have room for. The tyre stays on the
-   * road and the body is drawn that much higher, tilted when only one end or side of the car is that low.
+   * Leans the body on its springs, outwards in a bend and forwards under braking, further than they
+   * really let it go. The wheels stay where the simulation has them. The springs of the gravel kit go
+   * in further than the arches have room for: there the tyre stays on the road and the body is drawn
+   * that much higher, tilted when only one end or side of the car is that low.
    */
-  private clear(state: CarState): void {
-    const over = (i: number): number => Math.max(0, wheelAt(state, i, W.travel) - this.top[i >> 1]);
-    const fl = over(0), fr = over(1), rl = over(2), rr = over(3), { wheelbase, suspension: { front, rear } } = this.spec;
+  private settle(state: CarState): void {
+    const { wheelbase, suspension: { front, rear } } = this.spec, wide = (front.track + rear.track) / 2;
+    const [a, b, c, d] = [0, 1, 2, 3].map((i) => wheelAt(state, i, W.travel));
+    const roll = soft((LEAN.roll * (b - a + d - c)) / 2 / wide, LEAN.rollMost);
+    const dive = soft((LEAN.dive * (a + b - c - d)) / 2 / wheelbase, LEAN.diveMost);
+    const over = (i: number, travel: number): number => {
+      const [x, z] = this.spots[i];
+      return Math.max(0, travel - (x * roll - z * dive) - this.top[i >> 1]);
+    };
+    const fl = over(0, a), fr = over(1, b), rl = over(2, c), rr = over(3, d);
     for (const m of this.shell) {
       m.position.y = this.lift + (fl + fr + rl + rr) / 4;
-      m.rotation.set(-(fl + fr - rl - rr) / 2 / wheelbase, 0, (fl - fr + rl - rr) / (front.track + rear.track));
+      m.rotation.set(dive - (fl + fr - rl - rr) / 2 / wheelbase, 0, roll + (fl - fr + rl - rr) / 2 / wide);
     }
   }
 }
