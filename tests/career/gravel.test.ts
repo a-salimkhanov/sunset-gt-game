@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Autopilot } from '../../src/ai/autopilot';
 import { SpeedPlan } from '../../src/ai/plan';
 import { LEVELS, matching, quickGrid } from '../../src/career/arcade';
 import { Career } from '../../src/career/career';
@@ -79,6 +80,20 @@ describe('the gravel series', () => {
     for (const s of dirty) for (const r of s.rounds) for (const { spec } of gridOf(s, r, carById('piko'), dirt, 1).rivals) expect(spec.kit).toBe('gravel');
     // Which the limits do not see: they are about the car as it stands in the garage.
     for (const s of dirty) for (const c of fieldOf(s)) expect(c.kit).toBeUndefined();
+  });
+
+  it('can be won by a good driver in a factory car, because parts do next to nothing on gravel', () => {
+    const pace = (spec: CarSpec, skill: number): number => new SpeedPlan(dirt, spec, skill).lapTime;
+    for (const [id, models] of [['leaves', ['piko', 'tarn']], ['timber', ['vela', 'fjell', 'corvo', 'ostra']]] as const) {
+      const s = series(id);
+      for (const model of models) {
+        const car = dressed(carById(model), dirt.track.data);
+        for (const r of s.rounds) {
+          const laps = [1, 2, 3].flatMap((seed) => gridOf(s, r, car, dirt, seed).rivals).map((e) => (e.driver as Autopilot).plan.lapTime).sort((a, b) => a - b);
+          expect(pace(car, 0.87), `${model} in ${r.id}`).toBeLessThan(laps[laps.length >> 1] * 0.99);
+        }
+      }
+    }
   });
 
   it('the prize car comes in a colour nobody sells', () => {

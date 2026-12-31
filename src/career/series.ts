@@ -86,8 +86,9 @@ export const SERIES: readonly Series[] = [
   },
   {
     id: 'leaves', licence: 1, limits: { maxHp: 210 },
-    field: [{ model: 'piko' }, { model: 'nori', fitted: { engine: 3, turbo: 1, weight: 1 } }, { model: 'piko', fitted: { engine: 2, exhaust: 1 } }, { model: 'piko', fitted: { engine: 3, turbo: 1 } }, { model: 'tarn' }],
-    rounds: at('birch-hollow', rounds('leaves', [2, 4, 0.2, 5600], [2, 5, 0.4, 6600], [3, 5, 0.6, 9800])), bonus: 12000,
+    // Parts do little on gravel, so against a Tarn a Piko stays a Piko: there are enough other cars for it to race with.
+    field: [{ model: 'piko' }, { model: 'nori', fitted: { engine: 3, turbo: 1, weight: 1 } }, { model: 'piko', fitted: { engine: 2, exhaust: 1 } }, { model: 'piko', fitted: { engine: 3, turbo: 1 } }, { model: 'tarn' }, { model: 'piko', fitted: { weight: 2 } }, { model: 'nori', fitted: { engine: 3, turbo: 2, weight: 3 } }],
+    rounds: at('birch-hollow', rounds('leaves', [2, 4, 0.2, 3400], [2, 5, 0.3, 4000], [3, 5, 0.35, 5900])), bonus: 6500,
   },
   {
     id: 'turbo', licence: 2, limits: { turbo: true, maxHp: 380 },
@@ -119,7 +120,7 @@ export const SERIES: readonly Series[] = [
   {
     id: 'timber', licence: 2, limits: { minHp: 240, maxHp: 400 },
     field: [{ model: 'fjell' }, { model: 'vela', fitted: { engine: 1 } }, { model: 'corvo' }, { model: 'fjell', fitted: { engine: 2, suspension: 1 } }, { model: 'ostra', fitted: { diff: 1 } }],
-    rounds: at('birch-hollow', rounds('timber', [2, 5, 0.45, 10500], [3, 5, 0.65, 16500], [4, 5, 0.8, 23000])), bonus: 18000,
+    rounds: at('birch-hollow', rounds('timber', [2, 5, 0.25, 6300], [3, 5, 0.35, 9800], [4, 5, 0.45, 13900])), bonus: 11000,
     prizeCar: { model: 'fjell', paint: '#e9edf2' },
   },
   {

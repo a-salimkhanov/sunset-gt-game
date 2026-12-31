@@ -42,6 +42,9 @@ export class RacesScreen extends Screen {
   }
 
   override enter(): void {
+    const { car } = this.career;
+    // The kit has been bought and its button is gone: the race it was for is next, not the top of the list.
+    if (this.cursor === 'kit' && car?.fitted.gravel) this.cursor = this.next(this.series);
     this.front.app.showroom.pose({ x: 0.6, y: 0.04, dist: 14 });
     this.present();
   }
@@ -51,6 +54,15 @@ export class RacesScreen extends Screen {
     if (car) void this.front.app.showroom.show(this.career.spec(car));
   }
 
+  private get series(): Series {
+    return SERIES.find((s) => s.id === this.id)!;
+  }
+
+  /** Item of the first round not won yet. */
+  private next(series: Series): string {
+    return `round ${(series.rounds.find((r) => this.career.state.rounds[r.id]?.best !== 1) ?? series.rounds[0]).id}`;
+  }
+
   private look(id: string): void {
     if (id === this.id) return;
     this.id = id;
@@ -58,8 +70,7 @@ export class RacesScreen extends Screen {
   }
 
   render(): (Node | string)[] {
-    const { career } = this;
-    const series = SERIES.find((s) => s.id === this.id)!;
+    const { career, series } = this;
     const list = el('div.groups', {}, ...SERIES.map((s) => {
       const won = career.won(s);
       const open = career.canEnter(s, career.car);
@@ -74,7 +85,7 @@ export class RacesScreen extends Screen {
           focus: () => this.look(s.id),
           pick: () => {
             const { nav } = this.front;
-            const node = nav.find(`round ${s.rounds.find((r) => career.state.rounds[r.id]?.best !== 1)?.id ?? s.rounds[0].id}`) ?? nav.find('swap');
+            const node = nav.find(this.next(s)) ?? nav.find('swap');
             if (node) nav.to(node);
           },
         },
@@ -114,7 +125,7 @@ export class RacesScreen extends Screen {
       if (other)
         box.append(button('swap', `${T.races.swap}: ${carById(other.model).name}`, () => {
           career.drive(other.uid);
-          this.cursor = `round ${(series.rounds.find((r) => career.state.rounds[r.id]?.best !== 1) ?? series.rounds[0]).id}`;
+          this.cursor = this.next(series);
           this.present();
           this.refresh();
         }));
