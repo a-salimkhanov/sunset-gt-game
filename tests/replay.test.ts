@@ -4,7 +4,7 @@ import { S, makeCarState } from '../src/core/carstate';
 import { carById } from '../src/data/cars';
 import { trackById } from '../src/data/tracks';
 import { sightLine } from '../src/replay/cameraman';
-import { Director, Operator, Scout, kindOf, onTripod, scenesOf, spotsFor, type ShotKind } from '../src/replay/director';
+import { Director, Operator, Scout, kindOf, onTripod, runsOver, scenesOf, spotsFor, type ShotKind } from '../src/replay/director';
 import { ImpactLog, type Impact } from '../src/replay/impacts';
 import { PACES, Playback, SCRUB, TAP } from '../src/replay/playback';
 import { StateRecorder } from '../src/replay/recorder';
@@ -241,6 +241,45 @@ describe('director on a dirt track', () => {
         expect((spot.lateral > 0 ? f.barrierLeft : -f.barrierRight) - Math.abs(spot.lateral)).toBeLessThan(0.5);
         expect(dirt.wrap(spot.s - seg.from) / length(seg)).toBeGreaterThan(0.75);
       }
+  });
+
+  it('goes on to the next picture when a car is about to drive over the lens, and stays there', () => {
+    const d = new Director(dirt), seg = segments[5], s = seg.from + (seg.to - seg.from) * 0.7;
+    d.update(s, 2);
+    d.skip();
+    expect(d.update(s + 0.4, 2)).toMatchObject({ segment: segments[6], fresh: true });
+    d.skip();
+    let cuts = 0;
+    for (let at = s + 0.8; at < seg.to + 60; at += 0.7) if (d.update(at, 2).fresh || d.next(0).segment.index !== 6) cuts++;
+    expect(cuts).toBe(0);
+    // A jump back in time shows the old picture again.
+    d.cut();
+    expect(d.update(s, 2)).toMatchObject({ segment: seg, fresh: true });
+    // Across the line into the next lap.
+    const last = segments.at(-1)!;
+    d.cut();
+    d.update(last.to - 9, 0);
+    d.skip();
+    d.update(last.to - 8, 0);
+    expect(d.next(0)).toEqual({ segment: segments[0], kind: kindOf(segments[0], 1) });
+  });
+
+  it('knows a car that is about to drive over the lens from one that passes beside it', () => {
+    const spec = carById('vela'), state = makeCarState(), yaw = 0.8, v = 25;
+    const over = (ahead: number, left: number): boolean => {
+      const x = Math.sin(yaw) * ahead + Math.cos(yaw) * left, z = Math.cos(yaw) * ahead - Math.sin(yaw) * left;
+      return runsOver({ x, y: 0.45, z, s: 0, lateral: 0 }, state, spec);
+    };
+    state[S.qy] = Math.sin(yaw / 2);
+    state[S.qw] = Math.cos(yaw / 2);
+    state[S.y] = 0.5;
+    state[S.vx] = Math.sin(yaw) * v;
+    state[S.vz] = Math.cos(yaw) * v;
+    expect(over(0, 0)).toBe(true);
+    expect(over(4.3, 0.5)).toBe(true);
+    expect(over(7, 0)).toBe(false);
+    expect(over(2, 1.6)).toBe(false);
+    expect(over(-4.5, 0)).toBe(false);
   });
 
   it('never stands in the cloud behind the car', () => {

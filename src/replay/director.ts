@@ -1,4 +1,6 @@
 import { clamp, makeRng } from '../core/math';
+import { S, type CarState } from '../core/carstate';
+import type { CarSpec } from '../sim/spec';
 import { makeFrame, type Track } from '../track/track';
 
 /**
@@ -181,6 +183,19 @@ function lowSpots(track: Track, { scene }: Segment, outside: number): Spot[] {
   return out;
 }
 
+/** Whether a car is about to drive over a camera on the ground: the lens would show the inside of its body. */
+export function runsOver({ x, y, z }: Spot, state: CarState, { body, wheelbase, frontWeight }: CarSpec): boolean {
+  const dx = x - state[S.x], dy = y - state[S.y], dz = z - state[S.z];
+  if (Math.abs(dy) > 2 || dx * dx + dz * dz > 64) return false;
+  const qx = state[S.qx], qy = state[S.qy], qz = state[S.qz], qw = state[S.qw];
+  const fx = 2 * (qx * qz + qw * qy), fz = 1 - 2 * (qx * qx + qy * qy), flat = Math.hypot(fx, fz) || 1;
+  // Where the lens is from the middle of the body, along it and across, and how fast it comes nearer.
+  const along = (dx * fx + dz * fz) / flat - body.centerZ + wheelbase * (frontWeight - 0.5), across = (dx * fz - dz * fx) / flat;
+  const way = (state[S.vx] * fx + state[S.vz] * fz) / flat, slip = (state[S.vx] * fz - state[S.vz] * fx) / flat, soon = 0.08;
+  const near = (at: number, v: number, half: number): boolean => Math.min(Math.abs(at), Math.abs(at - v * soon)) < half || at * (at - v * soon) < 0;
+  return near(along, way, body.length / 2 + 0.5) && near(across, slip, body.width / 2 + 0.35);
+}
+
 /** Points of the segment the camera should be able to see, at roof height. */
 function targets(track: Track, seg: Segment): { x: number; y: number; z: number }[] {
   // Between birches a gap of ten metres is a long one.
@@ -296,6 +311,9 @@ export class Director {
   readonly segments: Segment[];
   private current = -1;
   private lap = 0;
+  /** The running shot began before the car reached its part of the road. */
+  private early = false;
+  private skipped = false;
 
   constructor(private readonly track: Track) {
     this.segments = cutLap(track);
@@ -304,6 +322,15 @@ export class Director {
   /** Forget the running shot, e.g. after a jump in time. */
   cut(): void {
     this.current = -1;
+    this.early = this.skipped = false;
+  }
+
+  /** Ends the running shot ahead of time: the next one starts with the next update. */
+  skip(): void {
+    if (this.current < 0 || this.early) return;
+    this.lap += this.current + 1 === this.segments.length ? 1 : 0;
+    this.current = (this.current + 1) % this.segments.length;
+    this.early = this.skipped = true;
   }
 
   at(s: number): number {
@@ -323,16 +350,19 @@ export class Director {
    */
   update(s: number, lap: number): { segment: Segment; kind: ShotKind; fresh: boolean } {
     const { segments, track } = this;
-    let fresh = false;
+    let fresh = this.skipped;
+    this.skipped = false;
     if (this.current < 0) {
       this.current = this.at(s);
       this.lap = lap;
       fresh = true;
     } else {
       const seg = segments[this.current], into = track.delta(seg.from, s), len = seg.to - seg.from;
-      if (into > len || into < -12) {
+      if (into >= 0) this.early = false;
+      if (into > len || into < (this.early ? -200 : -12)) {
         this.current = this.at(s);
         this.lap = lap;
+        this.early = false;
         fresh = true;
       }
     }

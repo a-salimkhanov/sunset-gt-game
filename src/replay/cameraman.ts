@@ -5,13 +5,15 @@ import { clamp, wrapAngle } from '../core/math';
 import type { CarSpec } from '../sim/spec';
 import { BOARD } from '../render/world/barriers';
 import { makeGroundSample } from '../sim/types';
-import { Director, ON_BOARD, Operator, SEEN, Scout, onTripod, type Segment, type Sees, type ShotKind, type Spot } from './director';
+import { Director, ON_BOARD, Operator, SEEN, Scout, onTripod, runsOver, type Segment, type Sees, type ShotKind, type Spot } from './director';
 
 export const MODES = ['tv', 'board', 'chase'] as const;
 export type Mode = (typeof MODES)[number];
 
 /** Sight lines drawn per frame while the next shots are prepared, and at once after a jump. */
 const SCOUT_PER_FRAME = 1, SCOUT_AT_ONCE = 12;
+/** On a dirt road the next picture comes this long after the car has left a camera that lies still, s. */
+const EMPTY = 1;
 
 const car = new Vector3(), vel = new Vector3(), q = new Quaternion(), v = new Vector3(), w = new Vector3(), up = new Vector3(0, 1, 0), m = new Matrix4(), e = new Euler(0, 0, 0, 'YXZ');
 
@@ -27,6 +29,8 @@ export class Cameraman {
   private segment: Segment;
   /** Where the tripod of the running shot stands. */
   private place: Spot | null = null;
+  /** How long a camera that does not turn after the car has been looking at an empty road, s. */
+  private empty = 0;
   private heading = 0;
   private side = 1;
   private readonly near: number;
@@ -68,9 +72,12 @@ export class Cameraman {
   plan(lap: number, hasty = false): void {
     const { ctx, director, scout, ground } = this, { state } = ctx.focus;
     ctx.track.sample(state[S.x], state[S.z], this.stale ? NaN : ground.s, ground);
+    const { place } = this;
+    if (place && this.segment.loose && (this.empty > EMPTY || ctx.session.participants.some((p) => runsOver(place, p.state, p.car.spec)))) director.skip();
     const { segment, kind, fresh } = director.update(ground.s, lap);
     if (fresh || this.stale) {
       this.stale = false;
+      this.empty = 0;
       this.segment = segment;
       this.kind = this.mode === 'board' ? ON_BOARD[(segment.index >> 1) % ON_BOARD.length] : kind;
       this.operator.cut();
@@ -139,6 +146,8 @@ export class Cameraman {
         const turn = clamp(wrapAngle(Math.atan2(car.x - spot.x, car.z - spot.z) - base), -0.3, 0.3);
         const d = Math.hypot(p.x - spot.x, p.z - spot.z);
         operator.update(Math.sin(base + turn) * d, p.y + 1.1 - spot.y, Math.cos(base + turn) * d, d * 0.66, dt);
+        const wide = Math.atan(Math.tan((operator.fov * Math.PI) / 360) * camera.aspect), off = Math.abs(wrapAngle(Math.atan2(car.x - spot.x, car.z - spot.z) - operator.yaw));
+        this.empty = off > wide && ctx.track.delta(spot.s, this.ground.s) > 0 ? this.empty + dt : 0;
       } else {
         // Aim a little ahead, which takes back the lag of the operator.
         v.copy(car).addScaledVector(vel, 0.07).sub(camera.position);
