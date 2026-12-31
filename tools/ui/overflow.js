@@ -8,12 +8,13 @@
  *   await ui.check();                            // all screens; or ui.check('races') for the names that start so
  *   await ui.show('results/win', 'az');          // puts one screen on the page, to look at
  *   await ui.sheet('results/win');               // the same screen in all languages, side by side
+ *   await ui.open(844, 390, true);               // as a phone; upright (390, 844, true) only 'phone/turn' says something
  *
  * It plays with its own career and quick race, so use an address without a save you care for: 127.0.0.1 and
  * localhost keep separate ones.
  */
 const LANGS = ['ru', 'en', 'az', 'tr'];
-let frame, win, gt, mod, size;
+let frame, win, gt, mod, size, phone;
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const until = async (test, what, limit = 40000) => {
@@ -24,24 +25,37 @@ const until = async (test, what, limit = 40000) => {
   }
 };
 
-export async function open(w, h) {
+/** The page of the game, told before its own scripts run that it has fingers and no mouse. */
+async function asPhone() {
+  const page = await (await fetch('/')).text();
+  const lie = `<script>{
+    const real = matchMedia.bind(window);
+    window.matchMedia = (q) => (q === '(hover: none) and (pointer: coarse)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : real(q));
+  }</script>`;
+  return page.replace(/<head[^>]*>/, (head) => head + lie);
+}
+
+export async function open(w, h, touch = false) {
   frame?.remove();
   size = [w, h];
+  phone = touch;
   document.body.replaceChildren();
   document.body.style.cssText = 'margin:0;overflow:hidden;background:#000';
   frame = document.createElement('iframe');
   frame.style.cssText = `border:0;width:${w}px;height:${h}px;transform-origin:0 0;transform:scale(${Math.min(1, innerWidth / w, innerHeight / h)})`;
-  frame.src = '/';
+  if (touch) frame.srcdoc = await asPhone();
+  else frame.src = '/';
   document.body.append(frame);
   await until(() => frame.contentWindow.__gt?.app.front.open, 'the title screen');
   win = frame.contentWindow;
   gt = win.__gt;
   gt.app.paused = true;
+  if (touch !== win.document.documentElement.classList.contains('touch')) throw new Error('The game has not taken this for a phone');
   const load = (path) => win.eval(`import('/src/${path}.ts')`);
-  const names = { i18n: 'i18n/index', title: 'ui/screens/title', quick: 'ui/screens/quick', settings: 'ui/screens/settings', town: 'ui/screens/town', market: 'ui/screens/market', dealer: 'ui/screens/dealer', garage: 'ui/screens/garage', workshop: 'ui/screens/workshop', races: 'ui/screens/races', school: 'ui/screens/school', overlays: 'ui/screens/overlays', drive: 'ui/drive', kit: 'ui/kit', dom: 'ui/dom', series: 'career/series', licences: 'career/licences', tune: 'career/tune', cars: 'data/cars/index', tracks: 'data/tracks/index' };
+  const names = { i18n: 'i18n/index', keys: 'input/keys', hints: 'input/hints', title: 'ui/screens/title', quick: 'ui/screens/quick', settings: 'ui/screens/settings', town: 'ui/screens/town', market: 'ui/screens/market', dealer: 'ui/screens/dealer', garage: 'ui/screens/garage', workshop: 'ui/screens/workshop', races: 'ui/screens/races', school: 'ui/screens/school', overlays: 'ui/screens/overlays', drive: 'ui/drive', kit: 'ui/kit', dom: 'ui/dom', series: 'career/series', licences: 'career/licences', tune: 'career/tune', cars: 'data/cars/index', tracks: 'data/tracks/index' };
   mod = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([k, p]) => [k, await load(p)])));
   await win.document.fonts.ready;
-  return `${w}x${h} ${gt.info()}`;
+  return `${w}x${h}${touch ? ' phone' : ''} ${gt.info()}`;
 }
 
 // -------------------------------------------------------------------- what is on the screens
@@ -79,6 +93,18 @@ const drive = (model) => {
   c.state.current = c.state.cars.find((x) => x.model === model).uid;
 };
 const T = () => mod.i18n.T;
+const longest = (all) => all.reduce((a, b) => (width(a) > width(b) ? a : b));
+/** What the game says to whoever does not drive: names of keys, or the screen of a phone. */
+const advice = () => (phone ? [...Object.values(T().touch.drive), T().touch.stuck] : [mod.hints.hints.drive(), mod.hints.hints.stuck()]);
+/** The buttons of a phone. The loop of the game shows them, and it does not run here. */
+const buttons = (driving, replay = false) => gt.app.touchBar?.update(driving, replay);
+/** Keys with the longest names there are, where they hurt most. */
+const longKeys = () => {
+  const { keys } = mod.keys;
+  keys.reset();
+  const names = { steerLeft: 'Backspace', steerRight: 'NumpadEnter', throttle: 'Space', brake: 'NumpadDecimal', handbrake: 'NumpadSubtract', camera: 'NumpadAdd', reset: 'PageDown', restart: 'NumpadMultiply', shiftUp: 'Insert', shiftDown: 'Delete', replay: 'PageUp' };
+  for (const [bind, code] of Object.entries(names)) keys.set(bind, code);
+};
 const press = (key) => {
   const { nav } = gt.app.front;
   const node = nav.find(key);
@@ -89,6 +115,7 @@ const press = (key) => {
 const menu = (...screens) => {
   const { app } = gt;
   if (app.ctx) app.leave();
+  buttons(false);
   app.front.reset(new mod.title.TitleScreen(app.front), ...screens);
   app.hud.root.hidden = true;
   app.front.root.hidden = false;
@@ -97,6 +124,7 @@ const menu = (...screens) => {
 const settle = () => {
   gt.app.front.root.hidden = false;
   gt.app.hud.root.hidden = true;
+  buttons(false);
 };
 
 async function race(track, model = 'ostra') {
@@ -158,20 +186,24 @@ function* scenes() {
   for (const t of mod.licences.allTests()) yield [`school/${t.id}`, () => { career({ licence: 1 }); menu(new mod.school.SchoolScreen(f(), t)); }];
   yield ['school/done', () => { career(); menu(new mod.school.SchoolScreen(f())); }];
   yield ['card/loading', () => overlay(() => [el('strong', {}, T().tracks['birch-hollow'][0]), el('span', {}, T().loading)]), redraw];
-  yield ['card/touch', () => overlay(() => [el('strong', {}, mod.i18n.TITLE), el('span', {}, T().gate.touch), el('button.gate', { type: 'button' }, T().gate.touchGo)]), redraw];
   yield ['card/broken', () => overlay(() => [el('strong', {}, mod.i18n.TITLE), el('span', {}, T().gate.broken)]), () => redraw()];
   // Notes in the title bar, the longest ones over the fullest bar.
   yield ['note/menu', () => { cover(null); career(); menu(new mod.workshop.WorkshopScreen(f())); }, () => {
     const t = T();
     const all = [t.noMoney(12340), t.garage.sellStuck, t.garage.sold(123400), t.market.bought, t.results.noReplay, t.settings.exportDone, t.settings.importBad, t.settings.importFailed, t.settings.languageFailed, t.settings.resetDone, t.town.needCar, t.races.tooStrong('Piko', 212), t.races.needLicence('S'), t.school.locked('A'), t.workshop.overhaulDone];
-    f().say(all.reduce((a, b) => (width(a) > width(b) ? a : b)));
+    if (phone) all.push(t.touch.noTilt);
+    f().say(longest(all));
   }];
 
-  yield ['hud/free', async () => { await gt.start('vela', true, 'amber-pass'); gt.run(2400); f().root.hidden = true; }, () => { gt.app.hud.say([T().gearboxManual, T().gearboxAuto, T().tcOn, T().hud.keys, T().hud.stuck, T().newBest].reduce((a, b) => (width(a) > width(b) ? a : b))); gt.app.hud.update(gt.app.ctx.focus, 0); }];
-  const onGrid = async () => { await race('neon-bay'); gt.run(1500); };
+  yield ['hud/free', async () => { await gt.start('vela', true, 'amber-pass'); gt.run(2400); f().root.hidden = true; }, () => { buttons(true); gt.app.hud.say(longest([mod.hints.hints.gearboxManual(), T().gearboxAuto, T().tcOn, ...advice(), T().newBest])); gt.app.hud.update(gt.app.ctx.focus, 0); }];
+  // The second the lights are on: they, the hint and the buttons of a phone share the top of the screen.
+  const say = (text) => { buttons(true); gt.app.hud.say(text(), 9); gt.app.hud.update(gt.app.ctx.focus, 0); };
+  yield ['hud/grid', async () => { await race('neon-bay'); gt.run(120); }, () => say(() => longest(advice().slice(0, 2)))];
+  if (phone) for (const by of ['finger', 'tilt']) yield [`hud/phone-${by}`, () => {}, () => say(() => T().touch.drive[by])];
+  const underway = async () => { await race('neon-bay'); gt.run(1500); };
   // Asked for alone, without the scenes before it, a group needs its own race.
-  const racing = async () => { if (!gt.app.ctx?.session.race) await onGrid(); };
-  yield ['hud/race', onGrid, () => { gt.app.change({ automatic: false, tractionControl: 1 }); gt.app.hud.say(T().hud.keys, 9); gt.app.hud.update(gt.app.ctx.focus, 0); }];
+  const racing = async () => { if (!gt.app.ctx?.session.race) await underway(); };
+  yield ['hud/race', underway, () => { gt.app.change({ automatic: false, tractionControl: 1 }); say(() => longest(advice())); }];
   yield ['pause/quick', async () => { await racing(); f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().quick.change)); settle(); }];
   yield ['pause/race', () => { f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().pause.leave, () => T().pause.note)); settle(); }];
   yield ['pause/test', () => { f().reset(new mod.overlays.PauseScreen(f(), { again() {}, leave() {} }, () => T().pause.leaveTest)); settle(); }];
@@ -181,6 +213,7 @@ function* scenes() {
   yield ['results/win', () => { career(); f().reset(new mod.overlays.ResultsScreen(f(), job, outcome(1, { repeat: true, pay: { place: 1, prize: 12300, bonus: 16000, car: { model: 'rook' } } }))); settle(); }];
   yield ['results/none', () => { f().reset(new mod.overlays.ResultsScreen(f(), job, outcome(5, { pay: { place: 5, prize: 0, bonus: 0, car: null } }))); settle(); }];
   yield ['replay/play', async () => { await racing(); f().reset(); gt.key('KeyP', true); gt.app.devices.poll(); gt.key('KeyP', false); if (!gt.app.ctx.playback) gt.app.send('replay'); gt.app.frame(0.016); }, () => gt.app.frame(0.016)];
+  yield ['replay/long', () => {}, () => { gt.app.frame(0.016); win.document.querySelector('.replay header b').textContent = longest(mod.cars.CARS.map((c) => `${c.maker} ${c.name}`)); }];
   yield ['replay/slow', () => { gt.app.send('back'); }, () => gt.app.frame(0)];
   yield ['test/ready', async () => { career({ licence: 1 }); gt.app.leave(); const t = mod.licences.allTests().find((x) => x.id === 'a2'); await new mod.drive.TestDrive(f(), t).begin(); gt.app.paused = true; f().root.hidden = true; }, () => { gt.app.hud.showTest(gt.app.front.module.job.run, 0, mod.licences.medalTimes('a2')); }];
   for (const t of mod.licences.allTests()) yield [`test/${t.id}`, () => { const { hud } = gt.app; hud.root.hidden = false; hud.test(gt.app.front.module.job.run, () => `S-5. ${T().school.tests[t.id][0]}`, mod.licences.medalTimes(t.id)); }, () => gt.app.hud.showTest(gt.app.front.module.job.run, 0, mod.licences.medalTimes(t.id))];
@@ -192,6 +225,28 @@ function* scenes() {
     f().reset(new mod.overlays.TestResultScreen(f(), { following: t, again() {}, leave() {}, next() {} }, t, time ?? times[2] - 0.01, fail, out));
     settle();
   }];
+
+  // Every text with a key in it, with long names. The computer only: a phone hides them.
+  if (!phone) {
+    yield ['keys/settings', () => { longKeys(); career(); menu(new mod.settings.SettingsScreen(f())); }];
+    // The widest name beside each of the labels.
+    yield ['keys/widest', () => {}, () => win.document.querySelectorAll('.binds kbd').forEach((k) => (k.textContent = 'Num Enter'))];
+    yield ['keys/wait', () => { f().top.refresh(); press('key-reset'); clickItem('key-reset'); }];
+    yield ['keys/taken', () => { f().back(); }, () => f().say(longest(['Enter', 'Num Enter'].map(T().settings.keyTaken)))];
+    yield ['keys/swapped', () => {}, () => {
+      const { binds, keySwapped } = T().settings, [a, b] = Object.values(binds).sort((x, y) => width(y) - width(x));
+      f().say(keySwapped(a, 'Num Enter', b, 'Backspace'));
+    }];
+    yield ['keys/quick', () => { const q = new mod.quick.QuickScreen(f()); menu(q); q.change({ race: true }); }];
+    yield ['keys/school', () => { career({ licence: 1 }); menu(new mod.school.SchoolScreen(f())); }];
+    yield ['keys/hud', async () => { await race('neon-bay'); gt.run(1500); }, () => { gt.app.hud.say(longest([...advice(), mod.hints.hints.gearboxManual()]), 9); gt.app.hud.update(gt.app.ctx.focus, 0); }];
+    yield ['keys/replay', () => { f().reset(); gt.app.send('replay'); gt.app.frame(0.016); }, () => gt.app.frame(0.016)];
+    yield ['keys/reset', () => { mod.keys.keys.reset(); menu(new mod.settings.SettingsScreen(f())); }, () => f().say(longest([T().settings.keysResetDone, T().settings.keysAlready]))];
+  } else {
+    yield ['phone/tilt', () => { career(); gt.app.settings.steerBy = 'tilt'; menu(new mod.settings.SettingsScreen(f())); }];
+    yield ['phone/finger', () => { gt.app.settings.steerBy = 'finger'; f().top.refresh(); }];
+    yield ['phone/turn', () => {}];
+  }
 }
 
 const el = (...a) => mod.dom.el(...a);
@@ -215,16 +270,20 @@ const path = (n) => {
   return `${n.parentElement ? `${own(n.parentElement)} > ` : ''}${own(n)}`;
 };
 
+/** What a phone held upright shows instead of the game. */
+const upright = () => [...win.document.querySelectorAll('.turn')].find((n) => shown(n) && n.getBoundingClientRect().width) ?? null;
+
 /** Every piece of text on show, with the box of each of its lines. */
 function pieces() {
   const { document } = win, out = [];
+  const turn = upright();
   // Only what the player can read now: the page below a dialog is measured on its own.
   const top = gt.app.front.open && !gt.app.front.root.hidden ? gt.app.front.top.root : null;
   const walker = document.createTreeWalker(document.body, 4);
   while (walker.nextNode()) {
     const text = walker.currentNode, node = text.parentElement;
     if (!text.data.trim() || !node || node.closest('script,style,svg') || !shown(node)) continue;
-    if (card ? !card.contains(node) : top && node.closest('.screen') && !top.contains(node)) continue;
+    if (turn ? !turn.contains(node) : card ? !card.contains(node) : top && node.closest('.screen') && !top.contains(node)) continue;
     const range = document.createRange();
     range.selectNodeContents(text);
     const lines = [], list = node.closest('.rows, .sliders'), view = list?.getBoundingClientRect();
@@ -274,8 +333,8 @@ function measure() {
     if (hit) say('OVER', a, ` over "${b.text.slice(0, 40)}"`);
   }
   // Sheets, signs and panels that touch each other.
-  const boxes = [...document.querySelectorAll('.sheet, .data, .sign, .nameplate, .card, .cards, .ticket, .hud > .times, .hud > .race, .hud > .test, .hud > .map, .hud > .cluster, .hud > .aim, .hud > .message.on, .lamps, .readout, .hints > *, .replay header, .replay footer, .replay .note')]
-    .filter((n) => shown(n) && n.getBoundingClientRect().width && (!card || card.contains(n)) && !(gt.app.front.open && !gt.app.front.root.hidden && !gt.app.front.top.root.contains(n)));
+  const boxes = [...document.querySelectorAll('.sheet, .data, .sign, .nameplate, .card, .cards, .ticket, .hud > .times, .hud > .race, .hud > .test, .hud > .map, .hud > .cluster, .hud > .aim, .hud > .message.on, .lamps, .readout, .hints > *, .replay header, .replay footer, .replay .note, .touchbar button, .binds, .binds-foot > *')]
+    .filter((n) => !upright() && shown(n) && n.getBoundingClientRect().width && (!card || card.contains(n)) && !(gt.app.front.open && !gt.app.front.root.hidden && !gt.app.front.top.root.contains(n)));
   for (let i = 0; i < boxes.length; i++) for (let k = i + 1; k < boxes.length; k++) {
     const [a, b] = [boxes[i], boxes[k]];
     if (a.contains(b) || b.contains(a)) continue;
@@ -285,7 +344,7 @@ function measure() {
   }
   // Lists that need a scroll bar, and sheets whose end is cut off.
   const scrolls = [...document.querySelectorAll('.rows, .sliders, .groups, .stages, .sheet, .data, .screen')]
-    .filter((n) => shown(n) && (!card || card.contains(n)) && n.scrollHeight > n.clientHeight + 2 && (!gt.app.front.open || gt.app.front.top.root.contains(n)));
+    .filter((n) => !upright() && shown(n) && (!card || card.contains(n)) && n.scrollHeight > n.clientHeight + 2 && (!gt.app.front.open || gt.app.front.top.root.contains(n)));
   for (const n of scrolls) found.push(`${/auto|scroll/.test(win.getComputedStyle(n).overflowY) ? 'SCROLLS' : 'TOO TALL'} [${path(n)}] ${n.scrollHeight - n.clientHeight}`);
   return { found, all };
 }
@@ -300,6 +359,7 @@ const RUNNING = /^(p|dd)$/;
 export async function check(only = '') {
   const out = [], seen = new Set();
   let n = 0;
+  mod.keys.keys.reset();
   for (const [name, setup, again] of scenes()) {
     const wanted = name.startsWith(only);
     // Later screens are built on earlier ones of the same group.
@@ -345,9 +405,10 @@ const picture = () => {
 
 /** One screen in one language, to look at. */
 export async function show(name, l) {
+  mod.keys.keys.reset();
   for (const [key, setup, again] of scenes()) {
     if (key.split('/')[0] !== name.split('/')[0]) continue;
-    if (key !== name && !/^(town|market|dealer|workshop|hud|pause|results|replay|test)/.test(key)) continue;
+    if (key !== name && !/^(town|market|dealer|workshop|hud|pause|results|replay|test|keys|phone)/.test(key)) continue;
     cover(null);
     await setup();
     if (key !== name) continue;

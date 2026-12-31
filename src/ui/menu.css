@@ -587,7 +587,7 @@
   /* 1366 x 650 in a browser: the list of keys has to end above the footer. */
   @media (max-height: 700px) {
     .settings .choice {
-      padding-block: 0.36em 0.41em;
+      padding-block: 0.2em 0.25em;
     }
   }
 

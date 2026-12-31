@@ -32,7 +32,7 @@ export const en: Texts = {
     steer: 'Steering',
     by: { finger: 'finger on the screen', tilt: 'tilting the phone' },
     noTilt: 'The phone won’t say how it’s held. The finger keeps the wheel',
-    drive: { finger: 'Slide a finger: sideways steers, down brakes. The gas is on its own', tilt: 'The phone is the wheel. A finger on the screen brakes. The gas is on its own' },
+    drive: { finger: 'Slide sideways to steer, down to brake. The gas is automatic', tilt: 'The phone is the wheel. Touch the screen to brake. The gas is automatic' },
     stuck: '↺ puts you back on the track',
   },
   layout: { FWD: 'Front-wheel drive', RWD: 'Rear-wheel drive', AWD: 'All-wheel drive' },
