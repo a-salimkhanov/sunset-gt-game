@@ -22,7 +22,7 @@ const SAMPLES: Record<string, (t: Texts) => string[]> = {
   'market.wear': (t) => [t.market.wear(58, 64)],
   'market.extra': (t) => [t.market.extra([[t.workshop.slots.tires, t.workshop.stages.tires[0]], [t.workshop.slots.exhaust, t.workshop.stages.exhaust[1]]])],
   'market.buyFor': (t) => [t.market.buyFor(12300)],
-  'market.ask': (t) => [t.market.ask('Piko, 1994')],
+  'market.ask': (t) => [t.market.ask('Piko', 1994), t.market.ask('Tessaro Tarn')],
   'market.deal': (t) => [t.market.deal(9000, 1000)],
   'workshop.overhaulNow': (t) => [t.workshop.overhaulNow(6)],
   'workshop.values.spring': (t) => [t.workshop.values.spring('32')],

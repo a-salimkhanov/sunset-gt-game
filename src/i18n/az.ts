@@ -184,7 +184,7 @@ export const az: Texts = {
     extra: (parts) => `Artıq quraşdırılıb: ${parts.map(([part, stage]) => `${part.toLocaleLowerCase('az')}, «${stage}»`).join(', ')}.`,
     buy: 'Al',
     buyFor: (price) => `Al: ${number(price)}`,
-    ask: (name) => `${name} alınsın?`,
+    ask: (name, year) => `${name}${year ? `, ${year}` : ''} alınsın?`,
     deal: (price, left) => `Qiyməti ${money(price)} Səndə ${money(left)} qalacaq.`,
     bought: 'Açarlar səndədir!',
     note: 'Elanlar hər yarış günü dəyişir',

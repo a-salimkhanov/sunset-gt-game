@@ -189,7 +189,7 @@ export const en: Texts = {
     extra: (parts) => `Already fitted: ${parts.map(([part, stage]) => `${part.toLowerCase()} “${stage}”`).join(', ')}.`,
     buy: 'Buy',
     buyFor: (price) => `Buy for ${number(price)}`,
-    ask: (name) => `Buy the ${name}?`,
+    ask: (name, year) => `Buy the ${year ? `${year} ` : ''}${name}?`,
     deal: (price, left) => `The price is ${money(price)}. You’ll have ${money(left)} left.`,
     bought: 'The keys are yours!',
     note: 'The ads change with every race day',

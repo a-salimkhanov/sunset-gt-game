@@ -57,7 +57,7 @@ export class MarketScreen extends Screen {
     if (left < 0) return front.say(T.noMoney(-left));
     const { name } = carById(l.model);
     front.ask(() => ({
-      title: T.market.ask(`${name}, ${l.year}`), text: T.market.deal(l.price, left), yes: T.market.buy, no: T.cancel,
+      title: T.market.ask(name, l.year), text: T.market.deal(l.price, left), yes: T.market.buy, no: T.cancel,
       onYes: () => {
         if (!career.buyUsed(l)) return;
         front.say(T.market.bought);

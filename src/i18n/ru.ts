@@ -189,7 +189,7 @@ export const ru: Texts = {
     extra: (parts) => `Уже установлено: ${parts.map(([part, stage]) => `${part.toLowerCase()}, «${stage}»`).join(', ')}.`,
     buy: 'Купить',
     buyFor: (price) => `Купить за ${number(price)}`,
-    ask: (name) => `Купить ${name}?`,
+    ask: (name, year) => `Купить ${name}${year ? `, ${year}` : ''}?`,
     deal: (price, left) => `Цена ${money(price)} Останется ${money(left)}`,
     bought: 'Ключи твои!',
     note: 'Объявления меняются с каждым гоночным днём',

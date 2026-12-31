@@ -172,7 +172,8 @@ export interface Texts extends Numbers {
     extra(parts: readonly Pair[]): string;
     buy: string;
     buyFor(price: number): string;
-    ask(name: string): string;
+    /** With the year for a used car, without it for a new one. */
+    ask(name: string, year?: number): string;
     deal(price: number, left: number): string;
     bought: string;
     note: string;

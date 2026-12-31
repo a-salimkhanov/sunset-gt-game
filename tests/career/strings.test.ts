@@ -75,7 +75,7 @@ describe('Numbers', () => {
     expect(show(en)).toEqual(['12,300 cr', '1,234,567', '3.25', '980 km', '4.3 km', '80 m', '45%']);
     expect(show(ru)).toEqual(['12 300 кр.', '1 234 567', '3,25', '980 км', '4,3 км', '80 м', '45 %']);
     expect(show(az)).toEqual(['12 300 kr.', '1 234 567', '3,25', '980 km', '4,3 km', '80 m', '45%']);
-    expect(show(tr)).toEqual(['12.300 kr.', '1.234.567', '3,25', '980 km', '4,3 km', '80 m', '%45']);
+    expect(show(tr)).toEqual(['12.300 kredi', '1.234.567', '3,25', '980 km', '4,3 km', '80 m', '%45']);
   });
 
   it('are in Russian what they were before there were other languages', () => {
@@ -99,8 +99,8 @@ describe('Numbers', () => {
   });
 
   it('end a sentence once', () => {
-    for (const t of [ru, az, tr]) expect(stop(t.money(5))).toBe(t.money(5));
-    expect(stop(en.money(5))).toBe(`${en.money(5)}.`);
+    for (const t of [ru, az]) expect(stop(t.money(5))).toBe(t.money(5));
+    for (const t of [en, tr]) expect(stop(t.money(5))).toBe(`${t.money(5)}.`);
     expect(stop('Мотор как новый')).toBe('Мотор как новый.');
   });
 });
