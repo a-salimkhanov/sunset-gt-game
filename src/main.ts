@@ -2,6 +2,7 @@ import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
 import '@fontsource-variable/sofia-sans-extra-condensed/wght-italic.css';
 import './ui/style.css';
 import './ui/menu.css';
+import './ui/touch.css';
 import { App } from './app/app';
 import { installHook } from './debug/hook';
 import { el } from './ui/dom';
@@ -28,9 +29,5 @@ function start(): void {
   }, 30);
 }
 
-// A phone would load the whole city only to find that it has no keys to drive with.
-if (matchMedia('(hover: none) and (pointer: coarse)').matches && !navigator.getGamepads().some(Boolean)) {
-  const go = el('button.gate', { type: 'button' }, T.gate.touchGo);
-  go.addEventListener('click', start);
-  card(el('span', {}, T.gate.touch), go);
-} else start();
+// A phone drives with its screen.
+start();
