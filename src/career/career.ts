@@ -63,6 +63,12 @@ export class Career {
     return !car.fitted.gravel && trackById(round.track ?? HOME_TRACK).road === 'gravel';
   }
 
+  /** Another car of the garage that may enter the series, best one that needs no kit bought for it. */
+  otherFor(series: Series, but: OwnedCar | null): OwnedCar | null {
+    const able = this.state.cars.filter((c) => c !== but && this.canEnter(series, c));
+    return able.find((c) => !series.rounds.some((r) => this.lacksKit(c, r))) ?? able[0] ?? null;
+  }
+
   hasTurbo(car: OwnedCar): boolean {
     return hasTurbo(car.model, car.fitted);
   }

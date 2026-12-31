@@ -390,6 +390,7 @@ export const T = {
     fails: (name: string): string => `${name} не проходит`,
     tooStrong: (name: string, hp: number): string => `${name} не проходит: ${hp} л.с. Сними деталь в мастерской`,
     swap: 'Сесть в подходящую',
+    swapKit: 'Сесть в машину с комплектом',
     swapNone: 'В гараже нет подходящей машины',
     needLicence: (l: string): string => `Нужна лицензия ${l}`,
   },

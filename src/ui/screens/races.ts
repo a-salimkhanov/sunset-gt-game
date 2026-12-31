@@ -1,4 +1,5 @@
 import type { Career } from '../../career/career';
+import type { OwnedCar } from '../../career/state';
 import { SERIES, prizeFor, type LimitKey, type Limits, type Series } from '../../career/series';
 import { horsepower, partPrice } from '../../career/tune';
 import { carById } from '../../data/cars';
@@ -120,16 +121,18 @@ export class RacesScreen extends Screen {
       el('p.field', {}, T.races.field([...new Set(series.field.map((f) => carById(f.model).name))].join(', '))),
       el(`p.${licensed && fits && !lacks ? 'fine' : 'warn'}` as 'p', {}, !licensed ? T.races.needLicence(T.licences[series.licence - 1]) : fits ? verdict : fails));
 
+    const other = licensed ? career.otherFor(series, car) : null;
+    const swap = (label: string, to: OwnedCar): HTMLElement =>
+      button('swap', `${label}: ${carById(to.model).name}`, () => {
+        career.drive(to.uid);
+        this.cursor = this.next(series);
+        this.present();
+        this.refresh();
+      }, lacks ? 'plain' : '');
+    if (lacks && other && !series.rounds.some((r) => career.lacksKit(other, r))) box.append(swap(T.races.swapKit, other));
     if (lacks) box.append(button('kit', T.races.kitBuy(partPrice(car!.model, 'gravel', 1)), () => front.go(new WorkshopScreen(front, 'gravel')), 'plain'));
     if (licensed && !fits) {
-      const other = career.state.cars.find((c) => career.canEnter(series, c));
-      if (other)
-        box.append(button('swap', `${T.races.swap}: ${carById(other.model).name}`, () => {
-          career.drive(other.uid);
-          this.cursor = this.next(series);
-          this.present();
-          this.refresh();
-        }));
+      if (other) box.append(swap(T.races.swap, other));
       else if (!overtuned) box.append(el('p', {}, T.races.swapNone));
     }
     series.rounds.forEach((round, i) => {

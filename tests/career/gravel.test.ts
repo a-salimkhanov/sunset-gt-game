@@ -5,6 +5,7 @@ import { LEVELS, matching, quickGrid } from '../../src/career/arcade';
 import { Career } from '../../src/career/career';
 import { paintsOf } from '../../src/career/catalog';
 import { sellPrice } from '../../src/career/market';
+import { LICENCES } from '../../src/career/licences';
 import { SERIES, fieldOf, gridOf } from '../../src/career/series';
 import { newCareer, restore } from '../../src/career/state';
 import { dressed, partPrice, stagesOf, tune } from '../../src/career/tune';
@@ -26,6 +27,19 @@ const garage = (model: string, credits = 20_000): Career => {
 
 describe('the gravel kit in the career', () => {
   const [round] = series('leaves').rounds, [paved] = series('sunday').rounds;
+
+  it('sends the player to the car that has it, not to the first one that may start', () => {
+    const c = garage('tarn'), [bare] = c.state.cars, leaves = series('leaves');
+    c.state.credits = 1e6;
+    const piko = c.buyNew('piko', carById('piko').paint)!, vela = c.buyNew('vela', carById('vela').paint)!;
+    for (const t of LICENCES[0]) c.state.tests[t.id] = { time: 1, medal: 1 };
+    expect(c.canEnter(leaves, vela)).toBe(false);
+    expect(c.otherFor(leaves, vela)).toBe(bare);
+    c.buyPart(piko.uid, 'gravel', 1);
+    expect(c.otherFor(leaves, vela)).toBe(piko);
+    expect(c.otherFor(leaves, bare)).toBe(piko);
+    expect(c.otherFor(leaves, piko)).toBe(bare);
+  });
 
   it('is bought once and goes on by itself for a round on dirt, and only there', () => {
     const c = garage('piko'), car = c.car!, before = c.spec(car);
