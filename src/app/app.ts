@@ -428,9 +428,10 @@ export class App {
       this.views[i].apply(p.state);
       this.views[i].setLight(this.world.lightAt(s), this.world.sunAt(p.state[S.x], p.state[S.y] + 0.4, p.state[S.z], s));
     });
-    this.rig.update(focus.state, focus.car.spec, dt, this.track.data.road === 'gravel');
+    const raced = ctx.playback ? now.dt : dt;
+    this.rig.update(focus.state, focus.car.spec, dt, this.track.data.road === 'gravel', raced);
     this.focus.set(focus.state[S.x], focus.state[S.y], focus.state[S.z]);
-    this.world.update(this.focus, this.camera, dt, ctx.playback ? now.dt : dt);
+    this.world.update(this.focus, this.camera, dt, raced);
     for (const m of this.modules) m.onFrame?.(ctx, dt);
     this.hud.update(focus, dt);
     this.post.render(this.scene, this.camera);

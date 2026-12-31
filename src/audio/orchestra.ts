@@ -62,7 +62,7 @@ export class Orchestra {
   /** One frame of the game. `mix` is null until the browser allows sound. */
   frame(ctx: SessionContext, dt: number, mix: Mixdown | null, now: number): void {
     const { focus, camera, view, track, playback } = ctx, { participants } = ctx.session, { ears, ground, heard } = this;
-    participants.forEach((p, i) => this.cars[i].sound.update(p.state, dt));
+    participants.forEach((p, i) => this.cars[i].sound.update(p.state, dt, dt * Math.max(0, shown.pace)));
     if (!mix || !this.effects || this.gone) {
       // The countdown goes on in silence: sound switched on half a lap later must not start with it.
       this.count = left(ctx.session.race);
@@ -101,7 +101,8 @@ export class Orchestra {
         hear(ears, hit.x, hit.y, hit.z, 0, 0, 0, heard);
         const level = loud * heard.gain * (full ? 1 : 0.7), pitch = 0.92 + ((hit.time * 37) % 1) * 0.16;
         stage.hit('thud', level * 0.8, now, pitch, heard.pan);
-        if (hit.with === 'barrier') stage.hit('rail', level * 0.5, now, pitch, heard.pan);
+        // No steel along a dirt road.
+        if (hit.with === 'barrier' && !car.sound.dirt) stage.hit('rail', level * 0.5, now, pitch, heard.pan);
       }
       car.voice?.update(p.state, riding && full ? null : ears, inside, car.gate.scrape, shown.pace, now);
     });

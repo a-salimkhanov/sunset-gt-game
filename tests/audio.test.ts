@@ -244,6 +244,25 @@ describe('mix of a car', () => {
     expect(run(0.8, fjell)).toHaveLength(0);
     // A car that came to the dirt track on road tyres lands as loudly as the others.
     expect(run(0.8, fjell, true)).toEqual(run(0.8));
+    // Air time is that of the race: a replay slowed down or held in mid-jump lands no louder.
+    const slow = (air: number, each: number, hold = 0): number => {
+      const c = new CarSound(kit, voiceOf(kit.model));
+      let land = 0;
+      const step = (up: boolean, raced: number): void => {
+        const s = state({ rpm: 5000, speed: 0 }, { surface: up ? -1 : Surface.Gravel });
+        s[S.vy] = up ? -1 : 0;
+        c.update(s, 1 / 60, raced);
+        land = Math.max(land, c.land);
+      };
+      step(false, 0);
+      for (let t = 0; t < air - 1e-6; t += each) step(true, each);
+      for (let i = 0; i < hold; i++) step(true, 0);
+      step(false, each);
+      return land;
+    };
+    expect(slow(0.4, 1 / 240)).toBeCloseTo(slow(0.4, 1 / 60), 6);
+    expect(slow(0.4, 1 / 60, 180)).toBe(slow(0.4, 1 / 60));
+    expect(slow(0.05, 1 / 240, 60)).toBe(0);
     const m = new CarSound(kit, voiceOf(kit.model));
     let knocks = 0;
     for (let i = 0; i < 90; i++) {

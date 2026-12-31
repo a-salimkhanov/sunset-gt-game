@@ -5,6 +5,7 @@ import { S, W } from '../src/core/carstate';
 import { carById } from '../src/data/cars';
 import { trackById } from '../src/data/tracks';
 import { createFx } from '../src/fx';
+import type { Impact } from '../src/replay/impacts';
 import { CLOUDS, Dust, type Cloud } from '../src/fx/dust';
 import { paintDust } from '../src/fx/dust-sheet';
 import { Daylight } from '../src/fx/daylight';
@@ -102,7 +103,7 @@ describe('ruts on one line', () => {
 });
 
 /** Runs the effects on a car that is said to drive, slide and stand where we want. */
-function show(trackId: string, s: number, { speed = 25, slide = 0, damp = 0, seconds = 1 } = {}): Record<'dust' | 'spray' | 'stones' | 'drops' | 'ruts' | 'rubber', number> & { names: string[] } {
+function show(trackId: string, s: number, { speed = 25, slide = 0, damp = 0, seconds = 1, hit = null as Impact['with'] | null } = {}): Record<'dust' | 'spray' | 'stones' | 'drops' | 'ruts' | 'rubber' | 'sparks', number> & { names: string[] } {
   const track = new Track(trackById(trackId)), sim = new World(track), spec = gravelKit(carById('fjell')), car = sim.addCar(spec), p = { x: 0, y: 0, z: 0 }, ground = makeGroundSample();
   const scene = new Scene(), group = new Group();
   group.add(new DirectionalLight('#fff', 2), new HemisphereLight('#fff', '#888', 1));
@@ -133,6 +134,7 @@ function show(trackId: string, s: number, { speed = 25, slide = 0, damp = 0, sec
     }
     camera.position.set(p.x - Math.sin(yaw) * 6, p.y + 2, p.z - Math.cos(yaw) * 6);
     now.dt = 1 / 60;
+    now.impacts = hit ? [{ time: 0, car: 0, x: p.x, y: p.y + 0.5, z: p.z, speed: 9, with: hit }] : [];
     fx.onFrame?.(ctx, 1 / 60);
   }
   const alive = (name: string, pick: (a: InstancedBufferAttribute, look: InstancedBufferAttribute | null, i: number) => boolean): number => {
@@ -147,7 +149,7 @@ function show(trackId: string, s: number, { speed = 25, slide = 0, damp = 0, sec
   const out = {
     // Water falls back at once, dust hangs in the air: its clouds live for more than a second.
     dust: alive('dust', (m, _, i) => m.getW(i) > 1), spray: alive('dust', (m, _, i) => m.getW(i) < 1), stones: alive('stones', (_, l, i) => l!.getX(i) > 0), drops: alive('stones', (_, l, i) => l!.getX(i) < 0),
-    ruts: drawn('ruts'), rubber: drawn('skids'), names: scene.children.map((c) => c.name),
+    ruts: drawn('ruts'), rubber: drawn('skids'), sparks: scene.getObjectByName('sparks')?.visible ? 1 : 0, names: scene.children.map((c) => c.name),
   };
   fx.onSessionEnd?.(ctx);
   expect(scene.children).toHaveLength(0);
@@ -179,6 +181,11 @@ describe('a car on the dirt track', () => {
   it('raises nothing on the planks of the bridge, not even in a slide', () => {
     const { from } = trackById('birch-hollow').planks![0], on = show('birch-hollow', from + 2, { speed: 20, slide: 0.9 });
     expect(on.dust + on.spray + on.stones + on.drops + on.rubber).toBe(0);
+  });
+  it('strikes sparks from another car, but not from straw, earth or wood', () => {
+    expect(show('birch-hollow', 500, { hit: 'barrier' }).sparks).toBe(0);
+    expect(show('birch-hollow', 500, { hit: 'car' }).sparks).toBe(1);
+    expect(show('amber-pass', 500, { hit: 'barrier' }).sparks).toBe(1);
   });
   it('is not there at all on an asphalt track', () => {
     const { names, dust, stones } = show('amber-pass', 500, { slide: 0.5 });

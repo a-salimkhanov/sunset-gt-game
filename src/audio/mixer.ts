@@ -78,7 +78,7 @@ export class CarSound {
   }
 
   /** Jumps, landings and springs that hit their stops. */
-  private leaps(state: CarState, dt: number): void {
+  private leaps(state: CarState, dt: number, raced: number): void {
     const { front, rear } = this.spec.suspension;
     let grounded = 0, blow = 0;
     for (let i = 0; i < 4; i++) {
@@ -91,7 +91,7 @@ export class CarSound {
     this.sinceBump += dt;
     this.land = this.bump = 0;
     if (!grounded) {
-      this.air += dt;
+      this.air += raced;
       this.sink = -state[S.vy];
       return;
     }
@@ -103,7 +103,8 @@ export class CarSound {
     }
   }
 
-  update(state: CarState, dt: number): void {
+  /** `raced`: seconds of the race in this frame, fewer than `dt` in slow motion and none on hold. */
+  update(state: CarState, dt: number, raced = dt): void {
     const { spec, voice } = this, { engine } = spec;
     const v = Math.abs(state[S.speed]);
     if (Math.hypot(state[S.x] - this.x, state[S.z] - this.z) > 3 + v * dt * 4) this.cut();
@@ -183,7 +184,7 @@ export class CarSound {
       this.lugs = Math.sqrt(hard) * saturate((v - 2) / 24) * 0.34;
       this.lugsRate = clamp(v / LUG_SPEED, 0.2, 2.6);
     }
-    if (this.dirt) this.leaps(state, dt);
+    if (this.dirt) this.leaps(state, dt, raced);
     // Loose stones drown the hum of the road, and so do boards.
     ground -= (loose + wood) * 0.6;
     this.road = ground * Math.pow(saturate(v / 55), 1.3) * 0.32;

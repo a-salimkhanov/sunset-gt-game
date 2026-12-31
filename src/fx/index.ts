@@ -60,7 +60,8 @@ class Effects {
       this.wheels(i, state, p.car.spec, marks, near ? (p === ctx.focus ? 1 : 0.5) : 0, dt, p.car.ground.s);
       if (this.gravel) this.loose(this.gravel, i, state, p.car.spec, dt, p.car.ground.s, replay);
     });
-    for (const hit of now.impacts) if (hit.with !== 'ground') this.splinter(hit.x, hit.y, hit.z, hit.speed, ctx.session.participants[hit.car].state);
+    // Straw, earth and wood stand along a dirt road: only metal throws sparks.
+    for (const hit of now.impacts) if (hit.with === 'car' || (hit.with === 'barrier' && !this.gravel)) this.splinter(hit.x, hit.y, hit.z, hit.speed, ctx.session.participants[hit.car].state);
   }
 
   private wheels(car: number, state: Float32Array, spec: Parameters<typeof footOf>[1], marks: Skids, share: number, dt: number, s: number): void {

@@ -57,6 +57,25 @@ describe('camera on gravel', () => {
     expect(span(ride(fjell, 300, 32, () => Surface.Gravel, undefined, 'chase', true).slice(60))).toBeGreaterThan(0.006);
   });
 
+  it('stands still with a replay on hold, and trembles slower in slow motion', () => {
+    const y = (raced: number): number[] => {
+      const camera = new PerspectiveCamera(), rig = new CameraRig(camera), s: CarState = makeCarState(), out: number[] = [];
+      s[S.qw] = 1;
+      s[S.speed] = s[S.vz] = 30;
+      for (let w = 0; w < 4; w++) s[S.wheel + w * S.wheelStride + W.surface] = Surface.Gravel;
+      for (let i = 0; i < 60; i++) rig.update(s, kit, DT, true);
+      for (let i = 0; i < 60; i++) {
+        rig.update(s, kit, DT, true, raced);
+        out.push(camera.position.y);
+      }
+      return out;
+    };
+    const way = (x: number[]): number => x.slice(1).reduce((sum, v, i) => sum + Math.abs(v - x[i]), 0);
+    expect(way(y(0))).toBeLessThan(1e-9);
+    expect(way(y(DT / 4))).toBeLessThan(way(y(DT)) * 0.5);
+    expect(way(y(DT / 4))).toBeGreaterThan(0.001);
+  });
+
   it('is the camera of old on every other track', () => {
     const jump = (i: number): number => (i > 60 && i < 90 ? Math.sin(((i - 60) / 30) * Math.PI) : 0);
     expect(ride(fjell, 150, 30, (i) => (jump(i) ? -1 : Surface.Gravel), jump)).toEqual(ride(fjell, 150, 30, () => Surface.Asphalt, jump));
