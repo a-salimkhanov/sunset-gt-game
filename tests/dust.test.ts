@@ -9,6 +9,7 @@ import { CLOUDS, Dust, type Cloud } from '../src/fx/dust';
 import { paintDust } from '../src/fx/dust-sheet';
 import { Daylight } from '../src/fx/daylight';
 import { gravelDust, markOf, rutOf, rutWidth, smokeRate, splashRate, sprayRate, stoneRate } from '../src/fx/emit';
+import { Worn } from '../src/fx/ruts';
 import { gravelKit } from '../src/sim/gravel';
 import { Surface, makeGroundSample } from '../src/sim/types';
 import { World } from '../src/sim/world';
@@ -67,6 +68,37 @@ it('knows how much dust stands between two points', () => {
   for (let i = 0; i < 200; i++) dust.update(1 / 60, 0);
   expect(dust.thickness(0, 1, 0, 0, 1, 20)).toBe(0);
   dust.dispose();
+});
+
+describe('ruts on one line', () => {
+  /** Twelve wheels brake along the same 30 m, one after the other. Returns what each dug halfway and the pieces made. */
+  const field = (worn: Worn, lateral = (_: number): number => 0, made = 0): number[] =>
+    Array.from({ length: 12 }, (_, w) => {
+      let mid = 0;
+      for (let s = 100; s < 130; s += 0.4) {
+        const d = worn.dig(w, s, lateral(w), 0.8, made++ / 3);
+        if (s < 115) mid = d;
+      }
+      return mid;
+    });
+  const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
+
+  it('dig less and less, so that a field leaves a deep rut and not a black groove with white edges', () => {
+    const dug = field(new Worn(3800, 12));
+    expect(dug[0]).toBeCloseTo(0.8);
+    for (let i = 1; i < dug.length; i++) expect(dug[i]).toBeLessThanOrEqual(dug[i - 1]);
+    expect(dug[11]).toBeGreaterThan(0.05);
+    // At full depth it would be 9.6.
+    expect(sum(dug)).toBeLessThan(2.6);
+  });
+  it('stay fresh next to each other, and where the old ones are gone', () => {
+    expect(sum(field(new Worn(3800, 12), (w) => w * 0.7 - 4))).toBeCloseTo(9.6);
+    const worn = new Worn(3800, 12, 500);
+    field(worn);
+    expect(field(worn, undefined, 3 * 900)[0]).toBeCloseTo(0.8);
+    worn.clear();
+    expect(field(worn, undefined, 3 * 1100)[0]).toBeCloseTo(0.8);
+  });
 });
 
 /** Runs the effects on a car that is said to drive, slide and stand where we want. */

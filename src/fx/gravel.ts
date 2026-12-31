@@ -6,7 +6,7 @@ import { Surface, type GroundSample } from '../sim/types';
 import { Daylight } from './daylight';
 import { Dust, type Cloud } from './dust';
 import { Tap, dustRate, gravelDust, rutOf, rutWidth, splashRate, sprayRate, stoneRate } from './emit';
-import { RUTS, rutMaterial } from './ruts';
+import { RUTS, Worn, rutMaterial } from './ruts';
 import { Skids } from './skids';
 import { DUST, EARTH, SPRAY } from './soil';
 import { Stones } from './stones';
@@ -44,6 +44,7 @@ export class GravelRoad {
   private readonly material = rutMaterial();
   private readonly live = new Skids(this.material, RUTS.pieces, RUTS.step);
   private readonly shown = new Skids(this.material, RUTS.pieces, RUTS.step);
+  private readonly dug: { live: Worn; shown: Worn };
   private readonly taps: { dust: Tap; stones: Tap; drops: Tap; spray: Tap }[];
   /** Dust in the tread of every wheel, 0..1. */
   private readonly tread: Float32Array;
@@ -57,6 +58,7 @@ export class GravelRoad {
     const wheels = ctx.session.participants.length * 4;
     this.taps = Array.from({ length: wheels }, () => ({ dust: new Tap(), stones: new Tap(), drops: new Tap(), spray: new Tap() }));
     this.tread = new Float32Array(wheels);
+    this.dug = { live: new Worn(ctx.track.length, wheels), shown: new Worn(ctx.track.length, wheels) };
     ctx.scene.add(...this.meshes);
   }
 
@@ -70,6 +72,7 @@ export class GravelRoad {
       this.dust.clear();
       this.stones.clear();
       this.shown.clear();
+      this.dug.shown.clear();
       this.live.lift();
       this.tread.fill(0);
     }
@@ -109,8 +112,10 @@ export class GravelRoad {
 
     // The rear wheels run over the ruts of the front ones; only a slide leaves four.
     const deep = loose ? rutOf(slide, surface) : print * 0.42, alone = !front || slide > 0.25;
-    if (deep > 0.04 && alone && distance < FAR) marks.draw(key, x, ground.height, z, ground.normal, spec.wheel.width * (loose ? rutWidth(slide, skew) * 1.15 : 0.9), deep, !loose);
-    else marks.draw(key, 0, 0, 0, ground.normal, 0, 0, false);
+    if (deep > 0.04 && alone && distance < FAR) {
+      const dug = (replay ? this.dug.shown : this.dug.live).dig(key, ground.s, ground.lateral, deep, marks.made);
+      marks.draw(key, x, ground.height, z, ground.normal, spec.wheel.width * (loose ? rutWidth(slide, skew) * 1.15 : 0.9), dug, !loose);
+    } else marks.draw(key, 0, 0, 0, ground.normal, 0, 0, false);
 
     if (dt <= 0 || distance > FAR || surface < 0) return;
     const share = distance < NEAR ? 1 : distance < 200 ? 0.55 : 0.3, large = distance < NEAR ? 1 : distance < 200 ? 1.3 : 1.7;

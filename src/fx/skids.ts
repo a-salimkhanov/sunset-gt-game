@@ -37,8 +37,10 @@ export class Skids {
   private readonly tone: BufferAttribute;
   private readonly trails = new Map<number, Trail>();
   private next = 0;
-  /** Pieces ever written; the draw range grows until the ring is full. */
+  /** Pieces on the road; the draw range grows until the ring is full. */
   used = 0;
+  /** Pieces begun since the start, the ones written over included. */
+  made = 0;
 
   constructor(material: ShaderMaterial, private readonly pieces = PIECES, private readonly step = STEP) {
     const g = new BufferGeometry();
@@ -88,6 +90,7 @@ export class Skids {
       t.piece = this.next;
       this.next = (this.next + 1) % this.pieces;
       this.used = Math.min(this.used + 1, this.pieces);
+      this.made++;
       this.mesh.geometry.setDrawRange(0, this.used * 6);
     }
     this.write(t.piece, t.from, end, kind);
