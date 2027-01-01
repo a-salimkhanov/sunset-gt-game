@@ -6,3 +6,5 @@ dist/
 __pycache__/
 .dev.vars*
 .wrangler/
+# Your own deploy settings: npm run deploy -- -c wrangler.mine.jsonc
+wrangler.*.jsonc

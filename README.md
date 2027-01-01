@@ -2,63 +2,98 @@
 
 # Sunset GT
 
-Браузерная 3D-гонка в духе автосимуляторов конца 90-х: восемь вымышленных машин и три трассы: горный
-«Янтарный перевал» на закате, ночная «Неоновая бухта» после дождя и гравийный «Берёзовый лог» осенним утром. В быстром заезде любая машина сразу выходит на
-старт: гонка с соперниками по силам или свободная трасса. В карьере на старте 10 000 кредитов: подержанная машина с
-рынка, гонки, тюнинг, лицензии и мечта за полмиллиона.
+[По-русски](README.ru.md)
+
+A 3D racing game for the browser in the spirit of the driving games of the late nineties. Eight made-up cars, three
+tracks: Amber Pass, a mountain road at sunset; Neon Bay, a city at night after the rain; Birch Hollow, gravel through
+autumn woods. In a quick race any car goes straight to the grid. In the career you start with 10,000 credits and a used
+car, and there are races, tuning, licences and a dream for half a million.
+
+![Amber Pass, Neon Bay and Birch Hollow](assets/screens.jpg)
+
+It is written in TypeScript with [three.js](https://threejs.org). The physics, the sound and the music are made in code,
+and the car models come from Blender scripts in this repository. It speaks English, Russian, Azerbaijani and Turkish,
+and it runs on phones.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
 npm install
 npm run dev        # http://localhost:5180
 ```
 
-Клавиши можно поменять в «Настройках»: Enter на строке, потом новая клавиша. «Клавиши по умолчанию» возвращает эти:
-
-| Клавиша | Геймпад | Действие |
+| Key | Gamepad | What it does |
 |---|---|---|
-| WASD или стрелки | левый стик, RT, LT | руль, газ, тормоз и задний ход |
-| Пробел | RB | ручник |
-| C | Y | камера сзади или с капота |
-| R | Back | вернуть на трассу |
-| Backspace | | на старт |
-| G | | автомат или ручная коробка |
-| E, Q | B, X | передача выше, ниже |
-| T | | антипробуксовка |
-| P | | повтор |
-| M, Shift+M | | звук, только музыка |
-| F | | современная картинка или «1999» |
-| Esc | Start | меню, в гонке и испытании пауза |
+| WASD or arrows | left stick, RT, LT | steering, gas, brake and reverse |
+| Space | RB | handbrake |
+| C | Y | camera behind the car or on the bonnet |
+| R | Back | back on the track |
+| Backspace | | back to the start |
+| G | | automatic or manual gearbox |
+| E, Q | B, X | gear up, gear down |
+| T | | traction control |
+| P | | replay |
+| M, Shift+M | | sound, music only |
+| F | | modern picture or "1999" |
+| Esc | Start | menu, and pause on the road |
 
-Перевернулся? Отпусти всё: через пару секунд машина сама перекатится на колёса там, где лежит. R ставит её на дорогу сразу.
+You can change the keys in Settings. On a phone, hold it on its side and turn it like a steering wheel; gas and brake are
+pedals on the screen. Your progress is saved in the browser, and Settings can write it to a file and read it back.
 
-На гравии едут боком. Клавиша руля говорит, куда повернуть, а колёса, контрруль и часть газа в заносе берёт на себя игра:
-держи газ и руль в поворот, отпустишь руль, и машина выпрямится. Гравийный комплект (зубастые шины, длинные мягкие пружины)
-в быстром заезде стоит у всех бесплатно. В карьере его покупают в мастерской один раз, на гравийные гонки он надевается сам; без
-него на гравий пустят, но круг медленнее минимум на пять секунд. Гравийных серий две: «Первая грязь» с лицензией B и «Листопад» с A.
+## Make your own version
 
-На телефоне игра идёт на боку и во весь экран. Телефон там руль: поворачивай его, как руль, влево и вправо. Газ и тормоз —
-педали на экране: тормоз под левым большим пальцем, газ под правым. В настройках руль можно отдать пальцу: тогда палец
-ведёт по экрану вбок. Пауза, камера и возврат на трассу — кнопки вверху экрана.
+You are welcome to: other roads, other cars, your own city, your own language.
 
-В меню: мышь, или стрелки, Enter и Esc, или стик, A и B. Карьера сохраняется в браузере сама. Сохранение живёт
-только на том адресе, где ты играешь: перенести его в другой браузер или на другой адрес можно файлом, в настройках.
-Там же карьеру можно стереть.
+1. Fork this repository and clone your fork.
+2. Run it, change it, and run `npm test` (a few minutes) and `npm run build` before you publish.
+3. Give your version its own name, so that nobody takes it for the original.
 
-В повторе: пробел (A) — пауза, влево и вправо — перемотка, вниз и вверх — медленнее и быстрее, C (Y) — камера, Q и E
-(X и B) — другая машина, P или Esc (Start) — обратно. Открывается он на ходу, на паузе и с экрана итогов.
+Where things are:
 
-Игра говорит по-английски, по-русски, по-азербайджански и по-турецки. Язык она берёт у браузера, выбрать другой можно в
-настройках, первой строкой.
+| Folder | What is in it |
+|---|---|
+| `src/data/cars`, `src/data/tracks` | the cars and the tracks |
+| `src/i18n` | the texts, one file for each language |
+| `src/career` | money, races, licences, tuning |
+| `src/sim`, `src/ai` | how the cars drive, and the rivals |
+| `src/track`, `src/render`, `src/audio` | the road with everything around it, the picture, the sound |
+| `tools/blender` | the scripts that build the car models (`npm run models`, needs Blender) |
 
-Если картинка идёт рывками, игра сама снижает чёткость. Выбрать её можно и вручную: «Настройки», «Чёткость».
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how it all fits together. It is in Russian; an AI assistant reads it
+well and can translate it for you.
 
-Бета живёт на https://sunset-gt.example.com под общим логином. `npm run deploy` собирает и выкладывает игру в Cloudflare,
-`npm run beta` запускает то же самое на своём компьютере. Логин лежит в секрете `BASIC_AUTH`, как его сменить, написано
-в [wrangler.jsonc](wrangler.jsonc).
+More commands: `npm run report` (figures for every car and a lap of the autopilot), `npm run medals` (medal times),
+`npm run economy` (the pace of the career), `npm run sound` (figures for the sounds).
 
-Другие команды: `npm test`, `npm run report` (цифры по машинам и круг автопилота), `npm run medals` (времена
-медалей), `npm run economy` (темп карьеры), `npm run build`, `npm run models` (пересборка машин в Blender),
-`npm run sound` (цифры по звукам). Устройство проекта описано в
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+## Put it online
+
+`npm run build` writes a plain website to `dist/`, and any host for static files will do.
+
+`npm run deploy` is one ready-made way: it publishes the game to your own Cloudflare account behind a shared login. Until
+you set the login, nobody gets in. Choose a name first; [wrangler.jsonc](wrangler.jsonc) says how.
+
+## Licence
+
+Copyright (C) 2026–2027 [Anar Salimkhanov](https://github.com/a-salimkhanov) and
+[Hasan Salimkhanov](https://github.com/hasanbaku7).
+
+Sunset GT is free software under the [GNU General Public License, version 3](LICENSE). In short, and the licence is what
+counts:
+
+- You may play it, change it and publish your own version, for money too.
+- If you publish a version, publish its source code under the same licence, and say that you changed it.
+- Keep the licence and the names of the authors above.
+- There is no warranty.
+
+Work by others:
+
+- The font Sofia Sans Extra Condensed, and the letter ə made from it in [src/ui/fonts](src/ui/fonts), are under the
+  [SIL Open Font License 1.1](src/ui/fonts/OFL.txt).
+- [three.js](https://github.com/mrdoob/three.js) is under the MIT licence, and
+  [Delaunator](https://github.com/mapbox/delaunator) under the ISC licence.
+
+The cars, their makers and the tracks are made up.
 
 Created in [T3 Code](https://t3.codes).

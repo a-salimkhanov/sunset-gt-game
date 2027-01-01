@@ -1,17 +1,19 @@
-// The beta at https://sunset-gt.example.com: the built game behind a shared login (worker/index.js).
+// One way to put the game online: your own Cloudflare account, behind a shared login (worker/index.js).
 //
-//   npm run deploy                        build and publish
-//   npx wrangler secret put BASIC_AUTH    change the login, "name:password"
-//   npm run beta                          the same Worker on this machine; the login is in .dev.vars
+//   1. Change "name" below. The address will be https://<name>.<your account>.workers.dev
+//   2. npm run deploy                        build and publish; the first time it asks you to log in
+//   3. npx wrangler secret put BASIC_AUTH    the login, "name:password"; without it nobody gets in
 //
-// The Worker has nothing in common with the company site on example.com except the domain.
+//   npm run beta                             the same Worker on this machine; the login is in .dev.vars
+//
+// For an address of your own add "routes": [{ "pattern": "game.example.com", "custom_domain": true }].
+// Settings that should stay out of git go into a copy: npm run deploy -- -c wrangler.mine.jsonc
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "sunset-gt",
+  "name": "my-racing-game",
   "main": "worker/index.js",
   "compatibility_date": "2026-05-01",
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" },
-  "routes": [{ "pattern": "sunset-gt.example.com", "custom_domain": true }],
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
 }
