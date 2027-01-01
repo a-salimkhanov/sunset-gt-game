@@ -30,7 +30,7 @@ async function asPhone() {
   const page = await (await fetch('/')).text();
   const lie = `<script>{
     const real = matchMedia.bind(window);
-    window.matchMedia = (q) => (q === '(hover: none) and (pointer: coarse)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : real(q));
+    window.matchMedia = (q) => (q === '(pointer: coarse)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : real(q));
   }</script>`;
   return page.replace(/<head[^>]*>/, (head) => head + lie);
 }
@@ -337,7 +337,7 @@ function measure() {
     if (hit) say('OVER', a, ` over "${b.text.slice(0, 40)}"`);
   }
   // Sheets, signs and panels that touch each other.
-  const boxes = [...document.querySelectorAll('.sheet, .data, .sign, .nameplate, .card, .cards, .ticket, .hud > .times, .hud > .race, .hud > .test, .hud > .map, .hud > .cluster, .hud > .aim, .hud > .message.on, .lamps, .readout, .hints > *, .replay header, .replay footer, .replay .note, .touchbar button, .binds, .binds-foot > *')]
+  const boxes = [...document.querySelectorAll('.sheet, .data, .sign, .nameplate, .card, .cards, .ticket, .hud > .times, .hud > .race, .hud > .test, .hud > .map, .hud > .cluster, .hud > .aim, .hud > .message.on, .lamps, .readout, .hints > *, .replay header, .replay footer, .replay .note, .touchbar button, .pedals button, .binds, .binds-foot > *')]
     .filter((n) => !upright() && shown(n) && n.getBoundingClientRect().width && (!card || card.contains(n)) && !(gt.app.front.open && !gt.app.front.root.hidden && !gt.app.front.top.root.contains(n)));
   for (let i = 0; i < boxes.length; i++) for (let k = i + 1; k < boxes.length; k++) {
     const [a, b] = [boxes[i], boxes[k]];

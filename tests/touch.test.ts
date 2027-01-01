@@ -175,6 +175,29 @@ describe('the game on a phone', () => {
     expect(wheel.tilting).toBe(true);
   });
 
+  it('lying flat on a table it is steered by the finger, and picked up it is the wheel again', () => {
+    const { devices, wheel, finger, turn } = phone();
+    devices.poll();
+    turn(0, 0);
+    expect(wheel).toMatchObject({ felt: true, tilting: false, by: 'tilt' });
+    finger('pointerdown', 400, 200);
+    finger('pointermove', 300, 200);
+    // The phone goes on telling that it lies flat.
+    turn(0, 0);
+    expect(devices.poll().steer).toBeGreaterThan(0.6);
+    finger('pointerup', 300, 200);
+    turn(20, -89.9);
+    expect(devices.poll().steer).toBeLessThan(-0.5);
+    turn(0, 0);
+    expect(devices.poll().steer).toBe(0);
+  });
+
+  it('knows a phone without the sense from one that lies flat', () => {
+    const { wheel, turn } = phone();
+    turn(null as unknown as number, null as unknown as number);
+    expect(wheel).toMatchObject({ felt: false, tilting: false });
+  });
+
   it('leaves a computer alone', () => {
     const { devices } = phone();
     devices.touch = null;

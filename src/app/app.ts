@@ -149,7 +149,9 @@ export class App {
           .requestFullscreen({ navigationUI: 'hide' })
           .then(() => (screen.orientation as { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
           .catch(() => {});
-      if (!asked && touch.by === 'tilt') void this.steerBy('tilt');
+      // Only a phone without the sense, or an owner who said no, gives the wheel to the finger for good. One that lies on
+      // a table steers by the finger until it is picked up.
+      if (!asked && touch.by === 'tilt') void touch.listen().then((ok) => ok || touch.felt || touch.by !== 'tilt' || this.steerBy('finger'));
       asked = true;
     });
   }

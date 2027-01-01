@@ -56,6 +56,8 @@ export class TouchWheel {
   private x0 = 0;
   private wheel: number | null = null;
   private listening = false;
+  /** The phone has the sense for it. It may still lie flat on a table, where no wheel can be read. */
+  felt = false;
 
   constructor(private readonly target: Window, road: HTMLElement) {
     road.addEventListener('pointerdown', (e) => {
@@ -121,9 +123,12 @@ export class TouchWheel {
     this.listening = true;
     this.target.addEventListener('deviceorientation', (e) => {
       const { beta, gamma } = e as DeviceOrientationEvent;
+      this.felt ||= beta !== null && gamma !== null;
       this.wheel = beta === null || gamma === null ? null : wheelAngle(beta, gamma, this.target.screen?.orientation?.angle ?? 0);
       if (this.by !== 'tilt') return;
-      this.steer = this.wheel === null ? 0 : tiltSteer(this.wheel);
+      if (this.wheel !== null) this.steer = tiltSteer(this.wheel);
+      // It has just been laid flat: the wheel goes straight, unless a finger holds it.
+      else if (this.finger === null) this.steer = 0;
       if (this.live && this.steer !== 0) this.used = true;
     });
   }
