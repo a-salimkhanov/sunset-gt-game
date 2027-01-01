@@ -1,33 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { Devices } from '../src/input/devices';
-import { TouchWheel, fingerDrive, tiltSteer, wheelAngle } from '../src/input/touch';
+import { STEER_BY, TouchWheel, fingerSteer, tiltSteer, wheelAngle } from '../src/input/touch';
 
 const DEG = 180 / Math.PI;
 
 describe('a finger on the screen of a phone', () => {
-  const W = 844, H = 390;
+  const W = 844;
 
   it('does nothing where it came down', () => {
-    expect(fingerDrive(0, 0, W, H).brake).toBe(0);
-    expect(fingerDrive(0, 0, W, H).steer).toBeCloseTo(0);
-    expect(fingerDrive(6, 10, W, H)).toMatchObject({ brake: 0 });
-    expect(Math.abs(fingerDrive(6, 10, W, H).steer)).toBe(0);
+    expect(fingerSteer(0, W)).toBe(0);
+    expect(fingerSteer(6, W)).toBe(0);
   });
 
   it('steers to the side it moves to, more the further it goes, and never past full lock', () => {
-    const left = fingerDrive(-60, 0, W, H).steer, more = fingerDrive(-100, 0, W, H).steer;
+    const left = fingerSteer(-60, W), more = fingerSteer(-100, W);
     expect(left).toBeGreaterThan(0.2);
     expect(more).toBeGreaterThan(left);
-    expect(fingerDrive(60, 0, W, H).steer).toBeCloseTo(-left);
-    expect(fingerDrive(-400, 0, W, H).steer).toBe(1);
-    expect(fingerDrive(400, 0, W, H).steer).toBe(-1);
-  });
-
-  it('brakes when it is pulled down, not when it is pushed up, and not by the little a steering thumb wanders', () => {
-    expect(fingerDrive(-80, 20, W, H).brake).toBe(0);
-    expect(fingerDrive(0, -150, W, H).brake).toBe(0);
-    expect(fingerDrive(0, 70, W, H).brake).toBeGreaterThan(0.3);
-    expect(fingerDrive(0, 200, W, H).brake).toBe(1);
+    expect(fingerSteer(60, W)).toBeCloseTo(-left);
+    expect(fingerSteer(-400, W)).toBe(1);
+    expect(fingerSteer(400, W)).toBe(-1);
   });
 });
 
@@ -73,58 +64,74 @@ describe('a phone held like a steering wheel', () => {
 });
 
 /** A phone: a window and a road that hand on what fingers do. */
-function phone(): { devices: Devices; wheel: TouchWheel; finger: (type: string, x: number, y: number, more?: object) => void } {
+function phone(): { devices: Devices; wheel: TouchWheel; finger: (type: string, x: number, y: number, more?: object) => void; turn: (beta: number, gamma: number) => void } {
   const on: Record<string, ((e: object) => void)[]> = {};
   const listen = (type: string, fn: (e: object) => void): void => void (on[type] ??= []).push(fn);
-  const target = { addEventListener: listen, innerWidth: 844, innerHeight: 390 } as unknown as Window;
+  const target = { addEventListener: listen, innerWidth: 844, innerHeight: 390, screen: { orientation: { angle: 90 } } } as unknown as Window;
   const devices = new Devices(target);
   const wheel = (devices.touch = new TouchWheel(target, { addEventListener: listen } as unknown as HTMLElement));
   (globalThis as { navigator?: object }).navigator ??= {};
-  return { devices, wheel, finger: (type, x, y, more = {}) => on[type]?.forEach((fn) => fn({ pointerId: 1, pointerType: 'touch', clientX: x, clientY: y, ...more })) };
+  return {
+    devices,
+    wheel,
+    finger: (type, x, y, more = {}) => on[type]?.forEach((fn) => fn({ pointerId: 1, pointerType: 'touch', clientX: x, clientY: y, ...more })),
+    // The phone says how it is held, as it does once somebody has asked it to.
+    turn: (beta, gamma) => {
+      if (!on.deviceorientation) (wheel as unknown as { hear: () => void }).hear();
+      on.deviceorientation.forEach((fn) => fn({ beta, gamma }));
+    },
+  };
 }
 
 describe('the game on a phone', () => {
-  it('waits for the first touch, then gives gas by itself', () => {
-    const { devices, finger } = phone();
+  it('gives no gas by itself: the car stands until the pedal goes down, and rolls on when it comes up', () => {
+    const { devices, wheel, finger } = phone();
     expect(devices.poll()).toMatchObject({ throttle: 0, steer: 0 });
     finger('pointerdown', 400, 200);
-    expect(devices.poll()).toMatchObject({ throttle: 1, brake: 0, digitalSteer: false });
-    finger('pointerup', 400, 200);
-    // The finger is gone and the car goes on.
-    expect(devices.poll()).toMatchObject({ throttle: 1 });
-    expect(devices.poll().steer).toBeCloseTo(0);
+    expect(devices.poll()).toMatchObject({ throttle: 0, brake: 0, digitalSteer: false });
+    wheel.pedal('gas', true);
+    expect(devices.poll()).toMatchObject({ throttle: 1, brake: 0 });
+    wheel.pedal('gas', false);
+    expect(devices.poll()).toMatchObject({ throttle: 0, brake: 0 });
   });
 
-  it('steers with the finger and lets go of the wheel with it', () => {
-    const { devices, finger } = phone();
+  it('brakes with the other pedal, and both may be down at once', () => {
+    const { devices, wheel } = phone();
     devices.poll();
+    wheel.pedal('brake', true);
+    expect(devices.poll()).toMatchObject({ throttle: 0, brake: 1, digitalPedals: true });
+    wheel.pedal('gas', true);
+    expect(devices.poll()).toMatchObject({ throttle: 1, brake: 1 });
+  });
+
+  it('steers with the finger while a thumb holds the gas, and lets go of the wheel with it', () => {
+    const { devices, wheel, finger } = phone();
+    wheel.by = 'finger';
+    devices.poll();
+    wheel.pedal('gas', true);
     finger('pointerdown', 400, 200);
     finger('pointermove', 300, 200);
     expect(devices.poll().steer).toBeGreaterThan(0.6);
     finger('pointermove', 520, 200);
     expect(devices.poll().steer).toBeLessThan(-0.6);
+    // Up and down is nothing: the brake is a pedal.
+    finger('pointermove', 400, 380);
+    expect(devices.poll()).toMatchObject({ steer: 0, brake: 0, throttle: 1 });
     finger('pointerup', 520, 200);
     expect(devices.poll().steer).toBe(0);
   });
 
-  it('brakes with the finger pulled down and gives no gas meanwhile: held at a stop, that is reverse', () => {
-    const { devices, finger } = phone();
-    devices.poll();
-    finger('pointerdown', 400, 150);
-    finger('pointermove', 400, 330);
-    expect(devices.poll()).toMatchObject({ throttle: 0, brake: 1, digitalPedals: false });
-  });
-
-  it('keeps the finger out of the menus, and waits for a touch again after them', () => {
+  it('keeps fingers out of the menus, and a pedal held when a menu opens is let go', () => {
     const { devices, wheel, finger } = phone();
     devices.poll();
-    finger('pointerdown', 400, 200);
+    wheel.pedal('gas', true);
     devices.menu = true;
     expect(devices.poll()).toMatchObject({ throttle: 0, steer: 0 });
-    finger('pointerup', 400, 200);
+    wheel.pedal('gas', true);
     finger('pointerdown', 400, 200);
     finger('pointermove', 300, 200);
     expect(wheel.steer).toBe(0);
+    expect(wheel.gas).toBe(0);
     finger('pointerup', 300, 200);
     devices.menu = false;
     expect(devices.poll()).toMatchObject({ throttle: 0 });
@@ -143,15 +150,29 @@ describe('the game on a phone', () => {
     expect(devices.poll().steer).toBeGreaterThan(0.6);
   });
 
-  it('with the phone as the wheel a finger is the brake, until the phone stops telling how it is held', () => {
+  it('is steered by the phone itself from the start; a phone that does not tell how it is held leaves the wheel to the finger', () => {
     const { devices, wheel, finger } = phone();
-    wheel.by = 'tilt';
+    expect(wheel.by).toBe('tilt');
+    expect(STEER_BY[0]).toBe('tilt');
     devices.poll();
-    // No word from the phone yet: the finger steers as ever.
     finger('pointerdown', 400, 200);
     finger('pointermove', 300, 200);
-    expect(devices.poll()).toMatchObject({ brake: 0 });
     expect(devices.poll().steer).toBeGreaterThan(0.6);
+  });
+
+  it('turned like a wheel it steers, and a finger on the road changes nothing', () => {
+    const { devices, wheel, finger, turn } = phone();
+    devices.poll();
+    turn(-20, -89.9);
+    expect(devices.poll().steer).toBeGreaterThan(0.5);
+    finger('pointerdown', 400, 200);
+    finger('pointermove', 600, 200);
+    expect(devices.poll().steer).toBeGreaterThan(0.5);
+    finger('pointerup', 600, 200);
+    expect(devices.poll().steer).toBeGreaterThan(0.5);
+    turn(20, -89.9);
+    expect(devices.poll().steer).toBeLessThan(-0.5);
+    expect(wheel.tilting).toBe(true);
   });
 
   it('leaves a computer alone', () => {

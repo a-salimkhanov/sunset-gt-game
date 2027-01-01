@@ -172,3 +172,52 @@
     }
   }
 }
+
+/* ------------------------------------------------- pedals */
+
+/*
+ * Brake under the left thumb, gas under the right, whatever the wheel is. They stand above the dials and the lap
+ * times, at the height where the thumbs of two hands that hold a phone on its side rest.
+ */
+.pedals button {
+  pointer-events: auto;
+  position: absolute;
+  /* The dial below is 14.5em of the HUD's letters high, and these letters are twice as big. */
+  bottom: calc(3vh + 7.9em);
+  width: 5.4em;
+  height: 5.8em;
+  padding: 0;
+  border: 2px solid #fff3df80;
+  border-radius: 0.9em;
+  background: #17121f8c;
+  color: var(--cream);
+  font: italic 800 2em/1 var(--font);
+  text-transform: uppercase;
+  touch-action: none;
+}
+
+/* A thumb misses by a little: the pedal hears a touch near it too. */
+.pedals button::after {
+  content: '';
+  position: absolute;
+  inset: -0.7em;
+}
+
+.pedals .gas {
+  right: max(2.4vw, env(safe-area-inset-right));
+  height: 7.2em;
+}
+
+.pedals .brake {
+  left: max(2.4vw, env(safe-area-inset-left));
+}
+
+.pedals .down {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+.pedals .brake.down {
+  background: #c8402c;
+  color: var(--cream);
+}

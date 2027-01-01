@@ -74,7 +74,7 @@ export class App {
   private views: CarView[] = [];
   private player: PlayerDriver | null = null;
   /** Buttons on the screen of a phone. */
-  private readonly touchBar = TOUCH ? new TouchBar((a) => this.devices.press(a)) : null;
+  private readonly touchBar = TOUCH ? new TouchBar((a) => this.devices.press(a), (which, down) => this.devices.touch?.pedal(which, down)) : null;
   private readonly focus = new Vector3();
   private last = 0;
   /** Stops the frame loop while the debug hook steps the game by hand. */
@@ -176,7 +176,7 @@ export class App {
     await Promise.all(CARS.map(loadCarModel));
     this.hud.root.hidden = true;
     this.ui.replaceChildren(this.hud.root, this.front.root);
-    if (this.touchBar) this.ui.append(this.touchBar.root, this.touchBar.turn);
+    if (this.touchBar) this.ui.append(this.touchBar.root, this.touchBar.pedals, this.touchBar.turn);
     this.front.reset(new TitleScreen(this.front));
     this.renderer.setAnimationLoop((now: number) => {
       const dt = this.last ? (now - this.last) / 1000 : 0;

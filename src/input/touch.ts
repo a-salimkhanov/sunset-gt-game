@@ -1,13 +1,15 @@
-/** A phone or a tablet: fingers, no mouse that hovers. */
-export const TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+/** A phone or a tablet: what points first is a finger. Not "nothing hovers": some phones say a mouse does. */
+export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 export type SteerBy = 'finger' | 'tilt';
-export const STEER_BY: readonly SteerBy[] = ['finger', 'tilt'];
+/** The first is what a new player gets. */
+export const STEER_BY: readonly SteerBy[] = ['tilt', 'finger'];
+export type Pedal = 'gas' | 'brake';
 
-/** The finger at this share of the screen's width from where it came down is full lock, and at this share of the height full brake. */
-const LOCK = 0.16, STOP = 0.3;
+/** The finger at this share of the screen's width from where it came down is full lock. */
+const LOCK = 0.16;
 /** Nothing happens this near to where the finger came down, as a share of the way to the full. */
-const REST = 0.08, BRAKE_REST = 0.22;
+const REST = 0.08;
 /** The phone turned this far is full lock, rad. Nobody holds it quite level: this little counts as straight. */
 const TILT_LOCK = 0.52, TILT_REST = 0.035;
 
@@ -15,10 +17,8 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 /** 0 inside the dead zone, 1 at the full, straight in between. */
 const past = (v: number, rest: number): number => Math.sign(v) * clamp((Math.abs(v) - rest) / (1 - rest), 0, 1);
 
-/** Where the finger is, relative to where it came down, in px, on a screen of this size: steer, + left, and brake. */
-export function fingerDrive(dx: number, dy: number, width: number, height: number): { steer: number; brake: number } {
-  return { steer: -past(dx / (width * LOCK), REST), brake: Math.max(0, past(dy / (height * STOP), BRAKE_REST)) };
-}
+/** How far to the side the finger is from where it came down, in px, on a screen this wide: steer, + left. */
+export const fingerSteer = (dx: number, width: number): number => -past(dx / (width * LOCK), REST) || 0;
 
 /**
  * How far the phone is turned like a steering wheel, rad, + to the left; null while it lies flat and has no up.
@@ -40,20 +40,20 @@ interface Ask {
 }
 
 /**
- * The screen as a steering wheel. One finger anywhere on the road: sideways steers, down brakes. With `by` set
- * to tilt the phone itself is the wheel and a finger on the road is the brake. The gas is the game's business.
+ * The phone as a steering wheel: it is turned like one, or, with `by` set to finger, one finger anywhere on the
+ * road steers by going sideways. Gas and brake are the two pedals drawn on the screen (`pedal`).
  */
 export class TouchWheel {
   steer = 0;
+  gas = 0;
   brake = 0;
   /** Set once a finger or a turn of the phone has driven: from then on the screen has the wheel. */
   used = false;
-  by: SteerBy = 'finger';
+  by: SteerBy = STEER_BY[0];
   /** False while menus are open: the finger belongs to them. */
   live = false;
   private finger: number | null = null;
   private x0 = 0;
-  private y0 = 0;
   private wheel: number | null = null;
   private listening = false;
 
@@ -62,7 +62,6 @@ export class TouchWheel {
       if (e.pointerType !== 'touch' || this.finger !== null || !this.live) return;
       this.finger = e.pointerId;
       this.x0 = e.clientX;
-      this.y0 = e.clientY;
       this.used = true;
       this.move(e);
     });
@@ -72,20 +71,31 @@ export class TouchWheel {
     };
     target.addEventListener('pointerup', lift);
     target.addEventListener('pointercancel', lift);
-    target.addEventListener('blur', () => this.release());
+    target.addEventListener('blur', () => this.drop());
   }
 
   private move(e: PointerEvent): void {
-    const { steer, brake } = fingerDrive(e.clientX - this.x0, e.clientY - this.y0, this.target.innerWidth, this.target.innerHeight);
-    // A phone that has stopped telling how it is held leaves the wheel to the finger.
-    if (this.tilting) this.brake = 1;
-    else [this.steer, this.brake] = [steer, brake];
+    // A phone that does not tell how it is held leaves the wheel to the finger.
+    if (!this.tilting) this.steer = fingerSteer(e.clientX - this.x0, this.target.innerWidth);
   }
 
+  /** A pedal on the screen goes down or comes up. */
+  pedal(which: Pedal, down: boolean): void {
+    if (down && !this.live) return;
+    this[which] = down ? 1 : 0;
+    if (down) this.used = true;
+  }
+
+  /** The finger leaves the wheel. */
   release(): void {
     this.finger = null;
-    this.brake = 0;
     if (!this.tilting) this.steer = 0;
+  }
+
+  /** Nobody touches anything any more: a menu has opened, or the page has lost the screen. */
+  drop(): void {
+    this.release();
+    this.gas = this.brake = 0;
   }
 
   /** True while the phone reports how it is held. */

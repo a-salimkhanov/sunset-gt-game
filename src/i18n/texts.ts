@@ -48,6 +48,9 @@ export interface Texts extends Numbers {
     steer: string;
     by: Readonly<Record<SteerBy, string>>;
     noTilt: string;
+    /** The two pedals on the screen. */
+    gas: string;
+    brake: string;
     /** On the road, for who has not driven yet. */
     drive: Readonly<Record<SteerBy, string>>;
     stuck: string;
