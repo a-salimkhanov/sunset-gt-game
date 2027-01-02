@@ -24,6 +24,10 @@ export interface MeAnswer {
   accounts: true;
   /** Null for a guest. */
   me: Me | null;
+  /** Tells one account from another, so that a browser knows whose save it has. Says nothing else. Null for a guest. */
+  account: string | null;
+  /** Of the save in the cloud, 0 when there is none: whoever has this one need not ask for it. */
+  revision: number;
 }
 
 export interface Me {
@@ -31,8 +35,22 @@ export interface Me {
   nickname: string | null;
 }
 
+/** PUT /api/me, answered with a `MeAnswer`. DELETE /api/me erases the account with everything it has (204). */
+export interface MePut {
+  nickname: string;
+}
+
+/**
+ * GET /api/auth/google leaves for Google in the same tab, and the game starts anew at one of these addresses.
+ * POST /api/auth/out ends the session of this browser (204).
+ */
+export const RETURNS = { in: '#signed-in', off: '#sign-in-off', failed: '#sign-in-failed' } as const;
+
 /** Every refusal carries one. The player reads the game's own words for it, never the server's. */
 export type Refusal = 'signed-out' | 'nickname-taken' | 'nickname-bad' | 'too-big' | 'bad' | 'too-often' | 'conflict';
+export interface RefusalAnswer {
+  refusal: Refusal;
+}
 
 // ------------------------------------------------------------------ the save
 
@@ -58,6 +76,9 @@ export interface SavePut {
 }
 
 // ------------------------------------------------------------------ the boards
+
+/** Rows of a board, the player's own apart. */
+export const BOARD_TOP = 10;
 
 /** One lap on a board: the best of a player with a stock car on a track. */
 export interface TimeRow {
@@ -88,7 +109,8 @@ export interface Board {
 
 /**
  * PUT /api/times/:track/:car with a ghost file (src/ghost/file.ts) as the body: the time is read from the file, so a lap
- * and its ghost never part. A slower lap than the one on the board changes nothing.
+ * and its ghost never part. A slower lap than the one on the board changes nothing. Who has no nickname yet is refused with
+ * 'nickname-bad'.
  */
 export interface TimeAnswer {
   better: boolean;

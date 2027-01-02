@@ -17,6 +17,7 @@
     "sound": "node tools/sound.mjs",
     "medals": "node tools/medals.mjs",
     "economy": "node tools/economy.mjs",
+    "pace": "node tools/pace.mjs",
     "models": "bash tools/blender/build.sh"
   },
   "dependencies": {

@@ -1,0 +1,5 @@
+{
+  "amber-pass": { "nori": 122.4, "piko": 115.4, "tarn": 111.8, "vela": 108.6, "fjell": 106.7, "corvo": 105.3, "ostra": 107.1, "rook": 89.6 },
+  "neon-bay": { "nori": 114.8, "piko": 107.8, "tarn": 104.2, "vela": 100.1, "fjell": 98.8, "corvo": 97.0, "ostra": 98.6, "rook": 83.6 },
+  "birch-hollow": { "nori": 151.0, "piko": 146.9, "tarn": 141.4, "vela": 140.9, "fjell": 138.6, "corvo": 137.6, "ostra": 140.5, "rook": 135.8 }
+}
