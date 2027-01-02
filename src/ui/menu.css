@@ -584,10 +584,18 @@
     font-size: 1.7em;
   }
 
+  .settings .choice {
+    padding-block: 0.32em 0.37em;
+  }
+
   /* 1366 x 650 in a browser: the list of keys has to end above the footer. */
-  @media (max-height: 700px) {
+  @media (max-height: 740px) {
+    .settings .sheet {
+      gap: 0.75em;
+    }
+
     .settings .choice {
-      padding-block: 0.2em 0.25em;
+      padding-block: 0.13em 0.18em;
     }
   }
 
@@ -617,7 +625,7 @@
     color: var(--faded);
   }
 
-  .field {
+  .typed {
     width: 100%;
     padding: 0.3em 0.5em 0.36em;
     border: 0.1em solid var(--ink);
@@ -630,12 +638,12 @@
     -webkit-user-select: text;
   }
 
-  .field:focus {
+  .typed:focus {
     outline: 0.12em solid var(--ember);
   }
 
-  .two {
-    width: 56em;
+  .ask.two {
+    width: min(58em, 94vw);
   }
 
   .careers {
@@ -646,6 +654,7 @@
 
   .career {
     display: grid;
+    grid-template-rows: auto 1fr auto;
     gap: 0.9em;
     align-content: start;
     justify-items: start;

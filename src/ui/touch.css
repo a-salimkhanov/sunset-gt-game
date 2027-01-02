@@ -43,6 +43,11 @@
   display: none;
 }
 
+/* Without the keys there is room for rows that a thumb hits. */
+.touch .front .settings .choice {
+  padding-block: 0.3em 0.35em;
+}
+
 .touch .front .hints button {
   padding: 0.22em 1.1em 0.28em;
   border: 1px solid #fff3df80;

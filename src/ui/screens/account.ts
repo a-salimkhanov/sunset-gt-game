@@ -87,7 +87,7 @@ export class AccountScreen extends Screen {
 
 /** The name for the boards: the only place in the game where somebody types. */
 class NameScreen extends Screen {
-  private readonly input = el('input.field', { type: 'text', maxlength: String(NICKNAME_LENGTH.max * 2), autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done' });
+  private readonly input = el('input.typed', { type: 'text', maxlength: String(NICKNAME_LENGTH.max * 2), autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done' });
   private busy = false;
 
   constructor(front: Front) {
