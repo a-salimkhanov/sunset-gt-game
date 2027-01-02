@@ -1,12 +1,17 @@
 import { pack, replace, unpack } from '../../career/backup';
 import { LANG_NAMES, T, chosen, lang, turnLanguage } from '../../i18n';
 import { BINDS, keys, keyName, type Bind } from '../../input/keys';
+import { cloud, online } from '../../net';
 import { LOOKS } from '../../render/post';
 import { SHARPNESS } from '../../render/quality';
 import { STEER_BY, TOUCH } from '../../input/touch';
 import { el } from '../dom';
 import { Screen } from '../front';
 import { item } from '../nav';
+import { AccountScreen } from './account';
+
+/** Whoever is signed in has the same progress in the cloud. */
+const alsoThere = (text: string): string => (online.me ? `${text} ${T.account.alsoThere}` : text);
 
 export class SettingsScreen extends Screen {
   /** The action that waits for its new key. */
@@ -72,10 +77,13 @@ export class SettingsScreen extends Screen {
       choice('look', s.look, s.looks[settings.look] ?? settings.look, (dir) => app.setLook(LOOKS[(LOOKS.indexOf(settings.look) + dir + LOOKS.length) % LOOKS.length])),
       choice('sharpness', s.sharpness, s.sharp[settings.sharpness], (dir) => app.change({ sharpness: SHARPNESS[(SHARPNESS.indexOf(settings.sharpness) + dir + SHARPNESS.length) % SHARPNESS.length] })),
     ];
+    // Only where the game has a server.
+    if (online.accounts)
+      rows.unshift(item(el('button.choice', { type: 'button', tabindex: '-1' }, el('span', {}, T.account.title), el('b', {}, online.me ? (online.me.nickname ?? T.account.nameless) : T.account.guest)), { key: 'account', pick: () => this.front.go(new AccountScreen(this.front)) }));
     // A phone: what the wheel is. Asked here, where a finger has just touched: an iPhone lets nobody else ask for its sensors.
     if (TOUCH)
       rows.splice(
-        1, 0,
+        online.accounts ? 2 : 1, 0,
         choice('steer', T.touch.steer, T.touch.by[settings.steerBy], (dir) => {
           const by = STEER_BY[(STEER_BY.indexOf(settings.steerBy) + dir + STEER_BY.length) % STEER_BY.length];
           void app.steerBy(by).then((ok) => {
@@ -92,7 +100,7 @@ export class SettingsScreen extends Screen {
       progress.append(
         act('reset', s.reset, () =>
           this.front.ask(() => ({
-            title: T.settings.resetAsk, text: T.settings.resetText, yes: T.settings.resetYes, no: T.settings.resetNo, careful: true,
+            title: T.settings.resetAsk, text: alsoThere(T.settings.resetText), yes: T.settings.resetYes, no: T.settings.resetNo, careful: true,
             onYes: () => {
               this.front.forgetCareer();
               this.refresh();
@@ -151,10 +159,14 @@ export class SettingsScreen extends Screen {
       if (!data) return front.say(T.settings.importBad);
       const own = chosen();
       front.ask(() => ({
-        title: T.settings.importAsk, text: T.settings.importText, yes: T.settings.importYes, no: T.settings.resetNo, careful: true,
+        title: T.settings.importAsk, text: alsoThere(T.settings.importText), yes: T.settings.importYes, no: T.settings.resetNo, careful: true,
         // Everything on the page was made from the old save, so start over with the new one. A file from the time before
         // there were languages says nothing about them: the choice made here stays.
-        onYes: () => (replace(localStorage, { ...(own && { lang: own }), ...data }) ? location.reload() : front.say(T.settings.importFailed)),
+        onYes: () => {
+          cloud.brought();
+          if (replace(localStorage, { ...(own && { lang: own }), ...data })) location.reload();
+          else front.say(T.settings.importFailed);
+        },
       }));
     });
     input.click();

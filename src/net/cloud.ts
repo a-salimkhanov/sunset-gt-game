@@ -54,8 +54,8 @@ export type CloudState =
 export interface Host {
   /** Somebody is driving: the progress must not change now, and no question may come up. */
   busy(): boolean;
-  /** The progress in the browser is another one now. */
-  taken(): void;
+  /** The progress in the browser is another one now; `career`: not only its lap records. */
+  taken(career: boolean): void;
   ask(): void;
   /** The server does not know this browser any more. */
   signedOut(): void;
@@ -182,9 +182,14 @@ export class Cloud {
     this.soon(Math.max(PAUSE, this.last + EVERY - Date.now()));
   }
 
-  /** The career here may take the place of the one in the cloud: the player has erased it, or brought another one in a file. */
-  chosen(): void {
-    // Whoever is signed in: the page may be about to start anew.
+  /** The player brings progress in a file, and the page is about to start anew with it. */
+  brought(): void {
+    this.write(KEY.touched, new Date().toISOString());
+    this.chosen();
+  }
+
+  /** The career here may take the place of the one in the cloud: the player wants it so. */
+  private chosen(): void {
     const b = this.read<Common>(KEY.base);
     if (b) this.write(KEY.base, { ...b, chosen: true });
   }
@@ -279,8 +284,9 @@ export class Cloud {
         if (sum(both) !== sum(own)) {
           if (this.host.busy()) return this.be('later');
           if (!this.replace(both, sum(both.career) === sum(cloud.data.career) ? cloud.saved : undefined)) return this.be('blocked');
+          const other = sum(both.career) !== sum(own.career);
           own = both;
-          this.host.taken();
+          this.host.taken(other);
         }
         base = this.meet(cloud, own);
       } else if (cloud === null) {
@@ -345,7 +351,7 @@ export class Cloud {
         done = this.write(KEY.spare, aside) && this.replace(data, which === 'cloud' ? save.saved : undefined);
         if (done) {
           this.meet(save, data, which === 'own');
-          this.host.taken();
+          this.host.taken(which === 'cloud');
         } else this.write(KEY.spare, old);
       }
       this.putOff = !done;
@@ -365,7 +371,7 @@ export class Cloud {
         return false;
       }
       this.chosen();
-      this.host.taken();
+      this.host.taken(true);
       if (this.account) await this.round();
       return true;
     });

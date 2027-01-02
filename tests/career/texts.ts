@@ -59,6 +59,8 @@ const SAMPLES: Record<string, (t: Texts) => string[]> = {
   'settings.keyTaken': (t) => [t.settings.keyTaken('Enter')],
   'settings.keySet': (t) => [t.settings.keySet(t.settings.binds.camera, 'V')],
   'settings.keySwapped': (t) => [t.settings.keySwapped(t.settings.binds.camera, 'R', t.settings.binds.reset, 'C')],
+  'account.when': (t) => [t.account.when(new Date(2026, 8, 30, 9, 5)), t.account.when(new Date(new Date().getFullYear(), 0, 2, 14, 5))],
+  'account.name.done': (t) => [t.account.name.done('Turbo 77')],
   'hud.keys': (t) => [t.hud.keys('W', 'A', 'D')],
   'hud.stuck': (t) => [t.hud.stuck('R')],
   'hud.of': (t) => [t.hud.of(6)],

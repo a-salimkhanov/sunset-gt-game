@@ -1,4 +1,4 @@
-import { NB, distance, numbers } from './numbers';
+import { NB, distance, moment, numbers } from './numbers';
 import type { Texts } from './texts';
 
 const format = numbers('.', ',');
@@ -134,6 +134,67 @@ export const tr: Texts = {
     keysReset: 'Tuşları sıfırla',
     keysResetDone: 'Tuşlar varsayılana döndü',
     keysAlready: 'Tuşlar zaten varsayılan',
+  },
+
+  account: {
+    title: 'Hesap',
+    guest: 'misafir',
+    nameless: 'isim seçilmedi',
+    why: 'Giriş yapmak zorunda değilsin. Yaparsan kariyerin ve en iyi turların bulutta da durur: bilgisayarda başla, telefonda devam et. Fabrika çıkışı arabalarla attığın turlar da zaman tablolarına girer.',
+    signIn: 'Google ile giriş yap',
+    what: 'Sunucuda Google hesabının numarası, tablodaki ismin, kariyerin, en iyi turların ve onların hayalet kayıtları durur. E-postanı, gerçek adını ve fotoğrafını oyun saklamaz. Hesabı silersen sunucu hepsini unutur.',
+    welcome: 'Giriş yaptın',
+    failed: 'Giriş olmadı, bir daha dene',
+    off: 'Giriş iptal edildi',
+    noNet: 'Sunucu yanıt vermiyor, birazdan dene',
+    nickname: 'Tablodaki isim',
+    cloud: 'Buluta kaydedildi',
+    nothing: 'henüz bir şey yok',
+    states: {
+      waiting: 'gönderiliyor…',
+      offline: 'bağlantı yok, yine deneyeceğiz',
+      ask: 'kariyerini seç',
+      later: 'sürüşten sonra alacağız',
+      newer: 'orada yeni sürüm var, sayfayı yenile',
+      full: 'sığmıyor',
+      blocked: 'tarayıcı kaydetmiyor',
+    },
+    when: (d) => moment('Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık', d),
+    taken: 'Kariyer öbür cihazdan devam ediyor',
+    alsoThere: 'Buluttaki de.',
+    spare: 'Kenara konan kariyer',
+    spareAsk: 'Kenara konan kariyer geri gelsin mi?',
+    spareText: 'Yer değiştirecekler: şimdiki kariyer bu tarayıcıda kenara konacak, yani fikrini değiştirebilirsin.',
+    spareYes: 'Geri getir',
+    spareDone: 'Kariyerler yer değiştirdi',
+    signOut: 'Çıkış yap',
+    signOutDone: 'Çıkış yaptın. Kariyer tarayıcıda kaldı',
+    erase: 'Hesabı sil',
+    eraseAsk: 'Hesap silinsin mi?',
+    eraseText: 'Sunucu her şeyi silecek: kaydı, ismi, zamanları ve hayaletleri. Geri dönüşü yok. Bu tarayıcıdaki kariyer kalacak.',
+    eraseDone: 'Hesap silindi',
+    name: {
+      note: '2–16 harf ve rakam. Onu herkes görecek, gerçek adını yazmasan iyi olur.',
+      save: 'Kaydet',
+      bad: '2–16 harf ve rakam gerekiyor',
+      taken: 'Bu isim ya da çok benzeri alınmış',
+      often: 'Çok sık oldu. Bir dakika bekle',
+      done: (name) => `Artık adın ${name}`,
+    },
+    two: {
+      title: 'İki farklı kariyer',
+      text: 'Hangisiyle devam edeceğini seç. Öbürü kaybolmaz: bu tarayıcıda kenara konur, “Hesap” ekranından geri getirebilirsin. En iyi turlar ikisinden de kalır.',
+      here: 'Bu tarayıcıda',
+      there: 'Bulutta',
+      money: 'Para',
+      cars: 'Arabalar',
+      wins: 'Galibiyetler',
+      saved: 'Kaydedildi',
+      unknown: 'zamanı belli değil',
+      pick: 'Bununla oyna',
+      later: 'Sonra karar veririm',
+      kept: 'Öbür kariyer kenara kondu, “Hesap” ekranında',
+    },
   },
 
   town: {

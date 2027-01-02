@@ -31,11 +31,13 @@ export class Client implements Online {
     if (this.accounts) this.hear({ accounts: true, me: null, account: null, revision: 0 });
   }
 
-  /** Asks who is signed in. False when there is no answer: then what was known stays. */
-  async refresh(): Promise<boolean> {
-    const answer = await told<MeAnswer>(await this.ask('GET', 'me'));
-    if (answer?.accounts !== true) return false;
-    this.hear(answer);
+  /** Asks who is signed in. Null when there is no answer now: what was known stays. False: this host has no accounts. */
+  async refresh(): Promise<boolean | null> {
+    const answer = await this.ask('GET', 'me');
+    if (!answer || answer.status >= 500) return null;
+    const about = await told<MeAnswer>(answer);
+    if (about?.accounts !== true) return false;
+    this.hear(about);
     return true;
   }
 

@@ -599,6 +599,76 @@
     color: var(--amber);
   }
 
+  /* ------------------------------------------------------------------- account */
+
+  .account .sheet {
+    grid-row: 2 / 4;
+    align-self: start;
+    justify-items: start;
+    width: 50em;
+  }
+
+  .account .sheet > .btn {
+    align-self: start;
+  }
+
+  .sheet .stored {
+    font-size: 1.2em;
+    color: var(--faded);
+  }
+
+  .field {
+    width: 100%;
+    padding: 0.3em 0.5em 0.36em;
+    border: 0.1em solid var(--ink);
+    border-radius: 0;
+    background: #fff;
+    color: var(--ink);
+    /* An iPhone zooms into a field with smaller letters. */
+    font: 700 max(16px, 2em) / 1.2 var(--font);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .field:focus {
+    outline: 0.12em solid var(--ember);
+  }
+
+  .two {
+    width: 56em;
+  }
+
+  .careers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.4em;
+  }
+
+  .career {
+    display: grid;
+    gap: 0.9em;
+    align-content: start;
+    justify-items: start;
+  }
+
+  .career dl {
+    width: 100%;
+    font-size: 1.5em;
+  }
+
+  .career dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.8em;
+    padding: 0.16em 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .career dd {
+    font-weight: 700;
+    text-align: right;
+  }
+
   .binds {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

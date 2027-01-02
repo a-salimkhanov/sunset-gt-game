@@ -167,6 +167,17 @@ export class Front {
     this.deaf = performance.now() + 350;
   }
 
+  /** A screen that opens by itself over the menus. */
+  over(screen: Screen): void {
+    this.go(screen);
+    this.deaf = performance.now() + 350;
+  }
+
+  /** Whether such a screen is open, on show or covered. */
+  holds(kind: new (...args: never[]) => Screen): boolean {
+    return this.stack.some((s) => s instanceof kind);
+  }
+
   /** Clears the way for a session. */
   park(): void {
     this.remember();

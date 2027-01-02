@@ -1,4 +1,4 @@
-import { GAP, NB, distance, numbers } from './numbers';
+import { GAP, NB, distance, moment, numbers } from './numbers';
 import type { Texts } from './texts';
 
 const format = numbers(GAP, ',');
@@ -138,6 +138,67 @@ export const az: Texts = {
     keysReset: 'Düymələri sıfırla',
     keysResetDone: 'Düymələr sıfırlandı',
     keysAlready: 'Düymələr onsuz da dəyişməyib',
+  },
+
+  account: {
+    title: 'Hesab',
+    guest: 'qonaq',
+    nameless: 'ad seçilməyib',
+    why: 'Daxil olmaq məcburi deyil. Daxil olsan, karyera və ən yaxşı dövrələr buludda da saxlanacaq: kompüterdə başla, telefonda davam et. Zavod maşınları ilə sürdüyün dövrələr isə vaxt cədvəllərinə düşəcək.',
+    signIn: 'Google ilə daxil ol',
+    what: 'Serverdə Google hesabının nömrəsi, cədvəl üçün adın, karyera, ən yaxşı dövrələr və onların xəyalət yazıları saxlanır. E-poçtu, əsl adı və şəkli oyun saxlamır. Hesabı silsən, server hər şeyi unudacaq.',
+    welcome: 'Daxil oldun',
+    failed: 'Daxil olmaq alınmadı, bir də yoxla',
+    off: 'Giriş ləğv edildi',
+    noNet: 'Server cavab vermir, bir azdan yoxla',
+    nickname: 'Cədvəl üçün ad',
+    cloud: 'Buludda saxlanıb',
+    nothing: 'hələ heç nə yoxdur',
+    states: {
+      waiting: 'göndərilir…',
+      offline: 'əlaqə yoxdur, yenə yoxlayacağıq',
+      ask: 'karyeranı seç',
+      later: 'yürüşdən sonra götürəcəyik',
+      newer: 'orada yeni versiyadır, səhifəni yenilə',
+      full: 'sığmır',
+      blocked: 'brauzer yazmağa qoymur',
+    },
+    when: (d) => moment('yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr', d),
+    taken: 'Karyera başqa cihazdan davam edir',
+    alsoThere: 'Buludda da.',
+    spare: 'Kənara qoyulan karyera',
+    spareAsk: 'Kənara qoyulan karyera qayıtsın?',
+    spareText: 'Onlar yerlərini dəyişəcək: indiki karyera bu brauzerdə kənara qoyulacaq, fikrini dəyişmək olar.',
+    spareYes: 'Qaytar',
+    spareDone: 'Karyeralar yerlərini dəyişdi',
+    signOut: 'Çıx',
+    signOutDone: 'Hesabdan çıxdın. Karyera brauzerdə qaldı',
+    erase: 'Hesabı sil',
+    eraseAsk: 'Hesab silinsin?',
+    eraseText: 'Server hər şeyi siləcək: oyunu, adı, vaxtları və xəyalətləri. Sonra geri qaytarmaq olmaz. Bu brauzerdəki karyera qalacaq.',
+    eraseDone: 'Hesab silindi',
+    name: {
+      note: '2–16 hərf və rəqəm. Onu hamı görəcək, ona görə əsl adını yazmasan yaxşıdır.',
+      save: 'Yadda saxla',
+      bad: '2–16 hərf və rəqəm lazımdır',
+      taken: 'Bu ad və ya ona çox oxşayanı artıq tutulub',
+      often: 'Çox tez-tez oldu. Bir dəqiqə gözlə',
+      done: (name) => `İndi adın belədir: ${name}`,
+    },
+    two: {
+      title: 'İki fərqli karyera',
+      text: 'Hansı ilə davam edəcəyini seç. O biri itməyəcək: bu brauzerdə kənara qoyulacaq, onu «Hesab» ekranından qaytarmaq olar. Ən yaxşı dövrələr hər ikisindən qalacaq.',
+      here: 'Bu brauzerdə',
+      there: 'Buludda',
+      money: 'Pul',
+      cars: 'Maşınlar',
+      wins: 'Qələbələr',
+      saved: 'Saxlanıb',
+      unknown: 'vaxtı məlum deyil',
+      pick: 'Bununla oyna',
+      later: 'Sonra seçərəm',
+      kept: 'O biri karyera kənara qoyuldu, «Hesab» ekranındadır',
+    },
   },
 
   town: {

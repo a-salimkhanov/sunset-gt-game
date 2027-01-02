@@ -184,7 +184,7 @@ describe('Playing on', () => {
 
   it('takes a career from a file as the player’s choice', async () => {
     const pc = await (await device(5)).open();
-    pc.cloud.chosen();
+    pc.cloud.brought();
     pc.shelf.setItem('sunset-gt.career', JSON.stringify(played(4, 2)));
     const again = await new Tab(pc.browser, pc.shelf).open();
     expect([again.career, again.questions, inCloud()]).toEqual(['4:2', 0, '4:2']);
