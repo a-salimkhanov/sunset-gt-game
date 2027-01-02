@@ -19,6 +19,13 @@ export const numbers = (thousands: string, point: string): Numbers => ({
   plain: (v) => String(v).replace('.', point),
 });
 
+/** 2 January, 14:05. The year only when it is another one. */
+export const moment = (months: string, d: Date, now = new Date()): string => {
+  const two = (v: number): string => String(v).padStart(2, '0');
+  const year = d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${d.getDate()}${NB}${months.split(' ')[d.getMonth()]}${year}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+
 /** Ends a sentence; an abbreviation at its end already brought the full stop. */
 export const stop = (text: string): string => (text.endsWith('.') ? text : `${text}.`);
 

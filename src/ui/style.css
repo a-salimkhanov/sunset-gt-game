@@ -200,6 +200,46 @@ body {
   will-change: transform;
 }
 
+/* The gap to the ghost: over the road, where the eyes are, and out of the way of everything else. */
+.gap {
+  position: absolute;
+  left: 50%;
+  top: 4.5vh;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.25em 0.9em 0.35em;
+  background: #17121f9e;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.gap span {
+  font-size: 1.35em;
+  color: var(--haze);
+}
+
+.gap b {
+  font: italic 750 2.9em/1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.gap.ahead b {
+  color: #9be8ae;
+}
+
+.map .ghost {
+  position: absolute;
+  left: -0.4em;
+  top: -0.4em;
+  width: 0.8em;
+  height: 0.8em;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #bfe2ff99;
+  will-change: transform;
+}
+
 .message {
   position: absolute;
   left: 50%;

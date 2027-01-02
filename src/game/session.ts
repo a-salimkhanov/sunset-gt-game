@@ -60,6 +60,8 @@ export class Session {
   private readonly curr: CarState[] = [];
   private readonly around: Surroundings & { held: boolean };
   private acc = 0;
+  /** The states to draw lie between two steps: how far behind the lap clock that is, s. */
+  lag = 0;
   /** How long each car has lain on its roof or side, or stood aslant, s. */
   private readonly lain: number[] = [];
   /** Counts restarts: anything that remembers the run, like a recording, starts over when it changes. */
@@ -195,6 +197,7 @@ export class Session {
   }
 
   blend(alpha: number): void {
+    this.lag = (1 - alpha) * SIM_DT;
     for (const p of this.participants) lerpState(this.prev[p.index], this.curr[p.index], alpha, p.state);
   }
 }

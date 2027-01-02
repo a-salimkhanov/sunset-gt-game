@@ -1,30 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { pack, replace, unpack } from '../../src/career/backup';
+import { pack, progress, putProgress, replace, unpack } from '../../src/career/backup';
 import { newCareer } from '../../src/career/state';
-
-/** What the page storage does, with a limit to hit. */
-class Shelf {
-  readonly box = new Map<string, string>();
-  constructor(entries: Record<string, string> = {}, public room = Infinity) {
-    for (const [k, v] of Object.entries(entries)) this.box.set(k, v);
-  }
-  get length(): number {
-    return this.box.size;
-  }
-  key(i: number): string | null {
-    return [...this.box.keys()][i] ?? null;
-  }
-  getItem(k: string): string | null {
-    return this.box.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    if (v.length > this.room) throw new Error('QuotaExceededError');
-    this.box.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.box.delete(k);
-  }
-}
+import { Shelf } from '../net-kit';
 
 const career = { ...newCareer(7), day: 12, credits: 4321 };
 const full = {
@@ -56,6 +33,15 @@ describe('Save file', () => {
     expect(Object.fromEntries(there.box)).toEqual(before);
   });
 
+  it('has nothing about the cloud in it, takes nothing of it from a file, and leaves alone what this browser knows', () => {
+    const base = { 'sunset-gt.cloud.base': '{"revision":3}' };
+    expect(pack(new Shelf({ ...full, ...base }))).not.toContain('cloud');
+    const file = JSON.stringify({ game: 'sunset-gt', version: 1, data: { muted: true, 'cloud.base': { revision: 9 } } });
+    const there = new Shelf({ ...full, ...base });
+    replace(there, unpack(file)!);
+    expect(Object.fromEntries(there.box)).toEqual({ ...base, 'sunset-gt.muted': 'true', 'someone-else': 'keep me' });
+  });
+
   it('skips entries that cannot be read', () => {
     expect(unpack(pack(new Shelf({ ...full, 'sunset-gt.quick': '{oops' })))).not.toHaveProperty('quick');
   });
@@ -65,5 +51,23 @@ describe('Save file', () => {
     expect(unpack(file({ muted: true }))).toEqual({ muted: true });
     for (const bad of ['', 'null', '[]', 'photo', '{"game":"other","version":1,"data":{"a":1}}', file({}), file([1]), file(null), file({ muted: true }, { version: 2 }), file({ career: { ...career, version: 99 } }), file({ career: 'x' })])
       expect(unpack(bad), bad.slice(0, 60)).toBeNull();
+  });
+});
+
+describe('Progress', () => {
+  it('is the career and the lap records, as far as they can be read', () => {
+    const odd = { 'sunset-gt.best.a.b': '"x"', 'sunset-gt.best.a.c': '-1', 'sunset-gt.best.a.d': '{', 'sunset-gt.raced': 'true', 'sunset-gt.career.damaged': '{}' };
+    expect(progress(new Shelf({ ...full, ...odd }))).toEqual({ career, 'best.amber-pass.piko': 134.509 });
+    expect(progress(new Shelf({ 'sunset-gt.career': 'null' }))).toEqual({});
+  });
+
+  it('comes in place of the old one and leaves everything else, or nothing happens at all', () => {
+    const there = new Shelf(full), before = Object.fromEntries(there.box);
+    there.room = 10;
+    expect(putProgress(there, { career })).toBe(false);
+    there.room = Infinity;
+    expect(Object.fromEntries(there.box)).toEqual(before);
+    expect(putProgress(there, { 'best.neon-bay.nori': 120 })).toBe(true);
+    expect(Object.fromEntries(there.box)).toEqual({ 'sunset-gt.settings': '{"look":"1999"}', 'someone-else': 'keep me', 'sunset-gt.best.neon-bay.nori': '120' });
   });
 });

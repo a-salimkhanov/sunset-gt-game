@@ -54,7 +54,7 @@ export async function open(w, h, touch = false) {
   gt.app.paused = true;
   if (touch !== win.document.documentElement.classList.contains('touch')) throw new Error('The game has not taken this for a phone');
   const load = (path) => win.eval(`import('/src/${path}.ts')`);
-  const names = { i18n: 'i18n/index', keys: 'input/keys', hints: 'input/hints', title: 'ui/screens/title', quick: 'ui/screens/quick', settings: 'ui/screens/settings', town: 'ui/screens/town', market: 'ui/screens/market', dealer: 'ui/screens/dealer', garage: 'ui/screens/garage', workshop: 'ui/screens/workshop', races: 'ui/screens/races', school: 'ui/screens/school', overlays: 'ui/screens/overlays', drive: 'ui/drive', kit: 'ui/kit', dom: 'ui/dom', series: 'career/series', licences: 'career/licences', tune: 'career/tune', cars: 'data/cars/index', tracks: 'data/tracks/index' };
+  const names = { i18n: 'i18n/index', keys: 'input/keys', hints: 'input/hints', title: 'ui/screens/title', quick: 'ui/screens/quick', times: 'ui/screens/times', fake: 'debug/online', boards: 'ghost/net', settings: 'ui/screens/settings', town: 'ui/screens/town', market: 'ui/screens/market', dealer: 'ui/screens/dealer', garage: 'ui/screens/garage', workshop: 'ui/screens/workshop', races: 'ui/screens/races', school: 'ui/screens/school', overlays: 'ui/screens/overlays', drive: 'ui/drive', kit: 'ui/kit', dom: 'ui/dom', series: 'career/series', licences: 'career/licences', tune: 'career/tune', cars: 'data/cars/index', tracks: 'data/tracks/index', net: 'net/index', account: 'ui/screens/account', two: 'ui/screens/two' };
   mod = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([k, p]) => [k, await load(p)])));
   await win.document.fonts.ready;
   return `${w}x${h}${touch ? ' phone' : ''} ${gt.info()}`;
@@ -107,6 +107,14 @@ const longKeys = () => {
   const names = { steerLeft: 'Backspace', steerRight: 'NumpadEnter', throttle: 'Space', brake: 'NumpadDecimal', handbrake: 'NumpadSubtract', camera: 'NumpadAdd', reset: 'PageDown', restart: 'NumpadMultiply', shiftUp: 'Insert', shiftDown: 'Delete', replay: 'PageUp' };
   for (const [bind, code] of Object.entries(names)) keys.set(bind, code);
 };
+/** A server that is not there: what the screens would know from it. `state` null: a guest. */
+const online = (state, nickname = 'WWWWWWWWWWWWWWWW') => {
+  const { online: o, cloud } = mod.net;
+  Object.assign(o, { accounts: true, me: state && { nickname }, account: state && 'nobody' });
+  const old = career({ only: ['ostra'], credits: 1234567, day: 1288 }).state, now = career().state;
+  Object.assign(cloud, { state: state ?? 'off', question: { own: now, ownSaved: null, cloud: old, cloudSaved: '2026-09-30T09:05:00Z' } });
+  for (const [k, value] of Object.entries({ saved: '2026-09-30T09:05:00Z', spare: { career: old, saved: null } })) Object.defineProperty(cloud, k, { value, configurable: true });
+};
 const press = (key) => {
   const { nav } = gt.app.front;
   const node = nav.find(key);
@@ -135,6 +143,22 @@ async function race(track, model = 'ostra') {
   gt.app.paused = true;
   front.root.hidden = true;
 }
+/** The longest name a player can have. */
+const LONG = 'W'.repeat(16);
+/** The boards, as the screens see them, are the same as the account until a test puts others in their place. */
+const alone = () => (alone.was ??= mod.boards.net.online);
+const offline = () => Object.assign((mod.boards.net.online = alone()), { accounts: false, me: null, account: null });
+/** Laps in six of the cars, told to the screen only: the records of this address stay as they are. */
+const driven = () => (gt.app.bestLap = ({ id }) => { const i = mod.cars.CARS.findIndex((c) => c.id === id); return i < 2 ? null : 134.567 + i; });
+/** A server inside the page, with more players than the table has room for; the one who plays is below its end. */
+const server = () => {
+  alone();
+  delete gt.app.bestLap;
+  const fake = (mod.boards.net.online = new mod.fake.FakeOnline()), cars = mod.cars.CARS;
+  for (let i = 0; i < 14; i++) for (const car of new Set([cars[i % cars.length].id, 'ostra'])) fake.add('amber-pass', i % 2 ? `${LONG.slice(2)}${i}` : `Player ${i}`, car, 2094116 + i * 1357);
+  fake.me = { nickname: 'Player 12' };
+  return fake;
+};
 const outcome = (place, more) => ({ place, ...more });
 
 /** name, how to get there once, and what to do again after every change of language. */
@@ -152,9 +176,50 @@ function* scenes() {
         q.change({ track: id, race: true, level: 2, rivals: 5, laps: 10 });
       }];
   yield ['quick/free', () => { const q = new mod.quick.QuickScreen(f()); menu(q); q.change({ race: false }); }];
+  for (const ghost of ['none', 'mine', 'best', 'rival']) yield [`quick/ghost-${ghost}`, async () => {
+    server();
+    if (ghost === 'rival') {
+      await mod.quick.challenge(f(), 'amber-pass', 'ostra', { nickname: LONG, car: 'ostra', ghost: '0', track: 'amber-pass' });
+      gt.app.paused = true;
+    }
+    const q = new mod.quick.QuickScreen(f());
+    menu(q);
+    q.change({ race: false, track: 'amber-pass', ghost });
+  }];
+  const times = async (car = null) => {
+    const s = new mod.times.TimesScreen(f(), 'amber-pass', car), { net } = mod.boards;
+    menu(s);
+    if (net.online.accounts && net.online.delay < 1000) await until(() => s.boards.has(s.key), 'the table of times');
+    return s;
+  };
+  yield ['times/own', async () => { offline(); driven(); await times(); }];
+  yield ['times/own-none', () => { f().top.choose(7); }];
+  yield ['times/board', async () => { server(); await times(); }];
+  yield ['times/rival', () => { f().top.choose(3); }];
+  yield ['times/far', () => { const s = f().top, b = s.boards.get(s.key); b.mine = { ...b.mine, place: 12345 }; b.players = 23456; s.refresh(); }];
+  yield ['times/car', async () => { server(); await times('ostra'); }];
+  yield ['times/guest', async () => { server().me = null; await times(); }];
+  yield ['times/nameless', async () => { server().me = { nickname: null }; await times(); }];
+  yield ['times/empty', async () => { server().laps.length = 0; await times(); }];
+  yield ['times/empty-guest', async () => { const s = server(); s.me = null; s.laps.length = 0; await times(); }];
+  yield ['times/wait', async () => { server().delay = 1e6; await times(); }];
+  yield ['times/lost', async () => { server().down = true; await times(); }];
+  yield ['times/end', () => { offline(); delete gt.app.bestLap; menu(); }];
   for (const look of ['modern', '1999']) for (const sharpness of ['light', 'auto'])
     yield [`settings/${look}-${sharpness}`, () => { career(); Object.assign(gt.app.settings, { look, sharpness, automatic: look === 'modern' }); menu(new mod.settings.SettingsScreen(f())); }];
   yield ['settings/reset', () => { career(); menu(new mod.settings.SettingsScreen(f())); clickItem('reset'); }];
+  yield ['settings/account', () => { online('saved'); menu(new mod.settings.SettingsScreen(f())); }];
+  yield ['settings/guest', () => { online(null); menu(new mod.settings.SettingsScreen(f())); }];
+  yield ['settings/reset-both', () => { online('saved'); menu(new mod.settings.SettingsScreen(f())); clickItem('reset'); }, () => offline()];
+  yield ['account/guest', () => { online(null); menu(new mod.account.AccountScreen(f())); }];
+  for (const state of ['saved', 'waiting', 'offline', 'ask', 'later', 'newer', 'full', 'blocked']) yield [`account/${state}`, () => { online(state, state === 'saved' ? undefined : null); menu(new mod.account.AccountScreen(f())); }];
+  for (const ask of ['erase', 'spare', 'name']) yield [`account/${ask}-ask`, () => { online('saved'); menu(new mod.account.AccountScreen(f())); clickItem(ask); }];
+  yield ['account/two', () => { online('ask'); menu(new mod.two.TwoScreen(f())); }];
+  yield ['account/note', () => { online('saved'); menu(new mod.account.AccountScreen(f())); }, () => {
+    const { name, two, ...t } = T().account;
+    f().say(longest([t.welcome, t.failed, t.off, t.noNet, t.taken, t.spareDone, t.signOutDone, t.eraseDone, name.bad, name.taken, name.often, name.done('WWWWWWWWWWWWWWWW'), two.kept]));
+  }];
+  yield ['account/gone', () => { offline(); menu(); }];
   yield ['town/first', () => { career({ only: [], credits: 10000, day: 1 }); f().greeted = false; menu(new mod.town.TownScreen(f())); }];
   yield ['town/empty', () => { career({ only: [], credits: 10000, day: 1 }); menu(new mod.town.TownScreen(f())); }];
   yield ['town/car', () => { career(); drive('ostra'); menu(new mod.town.TownScreen(f())); }];
@@ -197,7 +262,10 @@ function* scenes() {
     f().say(longest(all));
   }];
 
-  yield ['hud/free', async () => { await gt.start('vela', true, 'amber-pass'); gt.run(2400); f().root.hidden = true; }, () => { buttons(true); gt.app.hud.say(longest([mod.hints.hints.gearboxManual(), T().gearboxAuto, T().tcOn, ...advice(), T().newBest])); gt.app.hud.update(gt.app.ctx.focus, 0); }];
+  yield ['hud/free', async () => { await gt.start('vela', true, 'amber-pass'); gt.run(2400); f().root.hidden = true; }, () => { buttons(true); gt.app.hud.say(longest([mod.hints.hints.gearboxManual(), T().gearboxAuto, T().tcOn, ...advice(), T().newBest, T().ghost.lost, T().ghost.placed(1234)])); gt.app.hud.update(gt.app.ctx.focus, 0); }];
+  // The gap to a ghost, under everything else that stands at the top.
+  for (const [name, gap, who] of [['mine', -123.45, null], ['rival', 123.45, LONG]])
+    yield [`hud/ghost-${name}`, () => {}, () => { buttons(true); const { hud, ctx } = gt.app; hud.say(longest([...advice(), T().ghost.lost]), 9); hud.update(ctx.focus, 0); hud.meet({ gap, name: who, x: 0, z: 0 }, 1); }];
   // The second the lights are on: they, the hint and the buttons of a phone share the top of the screen.
   const say = (text) => { buttons(true); gt.app.hud.say(text(), 9); gt.app.hud.update(gt.app.ctx.focus, 0); };
   yield ['hud/grid', async () => { await race('neon-bay'); gt.run(120); }, () => say(() => longest(advice().slice(0, 2)))];
@@ -290,7 +358,10 @@ function pieces() {
     if (turn ? !turn.contains(node) : card ? !card.contains(node) : top && node.closest('.screen') && !top.contains(node)) continue;
     const range = document.createRange();
     range.selectNodeContents(text);
-    const lines = [], list = node.closest('.rows, .sliders'), view = list?.getBoundingClientRect();
+    const lines = [], list = node.closest('.rows, .sliders'), view = list && DOMRect.fromRect(list.getBoundingClientRect());
+    // A line that stays at the foot of its list covers the ones below it.
+    const foot = list?.querySelector('.own');
+    if (foot && !foot.contains(node)) view.height = foot.getBoundingClientRect().top - view.top;
     for (const r of range.getClientRects()) {
       // Scrolled out of its list.
       if (r.width < 0.5 || (view && (r.bottom > view.bottom + 2 || r.top < view.top - 2))) continue;
@@ -337,7 +408,7 @@ function measure() {
     if (hit) say('OVER', a, ` over "${b.text.slice(0, 40)}"`);
   }
   // Sheets, signs and panels that touch each other.
-  const boxes = [...document.querySelectorAll('.sheet, .data, .sign, .nameplate, .card, .cards, .ticket, .hud > .times, .hud > .race, .hud > .test, .hud > .map, .hud > .cluster, .hud > .aim, .hud > .message.on, .lamps, .readout, .hints > *, .replay header, .replay footer, .replay .note, .touchbar button, .pedals button, .binds, .binds-foot > *')]
+  const boxes = [...document.querySelectorAll('.sheet, .data, .sign, .nameplate, .card, .cards, .ticket, .hud > .times, .hud > .race, .hud > .test, .hud > .map, .hud > .cluster, .hud > .aim, .hud > .gap, .hud > .message.on, .lamps, .readout, .hints > *, .replay header, .replay footer, .replay .note, .touchbar button, .pedals button, .binds, .binds-foot > *')]
     .filter((n) => !upright() && shown(n) && n.getBoundingClientRect().width && (!card || card.contains(n)) && !(gt.app.front.open && !gt.app.front.root.hidden && !gt.app.front.top.root.contains(n)));
   for (let i = 0; i < boxes.length; i++) for (let k = i + 1; k < boxes.length; k++) {
     const [a, b] = [boxes[i], boxes[k]];
@@ -412,7 +483,7 @@ export async function show(name, l) {
   mod.keys.keys.reset();
   for (const [key, setup, again] of scenes()) {
     if (key.split('/')[0] !== name.split('/')[0]) continue;
-    if (key !== name && !/^(town|market|dealer|workshop|hud|pause|results|replay|test|keys|phone)/.test(key)) continue;
+    if (key !== name && !/^(times|town|market|dealer|workshop|hud|pause|results|replay|test|keys|phone)/.test(key)) continue;
     cover(null);
     await setup();
     if (key !== name) continue;

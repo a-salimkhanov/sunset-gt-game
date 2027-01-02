@@ -3,6 +3,8 @@ import { Autopilot } from '../ai/autopilot';
 import type { View } from '../camera/rig';
 import { dressed } from '../career/tune';
 import type { Driver } from '../core/driver';
+import { net } from '../ghost/net';
+import type { Who } from '../ghost/who';
 import { speak, type Lang } from '../i18n';
 
 /**
@@ -10,13 +12,14 @@ import { speak, type Lang } from '../i18n';
  * tab gets no animation frames, so every call here steps and draws by itself. In a
  * visible tab the first call pauses the normal loop; __gt.play() resumes it.
  *
- *   await __gt.start('vela', true)   start a session, true = autopilot; a third argument names the track
+ *   await __gt.start('vela', true)   start a session, true = autopilot; a third argument names the track, a fourth the ghost
  *   __gt.run(600)                    600 simulation steps (5 s), then draw
  *   __gt.goto(1500, 0, 20)           put the car at s, lateral, speed m/s
  *   __gt.view('hood')
  *   await __gt.shot('hairpin')       write .shots/hairpin.png (dev server only)
  *   await __gt.bench()               CPU and GPU time per frame, ms
  *   __gt.key('KeyW', true)           press or release a key
+ *   await __gt.online(['rook'])      a table of times without a server, with a lap of the autopilot in each of these cars (dev server only)
  *   await __gt.lang('az')            another language until the next visit; the choice of the player stays as it is
  */
 export function installHook(app: App): void {
@@ -26,9 +29,10 @@ export function installHook(app: App): void {
       app.setFixedSize();
       app.paused = false;
     },
-    async start(car = 'vela', auto = true, track = app.track.data.id): Promise<string> {
+    async start(car = 'vela', auto = true, track = app.track.data.id, ghost: Who = 'none'): Promise<string> {
       app.paused = true;
       await app.goTo(track);
+      app.ghosts.meet(ghost);
       await app.start(dressed(app.carSpec(car), app.track.data), auto ? 'autopilot' : undefined);
       app.rig.cut();
       app.present(0);
@@ -85,6 +89,19 @@ export function installHook(app: App): void {
       window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
     },
     lang: (l: Lang): Promise<void> => speak(l),
+    async online(cars: string[] = [], track = app.track.data.id): Promise<unknown> {
+      if (!import.meta.env.DEV) return null;
+      const { FakeOnline, driveLap } = await import('./online');
+      const { line } = app.venueOf(track), fake = net.online instanceof FakeOnline ? net.online : new FakeOnline();
+      for (const id of cars) {
+        const spec = dressed(app.carSpec(id), line.track.data), lap = await driveLap(line, spec);
+        fake.add(track, `Bot ${spec.name}`, id, lap.ms, lap.file);
+      }
+      if (net.online !== fake) fake.watch(() => app.front.reread());
+      net.online = fake;
+      app.front.reread();
+      return fake;
+    },
     drive(driver: Driver | null): void {
       const { ctx } = app;
       if (ctx) ctx.focus.entry.driver = driver ?? new Autopilot(app.line, ctx.focus.car.spec);

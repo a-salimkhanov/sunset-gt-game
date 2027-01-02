@@ -48,9 +48,15 @@ describe.each(TRACKS.map((t) => t.id))('rivals of the quick race on %s', (id) =>
 });
 
 describe('the last choice', () => {
-  const choice = { track: TRACKS[1].id, race: false, level: 2, rivals: 3, laps: 5, paints: { vela: paintsOf(carById('vela'))[1].color } };
+  const choice = { track: TRACKS[1].id, race: false, level: 2, rivals: 3, laps: 5, ghost: 'best', paints: { vela: paintsOf(carById('vela'))[1].color } };
 
   it('comes back as it was', () => expect(readSetup(JSON.parse(JSON.stringify(choice)))).toEqual(choice));
+
+  it('a rival from the table stays only for the visit', () => {
+    expect(readSetup({ ...choice, ghost: 'rival' }).ghost).toBe('mine');
+    for (const ghost of [undefined, 'toString', 1]) expect(readSetup({ ...choice, ghost }).ghost).toBe('mine');
+    expect(readSetup({ ...choice, ghost: 'none' }).ghost).toBe('none');
+  });
 
   it('the first race ever is on easy', () => expect(readSetup(null).level).toBe(0));
 

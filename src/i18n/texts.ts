@@ -3,6 +3,7 @@ import type { SteerBy } from '../input/touch';
 import type { SliderKey, Slot } from '../career/tune';
 import type { TestFail } from '../career/licences';
 import type { PaintName } from '../render/cars/paints';
+import type { CloudState } from '../net/cloud';
 import type { Look } from '../render/post';
 import type { Sharpness } from '../render/quality';
 import type { Mode } from '../replay/cameraman';
@@ -100,6 +101,8 @@ export interface Texts extends Numbers {
     career: string;
     careerNew: string;
     careerGoOn(day: number, credits: number, car: string): string;
+    times: string;
+    timesNote: string;
     settings: string;
     settingsNote: string;
     foot: string;
@@ -122,6 +125,38 @@ export interface Texts extends Numbers {
     change: string;
     best(name: string): string;
     kit: string;
+  };
+
+  /** The lap that drives along in a free drive. */
+  ghost: {
+    /** Beside the gap on the road, and before the choice of whom to meet. */
+    name: string;
+    /** Whom to meet: nobody, the player's own best lap, the quickest lap of the table. */
+    who: Readonly<Record<'none' | 'mine' | 'best', string>>;
+    /** On the road: the one from the table could not be had. */
+    lost: string;
+    /** On the road, after a lap that went to the table. */
+    placed(place: number): string;
+  };
+
+  /** The table of lap times. */
+  times: {
+    title: string;
+    note: string;
+    track: string;
+    car: string;
+    /** Instead of the name of a car: the best lap of everybody, whatever he drove. */
+    any: string;
+    /** Starts a drive against the chosen lap, and against one's own. */
+    go: string;
+    own: string;
+    wait: string;
+    lost: string;
+    empty: string;
+    players(n: number): string;
+    /** To whoever has not signed in, or has no name yet: why his laps are not here. */
+    guest: string;
+    nameless: string;
   };
 
   settings: {
@@ -165,6 +200,70 @@ export interface Texts extends Numbers {
     keysReset: string;
     keysResetDone: string;
     keysAlready: string;
+  };
+
+  /** Sign-in and the save in the cloud. Nothing of it is shown on a host without a server. */
+  account: {
+    title: string;
+    /** In the settings, for whoever has not signed in, and in place of a name that has not been chosen. */
+    guest: string;
+    nameless: string;
+    /** What a sign-in is good for. */
+    why: string;
+    signIn: string;
+    /** What the server keeps. It has to be true: see worker/migrations. */
+    what: string;
+    welcome: string;
+    failed: string;
+    off: string;
+    noNet: string;
+    nickname: string;
+    /** The save in the cloud: the word before its time, and what stands there instead of a time. */
+    cloud: string;
+    nothing: string;
+    states: Readonly<Record<Exclude<CloudState, 'off' | 'saved'>, string>>;
+    /** Day and time. */
+    when(d: Date): string;
+    /** A newer career has come from the cloud without a question. */
+    taken: string;
+    /** After a question that ends with a loss: in the cloud, too. */
+    alsoThere: string;
+    spare: string;
+    spareAsk: string;
+    spareText: string;
+    spareYes: string;
+    spareDone: string;
+    signOut: string;
+    signOutDone: string;
+    erase: string;
+    eraseAsk: string;
+    eraseText: string;
+    eraseDone: string;
+    name: {
+      note: string;
+      save: string;
+      bad: string;
+      taken: string;
+      often: string;
+      done(name: string): string;
+    };
+    /** This browser and the cloud have different careers: which one goes on. */
+    two: {
+      title: string;
+      text: string;
+      /** Only one career can be put aside. `career` is `menu.careerGoOn` of the one that is there already. */
+      drops(career: string): string;
+      here: string;
+      there: string;
+      money: string;
+      cars: string;
+      wins: string;
+      saved: string;
+      unknown: string;
+      pick: string;
+      later: string;
+      kept: string;
+    };
   };
 
   town: {

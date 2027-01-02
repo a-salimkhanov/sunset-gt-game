@@ -1,4 +1,5 @@
 import type { PerspectiveCamera, Scene } from 'three';
+import type { LapEvent } from '../game/laps';
 import type { Participant, Session } from '../game/session';
 import type { Action } from '../input/devices';
 import type { SimEvent } from '../sim/types';
@@ -35,6 +36,8 @@ export interface GameModule {
   onSessionStart?(ctx: SessionContext): void;
   /** After every simulation step; `events` are the events of that step only. */
   onStep?(ctx: SessionContext, events: readonly SimEvent[]): void;
+  /** After `onStep` of the step in which the player has completed a lap that may be a record. The `lapEvent` of others says nothing of that. */
+  onLap?(ctx: SessionContext, lap: LapEvent): void;
   /** Before every rendered frame; participants' `state` is already interpolated. */
   onFrame?(ctx: SessionContext, dt: number): void;
   /** A key or button. Return true to keep it from the app and the modules after this one. */
