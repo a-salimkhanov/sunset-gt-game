@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { shelf } from '../../src/ghost';
 import { T } from '../../src/i18n';
-import { Game, ID, fake, settle, specOf, swift } from './game';
+import { Game, ID, fake, specOf, swift } from './game';
 import { seen } from './view';
 
 vi.mock('../../src/render/cars', () => import('./view'));
@@ -15,7 +15,7 @@ describe('the table of times', () => {
     const game = new Game();
     await game.start(specOf('piko'));
     await game.cross(2);
-    await settle(2200);
+    await game.rest();
     return game;
   };
 
@@ -71,10 +71,9 @@ describe('the table of times', () => {
     fake.delay = 60;
     const game = new Game();
     game.ghosts.meet('best');
-    await game.start(specOf('piko'));
+    void game.start(specOf('piko'));
     game.ghosts.meet('none');
     await game.start(specOf('piko'));
-    await settle(250);
     await game.cross();
     expect([game.ghosts.now.name, game.ghosts.now.gap, seen.state]).toEqual([null, null, null]);
     expect(game.ctx.scene.children).toHaveLength(0);

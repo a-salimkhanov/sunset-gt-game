@@ -10,7 +10,7 @@ import { el } from '../dom';
 import { Screen } from '../front';
 import { button } from '../kit';
 import { item } from '../nav';
-import { challenge, painted } from './quick';
+import { challenge, chosen, painted } from './quick';
 
 /** A line of the table. Without a server there are only the player's own, and a car may have no time yet. */
 interface Line {
@@ -35,8 +35,8 @@ export class TimesScreen extends Screen {
   /** The chosen line. */
   private at = 0;
 
-  /** `car` null: any. */
-  constructor(front: Screen['front'], private track = front.app.track.data.id, private car: string | null = null) {
+  /** Opens at the track of the last quick race; `car` null: any. */
+  constructor(front: Screen['front'], private track = chosen().track, private car: string | null = null) {
     super(front, 'board');
   }
 

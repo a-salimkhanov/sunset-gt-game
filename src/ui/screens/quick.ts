@@ -26,7 +26,7 @@ let last: QuickSetup | null = null;
 /** Taken from the table of times, for as long as the page is open. */
 let rival: Rival | null = null;
 
-const chosen = (): QuickSetup => last ?? readSetup(load('quick', null));
+export const chosen = (): QuickSetup => last ?? readSetup(load('quick', null));
 
 function choose(s: Partial<QuickSetup>): QuickSetup {
   save('quick', (last = { ...chosen(), ...s }));

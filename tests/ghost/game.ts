@@ -26,9 +26,18 @@ export class Game {
   readonly said: string[] = [];
   readonly laps: number[] = [];
   ctx!: SessionContext;
+  private readonly work: Promise<unknown>[] = [];
 
   constructor() {
-    this.ghosts.say = (text) => this.said.push(text);
+    const { ghosts, work } = this, load = ghosts['load'].bind(ghosts), store = ghosts['store'].bind(ghosts);
+    ghosts.say = (text) => this.said.push(text);
+    ghosts['load'] = (...a) => (work.push(load(...a)), work.at(-1) as Promise<void>);
+    ghosts['store'] = (...a) => (work.push(store(...a)), work.at(-1) as Promise<void>);
+  }
+
+  /** Waits for what the module does on its own after a start and after a lap: a busy machine takes its time over it. */
+  async rest(): Promise<void> {
+    await Promise.all(this.work);
   }
 
   async start(spec: CarSpec, skill = 0.72, rivals = 0): Promise<void> {
@@ -37,7 +46,7 @@ export class Game {
     const session = new Session(track, line, [{ spec, driver: new KeyboardBot(spec, skill, 12, 1, line), grid: rivals }, ...field], rivals ? { laps: 3, countdown: 3 } : undefined);
     this.ctx = { session, track, scene: new Scene(), camera: new PerspectiveCamera(), focus: session.participants[0], view: 'chase', covered: false, playback: null } as unknown as SessionContext;
     this.ghosts.onSessionStart(this.ctx);
-    await settle(20);
+    await this.rest();
   }
 
   step(): void {
@@ -64,7 +73,7 @@ export class Game {
 
   draw(alpha = 1): void {
     this.ctx.session.blend(alpha);
-    this.ghosts.onFrame(this.ctx, 1 / 60);
+    this.ghosts.onFrame(this.ctx);
   }
 }
 

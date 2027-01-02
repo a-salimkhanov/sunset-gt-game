@@ -33,7 +33,7 @@ const VERTEX = /* glsl */ `
     vUp = ( modelMatrix * vec4( objectNormal, 0.0 ) ).y;
     int circuit = int( kind + 0.5 );
     vTone = circuit == ${Kind.Paint} ? uPaint : sqrt( color.rgb );
-    vLamp = circuit == ${Kind.Tail} ? 0.35 + 0.65 * uBrake : 0.0;
+    vLamp = circuit == ${Kind.Tail} ? 0.55 + 0.45 * uBrake : 0.0;
   }`;
 
 const FRAGMENT = /* glsl */ `
@@ -47,7 +47,8 @@ const FRAGMENT = /* glsl */ `
     float facing = abs( dot( normalize( vNormal_ ), normalize( vEye ) ) );
     float edge = pow( 1.0 - facing, 2.2 );
     vec3 tone = mix( vec3( 0.74, 0.88, 1.0 ), vTone, 0.38 * ( 1.0 - edge ) ) * ( 0.8 + 0.2 * vUp );
-    float cover = 0.27 + 0.6 * edge;
+    // Far ahead it is small and hides nothing, but it has to be found between the lights of a wet street.
+    float cover = mix( 0.32 + 0.56 * edge, 0.82, 0.75 * smoothstep( 9.0, 45.0, length( vEye ) ) );
     tone = mix( tone, vec3( 1.0, 0.16, 0.10 ), vLamp );
     cover = max( cover, 0.9 * vLamp );
     gl_FragColor = vec4( tone, cover * uFade );
@@ -67,26 +68,22 @@ export function seed(): Object3D {
 /** A car that is not there: no shadow of the sun, no light on the road, nothing behind it is hidden. */
 export class GhostView extends CarView {
   private readonly uniforms = { uPaint: { value: new Color() }, uBrake: { value: 0 }, uFade: { value: 1 } };
-  /** Its nearest surface goes into the depth first. Without that the far side and the seats would shine through the door. */
+  /** The nearest surface of the body goes into the depth first. Without that the far side and the seats would shine through the door. */
   private readonly veil = ghostly(this.uniforms, true);
   private readonly skin = ghostly(this.uniforms, false);
-  private readonly pairs: [skin: Mesh, veil: Mesh][] = [];
 
   constructor(spec: CarSpec, source: Object3D, paint: string) {
     super(spec, source, null, paint);
     this.glow.mesh.removeFromParent();
-    const parts: Mesh[] = [];
-    this.root.traverse((o) => {
-      if (o instanceof Mesh && o !== this.contact.mesh) parts.push(o);
-    });
-    for (const mesh of parts) {
-      const veil = new Mesh(mesh.geometry, this.veil);
+    // Every mesh is another order to the graphics card: nobody looks for the brakes of a ghost.
+    for (const hub of this.hubs) for (const o of [...hub.children]) if (!this.wheels.includes(o as Mesh)) hub.remove(o);
+    const veil = new Mesh(this.body.geometry, this.veil);
+    veil.renderOrder = VEIL;
+    this.body.add(veil);
+    for (const mesh of [this.body, this.panes, ...this.wheels]) {
       mesh.material = this.skin;
       mesh.castShadow = mesh.receiveShadow = false;
       mesh.renderOrder = SKIN;
-      veil.renderOrder = VEIL;
-      mesh.add(veil);
-      this.pairs.push([mesh, veil]);
     }
     this.setPaint(paint);
     this.root.visible = false;
@@ -101,8 +98,6 @@ export class GhostView extends CarView {
   override apply(state: CarState): void {
     super.apply(state);
     this.uniforms.uBrake.value = state[S.brake];
-    // A wheel that turns fast has another shape.
-    for (const [skin, veil] of this.pairs) veil.geometry = skin.geometry;
   }
 
   /** `strength` 0..1, less when it stands in the way: in the car of the player, or around the camera. */

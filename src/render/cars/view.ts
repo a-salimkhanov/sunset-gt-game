@@ -48,7 +48,9 @@ const soft = (v: number, most: number): number => most * Math.tanh(v / most);
 export class CarView {
   readonly root = new Group();
   private readonly inner = new Group();
-  private readonly hubs: Group[];
+  protected readonly body: Mesh;
+  protected readonly panes: Mesh;
+  protected readonly hubs: Group[];
   protected readonly wheels: Mesh[];
   private readonly shape: CarGeometry;
   private readonly radius: number;
@@ -82,9 +84,9 @@ export class CarView {
     this.inner.position.set(0, -spec.cgHeight, L * (1 - spec.frontWeight) - L / 2);
     this.contact = new ContactShadow(spec);
     this.glow = new LampGlow(shape, rally);
-    const body = new Mesh(shape.body, solid);
+    const body = (this.body = new Mesh(shape.body, solid));
     body.castShadow = body.receiveShadow = true;
-    const panes = new Mesh(shape.glass, glass);
+    const panes = (this.panes = new Mesh(shape.glass, glass));
     panes.receiveShadow = true;
     panes.renderOrder = 4;
     // The body stands higher on its springs; the wheels stay on the road.

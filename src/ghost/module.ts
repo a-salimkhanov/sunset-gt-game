@@ -62,7 +62,8 @@ export class Ghosts implements GameModule {
   private anew = true;
   private s = 0;
   private way = 0;
-  private result = 0;
+  /** What the last lap was worth, until the new one is `RESULT` old. */
+  private result: number | null = null;
   private readonly frame = makeFrame();
 
   /** Says whom the next session meets, if it is a free drive in a stock car. It holds for that one only. */
@@ -85,7 +86,7 @@ export class Ghosts implements GameModule {
       this.stage.add(this.seed);
       ctx.scene.add(this.stage);
       this.own = this.anew = true;
-      this.result = 0;
+      this.result = null;
     }
     void this.load(ctx, next.who, next.rival);
   }
@@ -150,11 +151,7 @@ export class Ghosts implements GameModule {
     this.done = this.recorder.step(this.state, laps.running ? laps.current : null, lapEvent?.time ?? null);
     if (!this.recorder.began) return;
     this.anew = true;
-    this.result = 0;
-    if (lapEvent && this.ghost) {
-      this.now.gap = lapEvent.time - this.ghost.time;
-      this.result = RESULT;
-    }
+    this.result = lapEvent && this.ghost ? lapEvent.time - this.ghost.time : null;
   }
 
   /** A lap for the records: the same ones that go to `best.<track>.<car>`. */
@@ -188,7 +185,7 @@ export class Ghosts implements GameModule {
     if (answer.better && session === this.session) this.say(T.ghost.placed(answer.place), 4);
   }
 
-  onFrame(ctx: SessionContext, dt: number): void {
+  onFrame(ctx: SessionContext): void {
     if (!this.stage) return;
     const { now, ghost, view } = this, { track } = ctx, { laps, state: me, car } = ctx.focus;
     now.x = now.z = NaN;
@@ -203,7 +200,7 @@ export class Ghosts implements GameModule {
     this.way = !this.anew ? this.way + track.delta(this.s, this.frame.s) : time < 1 ? track.delta(0, this.frame.s) : this.frame.s;
     this.s = this.frame.s;
     this.anew = false;
-    if (this.result > 0) this.result -= dt;
+    if (this.result !== null && time < RESULT) now.gap = this.result;
     // Who drives back over the line has no way behind him that could be compared.
     else now.gap = this.way >= 0 ? time - ghost.when(this.way) : null;
     if (!view) return;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { S } from '../../src/core/carstate';
 import { shelf } from '../../src/ghost';
-import { Game, ID, ghostAt, kept, settle, specOf, swift, track } from './game';
+import { Game, ID, ghostAt, kept, specOf, swift, track } from './game';
 import { seen } from './view';
 
 vi.mock('../../src/render/cars', () => import('./view'));
@@ -37,7 +37,7 @@ describe('the best lap drives along', () => {
     const first = game.laps[0];
     await game.cross();
     expect(now.gap).toBeCloseTo(game.laps[1] - first, 2);
-    await settle(600);
+    await game.rest();
     expect(await kept('piko')).toBe(Math.round(Math.min(...game.laps) * 1000));
   });
 
@@ -51,7 +51,7 @@ describe('the best lap drives along', () => {
     await game.cross();
     expect(game.laps[0] * 1000).toBeGreaterThan(swift.ms);
     expect(game.ghosts.now.gap).toBeCloseTo(game.laps[0] - swift.ms / 1000, 3);
-    await settle(600);
+    await game.rest();
     // A slower lap changes nothing.
     expect(await kept('piko')).toBe(swift.ms);
   });
@@ -103,7 +103,7 @@ describe('which laps count', () => {
     expect(game.ctx.scene.children).toHaveLength(0);
     await game.cross(2);
     expect([game.ghosts.now.gap, seen.state]).toEqual([null, null]);
-    await settle(600);
+    await game.rest();
     expect(await kept('piko')).toBe(Math.round(game.laps[0] * 1000));
   });
 
@@ -112,7 +112,7 @@ describe('which laps count', () => {
     game.ghosts.meet('mine');
     await game.start({ ...specOf('piko'), id: 'piko~7-c1' });
     await game.cross(2);
-    await settle(600);
+    await game.rest();
     expect(game.laps).toHaveLength(1);
     expect(seen.state).toBeNull();
     expect(await shelf.unsent()).toEqual([]);
