@@ -11,6 +11,8 @@ import { CARS, carById } from '../data/cars';
 import { TRACKS } from '../data/tracks';
 import type { RaceRules } from '../game/race';
 import { Session, type Entry } from '../game/session';
+import type { Ghosts } from '../ghost/module';
+import { net } from '../ghost/net';
 import { LANG_KEY, T, onLanguage, preferred, speak } from '../i18n';
 import { Devices, type Action } from '../input/devices';
 import { hints } from '../input/hints';
@@ -60,6 +62,7 @@ export class App {
   readonly showroom: Showroom;
   readonly hud = new Hud();
   readonly modules: GameModule[] = createModules();
+  readonly ghosts = this.modules.find((m) => m.name === 'ghost') as Ghosts;
   readonly front: Front;
   post: PostPipeline;
   settings: Settings = { car: CARS[0].id, automatic: true, tractionControl: 0, look: LOOKS[0], sharpness: SHARPNESS[0], steerBy: STEER_BY[0], ...load<Partial<Settings>>('settings', {}) };
@@ -100,6 +103,7 @@ export class App {
     for (const v of this.venues) v.quality.set(this.settings.sharpness);
     this.post = createPost(this.renderer, this.settings.look);
 
+    this.ghosts.say = (text, seconds) => this.hud.say(text, seconds);
     this.world.enter(this.scene);
     this.showroom = new Showroom(this.world);
     this.front = new Front(this, this.modules.find((m) => m.name === 'career') as CareerModule);
@@ -132,6 +136,8 @@ export class App {
       this.touchBar?.relabel();
       this.front.reread();
     });
+    // The server has answered, or somebody has signed in: pages with a table or a name on them read it again.
+    net.online.watch(() => this.front.reread());
     this.resize();
   }
 
@@ -471,7 +477,9 @@ export class App {
     if (!ctx) return;
     for (const m of this.modules) m.onStep?.(ctx, ctx.session.events);
     const lap = ctx.focus.lapEvent;
-    if (lap?.best && ctx.focus.entry.driver === this.player && this.front.module.job?.records !== false) {
+    if (!lap || ctx.focus.entry.driver !== this.player || this.front.module.job?.records === false) return;
+    for (const m of this.modules) m.onLap?.(ctx, lap);
+    if (lap.best) {
       save(this.bestKey(ctx.focus.car.spec, ctx.track.data.id), lap.time);
       this.hud.say(T.newBest, 3.5);
     }
@@ -493,6 +501,7 @@ export class App {
     this.world.update(this.focus, this.camera, dt, raced);
     for (const m of this.modules) m.onFrame?.(ctx, dt);
     this.hud.update(focus, dt);
+    this.hud.meet(this.ghosts.now, dt);
     this.post.render(this.scene, this.camera);
   }
 

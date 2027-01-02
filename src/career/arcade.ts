@@ -5,6 +5,7 @@ import { CARS, carById } from '../data/cars';
 import { HOME_TRACK, TRACKS } from '../data/tracks';
 import type { RaceRules } from '../game/race';
 import type { Entry } from '../game/session';
+import { WHO, type Who } from '../ghost/who';
 import { gravelKit } from '../sim/gravel';
 import type { CarSpec } from '../sim/spec';
 import type { RacingLine } from '../track/line';
@@ -20,6 +21,8 @@ export interface QuickSetup {
   level: number;
   rivals: number;
   laps: number;
+  /** Who drives along in a free drive. */
+  ghost: Who;
   /** Chosen colour per car. */
   paints: Record<string, string>;
 }
@@ -52,6 +55,8 @@ export function readSetup(raw: unknown): QuickSetup {
     level: LEVELS[r.level as number] ? (r.level as number) : 0,
     rivals: Number.isInteger(r.rivals) ? Math.min(MAX_RIVALS, Math.max(1, r.rivals as number)) : MAX_RIVALS,
     laps: LAPS.includes(r.laps as number) ? (r.laps as number) : 2,
+    // A rival from the table is there for one visit: the table may look different tomorrow.
+    ghost: WHO.includes(r.ghost as Who) && r.ghost !== 'rival' ? (r.ghost as Who) : 'mine',
     paints,
   };
 }

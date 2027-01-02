@@ -100,6 +100,8 @@ export interface Texts extends Numbers {
     career: string;
     careerNew: string;
     careerGoOn(day: number, credits: number, car: string): string;
+    times: string;
+    timesNote: string;
     settings: string;
     settingsNote: string;
     foot: string;
@@ -122,6 +124,38 @@ export interface Texts extends Numbers {
     change: string;
     best(name: string): string;
     kit: string;
+  };
+
+  /** The lap that drives along in a free drive. */
+  ghost: {
+    /** Beside the gap on the road, and before the choice of whom to meet. */
+    name: string;
+    /** Whom to meet: nobody, the player's own best lap, the quickest lap of the table. */
+    who: Readonly<Record<'none' | 'mine' | 'best', string>>;
+    /** On the road: the one from the table could not be had. */
+    lost: string;
+    /** On the road, after a lap that went to the table. */
+    placed(place: number): string;
+  };
+
+  /** The table of lap times. */
+  times: {
+    title: string;
+    note: string;
+    track: string;
+    car: string;
+    /** Instead of the name of a car: the best lap of everybody, whatever he drove. */
+    any: string;
+    /** Starts a drive against the chosen lap, and against one's own. */
+    go: string;
+    own: string;
+    wait: string;
+    lost: string;
+    empty: string;
+    players(n: number): string;
+    /** To whoever has not signed in, or has no name yet: why his laps are not here. */
+    guest: string;
+    nameless: string;
   };
 
   settings: {

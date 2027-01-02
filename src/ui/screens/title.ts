@@ -5,9 +5,10 @@ import { Screen } from '../front';
 import { item } from '../nav';
 import { QuickScreen, painted } from './quick';
 import { SettingsScreen } from './settings';
+import { TimesScreen } from './times';
 import { TownScreen } from './town';
 
-/** First screen of the game: free drive, career, settings. */
+/** First screen of the game: free drive, career, lap times, settings. */
 export class TitleScreen extends Screen {
   constructor(front: Screen['front']) {
     super(front, 'title');
@@ -34,6 +35,7 @@ export class TitleScreen extends Screen {
         'nav.lines', {},
         line('quick', T.menu.quick, T.menu.quickNote, () => this.front.go(new QuickScreen(this.front))),
         line('career', T.menu.career, status, () => this.career()),
+        line('times', T.menu.times, T.menu.timesNote, () => this.front.go(new TimesScreen(this.front))),
         line('settings', T.menu.settings, T.menu.settingsNote, () => this.front.go(new SettingsScreen(this.front))),
       ),
       el('p.foot', {}, T.menu.foot),

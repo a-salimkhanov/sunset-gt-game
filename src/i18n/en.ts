@@ -74,6 +74,8 @@ export const en: Texts = {
     career: 'Career',
     careerNew: '10,000 credits and a first car',
     careerGoOn: (day, credits, car) => `Day ${day}, ${money(credits)}${car ? `, ${car}` : ''}`,
+    times: 'Lap times',
+    timesNote: 'The best laps on every track',
     settings: 'Settings',
     settingsNote: 'Gearbox, driving aids, picture, language',
     foot: 'Made-up cars, made-up roads, the late nineties',
@@ -99,6 +101,29 @@ export const en: Texts = {
     change: 'Change race',
     best: (name) => `Best lap in the ${name}`,
     kit: 'Everyone already has the gravel kit, free of charge',
+  },
+
+  ghost: {
+    name: 'Ghost',
+    who: { none: 'none', mine: 'my best lap', best: 'best on the board' },
+    lost: 'The ghost from the board did not load',
+    placed: (place) => `Place on the board: ${place}`,
+  },
+
+  times: {
+    title: 'Lap times',
+    note: 'Best laps in stock cars',
+    track: 'Track',
+    car: 'Car',
+    any: 'any',
+    go: 'Race this ghost',
+    own: 'Beat your own time',
+    wait: 'Loading the board…',
+    lost: 'The board does not answer',
+    empty: 'Nobody has driven a lap here yet. Be the first!',
+    players: (n) => `Players: ${n}`,
+    guest: 'Laps of players who have signed in go on the board',
+    nameless: 'Choose a name, and your laps go on the board',
   },
 
   settings: {

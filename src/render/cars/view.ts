@@ -49,7 +49,7 @@ export class CarView {
   readonly root = new Group();
   private readonly inner = new Group();
   private readonly hubs: Group[];
-  private readonly wheels: Mesh[];
+  protected readonly wheels: Mesh[];
   private readonly shape: CarGeometry;
   private readonly radius: number;
   private readonly spots: [number, number][];
@@ -59,8 +59,8 @@ export class CarView {
   private readonly lift: number;
 
   readonly materials: CarMaterials;
-  private readonly contact: ContactShadow;
-  private readonly glow: LampGlow;
+  protected readonly contact: ContactShadow;
+  protected readonly glow: LampGlow;
   private travelled = 0;
   private dark = 0;
   /** At night every lamp of the street is asked how it lights this car. */

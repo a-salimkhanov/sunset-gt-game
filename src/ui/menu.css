@@ -831,14 +831,15 @@
     color: var(--amber);
   }
 
-  /* Left and right change what stands between the arrows. */
-
   .setup .choice {
     padding: 0.34em 0.8em 0.4em;
     font-size: 1.6em;
   }
 
-  .setup b i {
+  /* Left and right change what stands between the arrows. */
+
+  .place b i,
+  .choice b i {
     display: inline-block;
     width: 1.1em;
     margin: -0.3em 0;
@@ -860,6 +861,10 @@
 
   .setup .btn {
     align-self: center;
+  }
+
+  .card .btn {
+    font-size: 1.5em;
   }
 
   .keys-note {
@@ -909,6 +914,48 @@
   .tab.cur i,
   .tab.cur span {
     color: var(--amber);
+  }
+
+  /* --------------------------------------------------------------------- times */
+
+  .board .left {
+    width: 42em;
+  }
+
+  .board .line {
+    grid-template-columns: 1.6em minmax(0, 1fr) auto 5em;
+  }
+
+  /* The player's own place stays in sight at the foot of a long table. */
+  .board .line.own {
+    position: sticky;
+    bottom: 0;
+  }
+
+  .board .line.own:not(.on, .cur) {
+    background: var(--paper);
+  }
+
+  .board .line.mine b {
+    color: var(--ember);
+  }
+
+  .board .line.mine.cur b {
+    color: inherit;
+  }
+
+  .board .rows:has(.own) {
+    scroll-padding-bottom: 3.6em;
+  }
+
+  .board .row {
+    align-items: center;
+    gap: 1.6em;
+    margin-top: 0;
+  }
+
+  .board .why {
+    color: var(--faded);
   }
 
   /* ---------------------------------------------------------------------- town */
