@@ -6,8 +6,9 @@
 
 A 3D racing game for the browser in the spirit of the driving games of the late nineties. Eight made-up cars, three
 tracks: Amber Pass, a mountain road at sunset; Neon Bay, a city at night after the rain; Birch Hollow, gravel through
-autumn woods. In a quick race any car goes straight to the grid. In the career you start with 10,000 credits and a used
-car, and there are races, tuning, licences and a dream for half a million.
+autumn woods. In a quick race any car goes straight to the grid. In a free drive the ghost of your best lap drives along, and
+the gap to it stands over the road. In the career you start with 10,000 credits and a used car, and there are races, tuning,
+licences and a dream for half a million.
 
 ![Amber Pass, Neon Bay and Birch Hollow](assets/screens.jpg)
 
