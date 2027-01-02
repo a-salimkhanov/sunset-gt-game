@@ -184,6 +184,7 @@ export const tr: Texts = {
     two: {
       title: 'İki farklı kariyer',
       text: 'Hangisiyle devam edeceğini seç. Öbürü kaybolmaz: bu tarayıcıda kenara konur, “Hesap” ekranından geri getirebilirsin. En iyi turlar ikisinden de kalır.',
+      drops: (career) => `${career}: bu kariyer daha önce kenara konmuştu, silinecek.`,
       here: 'Bu tarayıcıda',
       there: 'Bulutta',
       money: 'Para',

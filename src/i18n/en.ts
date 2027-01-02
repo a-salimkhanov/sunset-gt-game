@@ -193,6 +193,7 @@ export const en: Texts = {
     two: {
       title: 'Two different careers',
       text: 'Choose the one to go on with. The other won’t be lost: it is put aside in this browser, and the Account screen can bring it back. The best laps of both stay.',
+      drops: (career) => `${career}: this career was put aside earlier, and it will be erased.`,
       here: 'In this browser',
       there: 'In the cloud',
       money: 'Money',

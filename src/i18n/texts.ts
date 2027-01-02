@@ -217,6 +217,8 @@ export interface Texts extends Numbers {
     two: {
       title: string;
       text: string;
+      /** Only one career can be put aside. `career` is `menu.careerGoOn` of the one that is there already. */
+      drops(career: string): string;
       here: string;
       there: string;
       money: string;

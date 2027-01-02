@@ -1,4 +1,3 @@
-import { carById } from '../../data/cars';
 import { T } from '../../i18n';
 import { cloud, online } from '../../net';
 import { readNickname } from '../../net/nickname';
@@ -7,7 +6,7 @@ import { el } from '../dom';
 import { Screen, type Front } from '../front';
 import { button } from '../kit';
 import { item } from '../nav';
-import { TwoScreen } from './two';
+import { TwoScreen, inShort } from './two';
 
 /** Sign-in, and what there is with an account: a name for the boards, the save in the cloud, the way out. */
 export class AccountScreen extends Screen {
@@ -62,9 +61,8 @@ export class AccountScreen extends Screen {
   private spare(): HTMLElement[] {
     const t = T.account, { spare } = cloud;
     if (!spare) return [];
-    const { day, credits, cars, current } = spare.career, car = cars.find((c) => c.uid === current);
     return [
-      this.row('spare', t.spare, T.menu.careerGoOn(day, credits, car ? carById(car.model).name : ''), () =>
+      this.row('spare', t.spare, inShort(spare.career), () =>
         this.front.ask(() => ({
           title: T.account.spareAsk, text: T.account.spareText, yes: T.account.spareYes, no: T.cancel,
           onYes: () => void cloud.swap().then((done) => this.front.say(done ? T.account.spareDone : T.settings.importFailed)),

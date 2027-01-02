@@ -23,6 +23,8 @@ export function goOnline(front: Front): void {
     taken(career) {
       if (career) {
         front.reload();
+        const { career: now, app } = front;
+        if (now?.car) void app.showroom.show(now.spec(now.car));
         // Everything below the town shows the career of before.
         if (front.holds(TownScreen)) front.reset(new TitleScreen(front));
         front.say(T.account.taken);

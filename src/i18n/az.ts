@@ -188,6 +188,7 @@ export const az: Texts = {
     two: {
       title: 'İki fərqli karyera',
       text: 'Hansı ilə davam edəcəyini seç. O biri itməyəcək: bu brauzerdə kənara qoyulacaq, onu «Hesab» ekranından qaytarmaq olar. Ən yaxşı dövrələr hər ikisindən qalacaq.',
+      drops: (career) => `${career}: bu karyera əvvəl kənara qoyulub, o silinəcək.`,
       here: 'Bu brauzerdə',
       there: 'Buludda',
       money: 'Pul',
