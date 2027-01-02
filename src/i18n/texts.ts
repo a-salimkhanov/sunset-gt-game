@@ -3,6 +3,7 @@ import type { SteerBy } from '../input/touch';
 import type { SliderKey, Slot } from '../career/tune';
 import type { TestFail } from '../career/licences';
 import type { PaintName } from '../render/cars/paints';
+import type { CloudState } from '../net/cloud';
 import type { Look } from '../render/post';
 import type { Sharpness } from '../render/quality';
 import type { Mode } from '../replay/cameraman';
@@ -165,6 +166,70 @@ export interface Texts extends Numbers {
     keysReset: string;
     keysResetDone: string;
     keysAlready: string;
+  };
+
+  /** Sign-in and the save in the cloud. Nothing of it is shown on a host without a server. */
+  account: {
+    title: string;
+    /** In the settings, for whoever has not signed in, and in place of a name that has not been chosen. */
+    guest: string;
+    nameless: string;
+    /** What a sign-in is good for. */
+    why: string;
+    signIn: string;
+    /** What the server keeps. It has to be true: see worker/migrations. */
+    what: string;
+    welcome: string;
+    failed: string;
+    off: string;
+    noNet: string;
+    nickname: string;
+    /** The save in the cloud: the word before its time, and what stands there instead of a time. */
+    cloud: string;
+    nothing: string;
+    states: Readonly<Record<Exclude<CloudState, 'off' | 'saved'>, string>>;
+    /** Day and time. */
+    when(d: Date): string;
+    /** A newer career has come from the cloud without a question. */
+    taken: string;
+    /** After a question that ends with a loss: in the cloud, too. */
+    alsoThere: string;
+    spare: string;
+    spareAsk: string;
+    spareText: string;
+    spareYes: string;
+    spareDone: string;
+    signOut: string;
+    signOutDone: string;
+    erase: string;
+    eraseAsk: string;
+    eraseText: string;
+    eraseDone: string;
+    name: {
+      note: string;
+      save: string;
+      bad: string;
+      taken: string;
+      often: string;
+      done(name: string): string;
+    };
+    /** This browser and the cloud have different careers: which one goes on. */
+    two: {
+      title: string;
+      text: string;
+      /** Only one career can be put aside. `career` is `menu.careerGoOn` of the one that is there already. */
+      drops(career: string): string;
+      here: string;
+      there: string;
+      money: string;
+      cars: string;
+      wins: string;
+      saved: string;
+      unknown: string;
+      pick: string;
+      later: string;
+      kept: string;
+    };
   };
 
   town: {

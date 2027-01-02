@@ -1,0 +1,18 @@
+// The Worker with accounts on this machine only, with a database of its own and a pretended Google. Not for deploying:
+// every secret in it is pretended too. How to run it: docs/ARCHITECTURE.md, «Онлайн».
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "sunset-gt-on-this-machine",
+  "main": "../../worker/index.ts",
+  "compatibility_date": "2026-05-01",
+  "assets": { "directory": "../../dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "this-machine", "database_id": "this-machine", "migrations_dir": "../../worker/migrations" }],
+  "vars": {
+    "BASIC_AUTH": "test:test",
+    "GOOGLE_CLIENT_ID": "pretended-client-id",
+    "GOOGLE_CLIENT_SECRET": "pretended-client-secret",
+    "GOOGLE_STAND_IN": "http://localhost:5202"
+  }
+}

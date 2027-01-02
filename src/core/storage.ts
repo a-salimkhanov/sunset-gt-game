@@ -10,6 +10,13 @@ export function load<T>(key: string, fallback: T): T {
   }
 }
 
+/** Everybody who wants to hear what this tab changes. Other tabs hear of it through the `storage` event. */
+const listeners = new Set<(key: string, gone: boolean) => void>();
+export function onSave(fn: (key: string, gone: boolean) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 /** False while the browser refuses to keep anything: storage blocked or full. */
 export let saving = true;
 
@@ -17,6 +24,7 @@ export function save(key: string, value: unknown): void {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value));
     saving = true;
+    for (const fn of listeners) fn(key, false);
   } catch {
     // The value lives until the page closes; the career screens say so.
     saving = false;
@@ -26,6 +34,7 @@ export function save(key: string, value: unknown): void {
 export function erase(key: string): void {
   try {
     localStorage.removeItem(PREFIX + key);
+    for (const fn of listeners) fn(key, true);
   } catch {
     // Storage is blocked: nothing was saved either.
   }

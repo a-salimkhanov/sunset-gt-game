@@ -54,7 +54,7 @@ export async function open(w, h, touch = false) {
   gt.app.paused = true;
   if (touch !== win.document.documentElement.classList.contains('touch')) throw new Error('The game has not taken this for a phone');
   const load = (path) => win.eval(`import('/src/${path}.ts')`);
-  const names = { i18n: 'i18n/index', keys: 'input/keys', hints: 'input/hints', title: 'ui/screens/title', quick: 'ui/screens/quick', settings: 'ui/screens/settings', town: 'ui/screens/town', market: 'ui/screens/market', dealer: 'ui/screens/dealer', garage: 'ui/screens/garage', workshop: 'ui/screens/workshop', races: 'ui/screens/races', school: 'ui/screens/school', overlays: 'ui/screens/overlays', drive: 'ui/drive', kit: 'ui/kit', dom: 'ui/dom', series: 'career/series', licences: 'career/licences', tune: 'career/tune', cars: 'data/cars/index', tracks: 'data/tracks/index' };
+  const names = { i18n: 'i18n/index', keys: 'input/keys', hints: 'input/hints', title: 'ui/screens/title', quick: 'ui/screens/quick', settings: 'ui/screens/settings', town: 'ui/screens/town', market: 'ui/screens/market', dealer: 'ui/screens/dealer', garage: 'ui/screens/garage', workshop: 'ui/screens/workshop', races: 'ui/screens/races', school: 'ui/screens/school', overlays: 'ui/screens/overlays', drive: 'ui/drive', kit: 'ui/kit', dom: 'ui/dom', series: 'career/series', licences: 'career/licences', tune: 'career/tune', cars: 'data/cars/index', tracks: 'data/tracks/index', net: 'net/index', account: 'ui/screens/account', two: 'ui/screens/two' };
   mod = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([k, p]) => [k, await load(p)])));
   await win.document.fonts.ready;
   return `${w}x${h}${touch ? ' phone' : ''} ${gt.info()}`;
@@ -107,6 +107,15 @@ const longKeys = () => {
   const names = { steerLeft: 'Backspace', steerRight: 'NumpadEnter', throttle: 'Space', brake: 'NumpadDecimal', handbrake: 'NumpadSubtract', camera: 'NumpadAdd', reset: 'PageDown', restart: 'NumpadMultiply', shiftUp: 'Insert', shiftDown: 'Delete', replay: 'PageUp' };
   for (const [bind, code] of Object.entries(names)) keys.set(bind, code);
 };
+/** A server that is not there: what the screens would know from it. `state` null: a guest. */
+const online = (state, nickname = 'WWWWWWWWWWWWWWWW') => {
+  const { online: o, cloud } = mod.net;
+  Object.assign(o, { accounts: true, me: state && { nickname }, account: state && 'nobody' });
+  const old = career({ only: ['ostra'], credits: 1234567, day: 1288 }).state, now = career().state;
+  Object.assign(cloud, { state: state ?? 'off', question: { own: now, ownSaved: null, cloud: old, cloudSaved: '2026-09-30T09:05:00Z' } });
+  for (const [k, value] of Object.entries({ saved: '2026-09-30T09:05:00Z', spare: { career: old, saved: null } })) Object.defineProperty(cloud, k, { value, configurable: true });
+};
+const offline = () => Object.assign(mod.net.online, { accounts: false, me: null, account: null });
 const press = (key) => {
   const { nav } = gt.app.front;
   const node = nav.find(key);
@@ -155,6 +164,18 @@ function* scenes() {
   for (const look of ['modern', '1999']) for (const sharpness of ['light', 'auto'])
     yield [`settings/${look}-${sharpness}`, () => { career(); Object.assign(gt.app.settings, { look, sharpness, automatic: look === 'modern' }); menu(new mod.settings.SettingsScreen(f())); }];
   yield ['settings/reset', () => { career(); menu(new mod.settings.SettingsScreen(f())); clickItem('reset'); }];
+  yield ['settings/account', () => { online('saved'); menu(new mod.settings.SettingsScreen(f())); }];
+  yield ['settings/guest', () => { online(null); menu(new mod.settings.SettingsScreen(f())); }];
+  yield ['settings/reset-both', () => { online('saved'); menu(new mod.settings.SettingsScreen(f())); clickItem('reset'); }, () => offline()];
+  yield ['account/guest', () => { online(null); menu(new mod.account.AccountScreen(f())); }];
+  for (const state of ['saved', 'waiting', 'offline', 'ask', 'later', 'newer', 'full', 'blocked']) yield [`account/${state}`, () => { online(state, state === 'saved' ? undefined : null); menu(new mod.account.AccountScreen(f())); }];
+  for (const ask of ['erase', 'spare', 'name']) yield [`account/${ask}-ask`, () => { online('saved'); menu(new mod.account.AccountScreen(f())); clickItem(ask); }];
+  yield ['account/two', () => { online('ask'); menu(new mod.two.TwoScreen(f())); }];
+  yield ['account/note', () => { online('saved'); menu(new mod.account.AccountScreen(f())); }, () => {
+    const { name, two, ...t } = T().account;
+    f().say(longest([t.welcome, t.failed, t.off, t.noNet, t.taken, t.spareDone, t.signOutDone, t.eraseDone, name.bad, name.taken, name.often, name.done('WWWWWWWWWWWWWWWW'), two.kept]));
+  }];
+  yield ['account/gone', () => { offline(); menu(); }];
   yield ['town/first', () => { career({ only: [], credits: 10000, day: 1 }); f().greeted = false; menu(new mod.town.TownScreen(f())); }];
   yield ['town/empty', () => { career({ only: [], credits: 10000, day: 1 }); menu(new mod.town.TownScreen(f())); }];
   yield ['town/car', () => { career(); drive('ostra'); menu(new mod.town.TownScreen(f())); }];

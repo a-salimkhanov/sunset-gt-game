@@ -28,6 +28,7 @@ import { makeFrame, type Track } from '../track/track';
 import { el } from '../ui/dom';
 import { Front } from '../ui/front';
 import { Hud } from '../ui/hud';
+import { goOnline } from '../ui/online';
 import { TitleScreen } from '../ui/screens/title';
 import { TouchBar } from '../ui/touchbar';
 import type { GameModule, SessionContext } from './module';
@@ -180,6 +181,7 @@ export class App {
     this.ui.replaceChildren(this.hud.root, this.front.root);
     if (this.touchBar) this.ui.append(this.touchBar.root, this.touchBar.pedals, this.touchBar.turn);
     this.front.reset(new TitleScreen(this.front));
+    goOnline(this.front);
     this.renderer.setAnimationLoop((now: number) => {
       const dt = this.last ? (now - this.last) / 1000 : 0;
       this.last = now;

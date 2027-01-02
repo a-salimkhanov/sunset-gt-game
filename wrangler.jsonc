@@ -1,4 +1,4 @@
-// One way to put the game online: your own Cloudflare account, behind a shared login (worker/index.js).
+// One way to put the game online: your own Cloudflare account, behind a shared login (worker/index.ts).
 //
 //   1. Change "name" below. The address will be https://<name>.<your account>.workers.dev
 //   2. npm run deploy                        build and publish; the first time it asks you to log in
@@ -6,12 +6,28 @@
 //
 //   npm run beta                             the same Worker on this machine; the login is in .dev.vars
 //
+// Accounts and times (optional): players sign in with Google, and their progress and best laps are kept in a database of
+// yours. Without these steps the game shows nothing of it.
+//
+//   1. npx wrangler d1 create my-racing-game     makes the database and prints its id
+//   2. Add it below, next to "assets":
+//        "d1_databases": [{ "binding": "DB", "database_name": "my-racing-game", "database_id": "<the id>", "migrations_dir": "worker/migrations" }],
+//   3. npx wrangler d1 migrations apply DB --remote     makes its tables; again whenever worker/migrations has a new file
+//   4. In the Google Cloud console make an OAuth client of the type "Web application" with the redirect URI
+//      https://<your address>/api/auth/callback. The game asks for "openid profile" only.
+//   5. npx wrangler secret put GOOGLE_CLIENT_ID
+//      npx wrangler secret put GOOGLE_CLIENT_SECRET
+//   6. npm run deploy
+//
+//   For npm run beta: apply the migrations with --local instead of --remote, put both secrets into .dev.vars, and allow
+//   http://localhost:5195/api/auth/callback too. To try everything without Google, see docs/ARCHITECTURE.md, «Онлайн».
+//
 // For an address of your own add "routes": [{ "pattern": "game.example.com", "custom_domain": true }].
-// Settings that should stay out of git go into a copy: npm run deploy -- -c wrangler.mine.jsonc
+// Settings that should stay out of git go into a copy: npm run deploy -- -c wrangler.mine.jsonc (and -c for the others too).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "my-racing-game",
-  "main": "worker/index.js",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-05-01",
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" },
   "workers_dev": true,

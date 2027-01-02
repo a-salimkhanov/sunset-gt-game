@@ -584,10 +584,18 @@
     font-size: 1.7em;
   }
 
+  .settings .choice {
+    padding-block: 0.32em 0.37em;
+  }
+
   /* 1366 x 650 in a browser: the list of keys has to end above the footer. */
-  @media (max-height: 700px) {
+  @media (max-height: 740px) {
+    .settings .sheet {
+      gap: 0.75em;
+    }
+
     .settings .choice {
-      padding-block: 0.2em 0.25em;
+      padding-block: 0.13em 0.18em;
     }
   }
 
@@ -597,6 +605,77 @@
 
   .choice.danger.cur {
     color: var(--amber);
+  }
+
+  /* ------------------------------------------------------------------- account */
+
+  .account .sheet {
+    grid-row: 2 / 4;
+    align-self: start;
+    justify-items: start;
+    width: 50em;
+  }
+
+  .account .sheet > .btn {
+    align-self: start;
+  }
+
+  .sheet .stored {
+    font-size: 1.2em;
+    color: var(--faded);
+  }
+
+  .typed {
+    width: 100%;
+    padding: 0.3em 0.5em 0.36em;
+    border: 0.1em solid var(--ink);
+    border-radius: 0;
+    background: #fff;
+    color: var(--ink);
+    /* An iPhone zooms into a field with smaller letters. */
+    font: 700 max(16px, 2em) / 1.2 var(--font);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .typed:focus {
+    outline: 0.12em solid var(--ember);
+  }
+
+  .ask.two {
+    width: min(58em, 94vw);
+  }
+
+  .careers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.4em;
+  }
+
+  .career {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 0.9em;
+    align-content: start;
+    justify-items: start;
+  }
+
+  .career dl {
+    width: 100%;
+    font-size: 1.5em;
+  }
+
+  .career dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.8em;
+    padding: 0.16em 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .career dd {
+    font-weight: 700;
+    text-align: right;
   }
 
   .binds {
