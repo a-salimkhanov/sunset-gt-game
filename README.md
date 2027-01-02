@@ -17,7 +17,7 @@ and it runs on phones.
 
 ## Run it
 
-You need [Node.js](https://nodejs.org) 22.12 or newer.
+You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```
 npm install
@@ -40,7 +40,8 @@ npm run dev        # http://localhost:5180
 | Esc | Start | menu, and pause on the road |
 
 You can change the keys in Settings. On a phone, hold it on its side and turn it like a steering wheel; gas and brake are
-pedals on the screen. Your progress is saved in the browser, and Settings can write it to a file and read it back.
+pedals on the screen. Your progress is saved in the browser, and Settings can write it to a file and read it back. Where the
+game runs with [accounts](#accounts-and-times-optional), you can also sign in and go on with it on another device.
 
 ## Make your own version
 
@@ -59,13 +60,15 @@ Where things are:
 | `src/career` | money, races, licences, tuning |
 | `src/sim`, `src/ai` | how the cars drive, and the rivals |
 | `src/track`, `src/render`, `src/audio` | the road with everything around it, the picture, the sound |
+| `src/net`, `worker` | accounts, saves in the cloud and lap times: the game's side and the server |
 | `tools/blender` | the scripts that build the car models (`npm run models`, needs Blender) |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how it all fits together. It is in Russian; an AI assistant reads it
 well and can translate it for you.
 
 More commands: `npm run report` (figures for every car and a lap of the autopilot), `npm run medals` (medal times),
-`npm run economy` (the pace of the career), `npm run sound` (figures for the sounds).
+`npm run economy` (the pace of the career), `npm run sound` (figures for the sounds), `npm run pace` (the lap times below
+which the server believes nobody).
 
 ## Put it online
 
@@ -73,6 +76,20 @@ More commands: `npm run report` (figures for every car and a lap of the autopilo
 
 `npm run deploy` is one ready-made way: it publishes the game to your own Cloudflare account behind a shared login. Until
 you set the login, nobody gets in. Choose a name first; [wrangler.jsonc](wrangler.jsonc) says how.
+
+### Accounts and times (optional)
+
+The same Worker can let players sign in with Google. Then their progress follows them to other devices, and their best laps
+go on a board for every track. Nobody has to sign in, and without this setup the game shows nothing of it.
+
+It needs a D1 database, which Cloudflare's free plan includes, and an OAuth client from the Google Cloud console.
+[wrangler.jsonc](wrangler.jsonc) lists the steps: create the database, apply the migrations from
+[worker/migrations](worker/migrations), set the secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and deploy. The
+redirect URI for Google is `https://<your address>/api/auth/callback`.
+
+The server keeps the number Google gives each player, the nickname they chose, their progress and their best laps. It never
+stores a name, an email address or a photo from Google. A player can erase everything on the Account screen. If you run it
+for other people, telling them about this is up to you.
 
 ## Licence
 
