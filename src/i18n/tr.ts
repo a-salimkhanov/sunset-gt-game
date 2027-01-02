@@ -65,6 +65,8 @@ export const tr: Texts = {
     career: 'Kariyer',
     careerNew: '10.000 kredi ve ilk araba',
     careerGoOn: (day, credits, car) => `${day}. gün, ${money(credits)}${car ? `, ${car}` : ''}`,
+    times: 'Tur süreleri',
+    timesNote: 'Her pistte en iyi turlar',
     settings: 'Ayarlar',
     settingsNote: 'Vites, sürüş yardımları, görüntü, dil',
     foot: 'Hayali arabalar, hayali yollar, doksanların sonu',
@@ -90,6 +92,29 @@ export const tr: Texts = {
     change: 'Başka yarış',
     best: (name) => `${name} ile en iyi tur`,
     kit: 'Çakıl kiti herkeste zaten takılı, bedava',
+  },
+
+  ghost: {
+    name: 'Hayalet',
+    who: { none: 'yok', mine: 'en iyi turum', best: 'tablonun en iyisi' },
+    lost: 'Tablodaki hayalet yüklenmedi',
+    placed: (place) => `Tablodaki yerin: ${place}`,
+  },
+
+  times: {
+    title: 'Tur süreleri',
+    note: 'Fabrika çıkışı arabalarla en iyi turlar',
+    track: 'Pist',
+    car: 'Araba',
+    any: 'hepsi',
+    go: 'Onunla yarış',
+    own: 'Kendi süreni geç',
+    wait: 'Tablo yükleniyor…',
+    lost: 'Tablo yanıt vermiyor',
+    empty: 'Burada henüz kimse tur atmadı. İlk sen ol!',
+    players: (n) => `Oyuncu: ${n}`,
+    guest: 'Tabloya oyuna giriş yapanların turları girer',
+    nameless: 'Bir ad seç, turların tabloya girsin',
   },
 
   settings: {

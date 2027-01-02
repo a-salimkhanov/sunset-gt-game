@@ -1,7 +1,7 @@
 import { shelf } from '../ghost';
 import { ask, told, type Ask } from './ask';
 import { Cloud } from './cloud';
-import type { Board, Me, MeAnswer, Online, Refusal, RefusalAnswer, TimeAnswer } from './types';
+import type { Board, GhostShelf, Me, MeAnswer, Online, Refusal, RefusalAnswer, TimeAnswer } from './types';
 
 /** The server as the game sees it. On a host without one it stays as it is here: no accounts, nobody signed in. */
 export class Client implements Online {
@@ -13,7 +13,7 @@ export class Client implements Online {
   private readonly watchers = new Set<() => void>();
   private sending = false;
 
-  constructor(private readonly ask: Ask, private readonly ghosts: () => typeof shelf) {}
+  constructor(private readonly ask: Ask, private readonly ghosts: () => GhostShelf) {}
 
   watch(fn: () => void): () => void {
     this.watchers.add(fn);

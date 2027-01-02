@@ -524,6 +524,13 @@
     margin: 6.5vh 0 0 -1.6em;
   }
 
+  /* 1366 x 650 in a browser: four lines and the small print below them. */
+  @media (max-height: 700px) {
+    .lines {
+      margin-top: 3.5vh;
+    }
+  }
+
   .lines button {
     display: grid;
     gap: 0.1em;
@@ -910,14 +917,15 @@
     color: var(--amber);
   }
 
-  /* Left and right change what stands between the arrows. */
-
   .setup .choice {
     padding: 0.34em 0.8em 0.4em;
     font-size: 1.6em;
   }
 
-  .setup b i {
+  /* Left and right change what stands between the arrows. */
+
+  .place b i,
+  .choice b i {
     display: inline-block;
     width: 1.1em;
     margin: -0.3em 0;
@@ -939,6 +947,10 @@
 
   .setup .btn {
     align-self: center;
+  }
+
+  .card .btn {
+    font-size: 1.5em;
   }
 
   .keys-note {
@@ -988,6 +1000,51 @@
   .tab.cur i,
   .tab.cur span {
     color: var(--amber);
+  }
+
+  /* --------------------------------------------------------------------- times */
+
+  .board .left {
+    width: 42em;
+  }
+
+  .board .line {
+    grid-template-columns: minmax(1.6em, auto) minmax(0, 1fr) auto 5em;
+    /* Ten lines and the player's own fit without a scroll bar. */
+    padding-block: 0.25em 0.31em;
+  }
+
+  /* The player's own place stays in sight at the foot of a long table. */
+  .board .line.own {
+    position: sticky;
+    bottom: 0;
+    border-top: 2px solid var(--ink);
+  }
+
+  .board .line.own:not(.on, .cur) {
+    background: var(--paper);
+  }
+
+  .board .line.mine b {
+    color: var(--ember);
+  }
+
+  .board .line.mine.cur b {
+    color: inherit;
+  }
+
+  .board .rows:has(.own) {
+    scroll-padding-bottom: 3.2em;
+  }
+
+  .board .row {
+    align-items: center;
+    gap: 1.6em;
+    margin-top: 0;
+  }
+
+  .board .why {
+    color: var(--faded);
   }
 
   /* ---------------------------------------------------------------------- town */

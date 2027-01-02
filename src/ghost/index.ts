@@ -1,7 +1,4 @@
-import type { GhostShelf } from '../net/types';
+import { Shelf } from './shelf';
 
-/** Nothing is recorded yet. */
-export const shelf: GhostShelf = {
-  unsent: async () => [],
-  sent: async () => {},
-};
+/** The ghosts of this browser. `src/net` asks for it too, so nothing here may ask for `src/net`: see module.ts for the rest. */
+export const shelf = new Shelf();

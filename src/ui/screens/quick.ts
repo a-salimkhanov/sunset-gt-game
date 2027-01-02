@@ -3,36 +3,63 @@ import { paintsOf } from '../../career/catalog';
 import { peaks } from '../../career/measure';
 import { dressed } from '../../career/tune';
 import { load, save } from '../../core/storage';
-import { CARS } from '../../data/cars';
+import { CARS, carById } from '../../data/cars';
 import { TRACKS, trackById } from '../../data/tracks';
 import { formatTime } from '../../game/laps';
+import { net } from '../../ghost/net';
+import type { Rival, Who } from '../../ghost/who';
 import { T } from '../../i18n';
 import { hints } from '../../input/hints';
 import type { CarSpec } from '../../sim/spec';
+import { arrows, choice, turn } from '../choice';
 import { el, svg } from '../dom';
 import { QuickDrive } from '../drive';
 import { figures, show } from '../figures';
-import { Screen } from '../front';
+import { Screen, type Front } from '../front';
 import { MAKER_COLOR, button, paintName } from '../kit';
 import { trackShape } from '../map';
 import { item } from '../nav';
-
-/** The value `dir` steps further in a list that has no ends. */
-const turn = <V>(list: readonly V[], now: V, dir: number): V => list[(list.indexOf(now) + dir + list.length) % list.length];
+import { TimesScreen } from './times';
 
 /** The choice of this visit: it outlives the screen even if the browser keeps nothing. */
 let last: QuickSetup | null = null;
+/** Taken from the table of times, for as long as the page is open. */
+let rival: Rival | null = null;
+
+export const chosen = (): QuickSetup => last ?? readSetup(load('quick', null));
+
+function choose(s: Partial<QuickSetup>): QuickSetup {
+  save('quick', (last = { ...chosen(), ...s }));
+  return last;
+}
 
 /** The colour a car was last driven in here, or its own. */
-export function painted(car: CarSpec): CarSpec {
-  const { paints } = last ?? readSetup(load('quick', null));
-  return { ...car, paint: paints[car.id] ?? car.paint };
+export const painted = (car: CarSpec): CarSpec => ({ ...car, paint: chosen().paints[car.id] ?? car.paint });
+
+/** Whom a free drive may meet there: the table needs a server, and its rival belongs to one track. */
+function company(track: string): Who[] {
+  return ['none', 'mine', ...(net.online.accounts ? (['best'] as const) : []), ...(rival?.track === track ? (['rival'] as const) : [])];
+}
+
+/** The choice, or the player's own ghost where that one cannot come. */
+const met = ({ ghost, track }: QuickSetup): Who => (company(track).includes(ghost) ? ghost : 'mine');
+
+async function freeDrive({ app }: Front, car: CarSpec, setup: QuickSetup): Promise<void> {
+  await app.goTo(setup.track);
+  app.ghosts.meet(met(setup), rival);
+  await app.start(dressed(car, trackById(setup.track)));
+}
+
+/** From the table of times straight to the road, against that lap or against one's own. */
+export function challenge(front: Front, track: string, car: string, against: Rival | null): Promise<void> {
+  if (against) rival = against;
+  return freeDrive(front, painted(carById(car)), choose({ track, race: false, ghost: against ? 'rival' : 'mine' }));
 }
 
 /** A race or a free drive with any car, no progress. The last choice stands ready: Enter on the car starts right away. */
 export class QuickScreen extends Screen {
   private index: number;
-  private setup: QuickSetup = last ?? readSetup(load('quick', null));
+  private setup = chosen();
 
   constructor(front: Screen['front']) {
     super(front, 'quick');
@@ -46,6 +73,9 @@ export class QuickScreen extends Screen {
 
   override enter(): void {
     this.front.app.showroom.pose({ x: -0.07, y: 0.04, dist: 13 });
+    // The table of times may have sent the player elsewhere in the meantime.
+    this.setup = chosen();
+    this.index = Math.max(0, CARS.findIndex((c) => c.id === this.front.app.settings.car));
     this.present();
   }
 
@@ -64,16 +94,13 @@ export class QuickScreen extends Screen {
   }
 
   private change(s: Partial<QuickSetup>): void {
-    this.setup = last = { ...this.setup, ...s };
-    save('quick', this.setup);
+    this.setup = choose(s);
     this.refresh();
   }
 
-  private async start(): Promise<void> {
+  private start(): Promise<void> {
     const { front, car, setup } = this;
-    if (setup.race) return new QuickDrive(front, car, setup).begin();
-    await front.app.goTo(setup.track);
-    await front.app.start(dressed(car, trackById(setup.track)));
+    return setup.race ? new QuickDrive(front, car, setup).begin() : freeDrive(front, car, setup);
   }
 
   /** Where and how: the track with its map, then one line per choice. */
@@ -82,22 +109,10 @@ export class QuickScreen extends Screen {
     const q = T.quick;
     const { track } = front.app.venueOf(setup.track);
     const shape = trackShape(track, 60);
-    /** A value between two arrows. The row itself goes forward, so only the left one needs a click of its own. */
-    const arrows = (value: string, change: (dir: number) => void): HTMLElement => {
-      const less = el('i', {}, '‹');
-      less.addEventListener('click', (e) => {
-        e.stopPropagation();
-        change(-1);
-      });
-      return el('b', {}, less, value, el('i', {}, '›'));
-    };
     const place = (dir: number): void => this.change({ track: turn(TRACKS.map((t) => t.id), setup.track, dir) });
-    const choice = (key: string, label: string, value: string, change: ((dir: number) => void) | null): HTMLElement => {
-      const node = el(`button.choice${change ? '' : '.mute'}` as 'button', { type: 'button', tabindex: '-1' }, el('span', {}, label), change ? arrows(value, change) : el('b', {}, value));
-      return change ? item(node, { key, pick: () => change(1), slide: change }) : node;
-    };
     const only = (change: (dir: number) => void): ((dir: number) => void) | null => (setup.race ? change : null);
     const counts = Array.from({ length: MAX_RIVALS }, (_, i) => i + 1);
+    const who = met(setup);
     return el('section.sheet.setup', {},
       item(el(`button.place${track.data.road === 'gravel' ? '.dirt' : ''}` as 'button', { type: 'button', tabindex: '-1' },
         svg('svg', { viewBox: `${shape.x} ${shape.z} ${shape.w} ${shape.h}` }, svg('path', { d: shape.d, class: 'casing' }), svg('path', { d: shape.d, class: 'road' })),
@@ -107,7 +122,9 @@ export class QuickScreen extends Screen {
       { key: 'track', pick: () => place(1), slide: place }),
       el('div.choices', {},
         choice('mode', q.mode, setup.race ? q.race : q.free, () => this.change({ race: !setup.race })),
-        choice('level', q.level, q.levels[setup.level], only((dir) => this.change({ level: turn(LEVELS.map((_, i) => i), setup.level, dir) }))),
+        setup.race
+          ? choice('level', q.level, q.levels[setup.level], (dir) => this.change({ level: turn(LEVELS.map((_, i) => i), setup.level, dir) }))
+          : choice('ghost', T.ghost.name, who === 'rival' ? rival!.nickname : T.ghost.who[who], (dir) => this.change({ ghost: turn(company(setup.track), who, dir) })),
         choice('rivals', q.rivals, String(setup.rivals), only((dir) => this.change({ rivals: turn(counts, setup.rivals, dir) }))),
         choice('laps', q.laps, String(setup.laps), only((dir) => this.change({ laps: turn(LAPS, setup.laps, dir) })))),
       // The sheet stands between half of the cars and their colours: left from here leads to them.
@@ -160,6 +177,7 @@ export class QuickScreen extends Screen {
         ),
         paints,
         el('p.record', {}, `${T.quick.best(car.name)}: ${formatTime(this.front.app.bestLap(car, this.setup.track))}`),
+        button('times', T.menu.times, () => this.front.go(new TimesScreen(this.front, this.setup.track, car.id)), 'plain'),
       ),
       this.race(),
       cards,

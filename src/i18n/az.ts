@@ -69,6 +69,8 @@ export const az: Texts = {
     career: 'Karyera',
     careerNew: '10 000 kredit və ilk maşın',
     careerGoOn: (day, credits, car) => `${ordinal(day)} gün, ${money(credits)}${car ? `, ${car}` : ''}`,
+    times: 'Dövrə vaxtları',
+    timesNote: 'Hər trassada ən yaxşı dövrələr',
     settings: 'Ayarlar',
     settingsNote: 'Sürətlər qutusu, sürücüyə kömək, görüntü, dil',
     foot: 'Uydurma maşınlar, uydurma yollar, doxsanların sonu',
@@ -94,6 +96,29 @@ export const az: Texts = {
     change: 'Başqa yarış',
     best: (name) => `${name} ilə ən yaxşı dövrə`,
     kit: 'Çınqıl dəsti artıq hamıda var, pulsuz',
+  },
+
+  ghost: {
+    name: 'Xəyalət',
+    who: { none: 'yoxdur', mine: 'mənim ən yaxşım', best: 'cədvəldə ən yaxşı' },
+    lost: 'Cədvəldəki xəyalət yüklənmədi',
+    placed: (place) => `Cədvəldə yerin: ${place}`,
+  },
+
+  times: {
+    title: 'Dövrə vaxtları',
+    note: 'Zavod maşınlarında ən yaxşı dövrələr',
+    track: 'Trassa',
+    car: 'Maşın',
+    any: 'istənilən',
+    go: 'Onunla yarış',
+    own: 'Öz vaxtını keç',
+    wait: 'Cədvəl yüklənir…',
+    lost: 'Cədvəl cavab vermir',
+    empty: 'Burada hələ heç kim dövrə vurmayıb. Birinci ol!',
+    players: (n) => `Oyunçu: ${n}`,
+    guest: 'Cədvələ oyuna daxil olanların dövrələri düşür',
+    nameless: 'Ad seç, dövrələrin cədvələ düşsün',
   },
 
   settings: {

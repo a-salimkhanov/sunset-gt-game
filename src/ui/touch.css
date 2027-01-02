@@ -101,7 +101,8 @@
 }
 
 .touch .lamps,
-.touch .aim {
+.touch .aim,
+.touch .gap {
   top: var(--below);
 }
 

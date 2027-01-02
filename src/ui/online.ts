@@ -41,10 +41,8 @@ export function goOnline(front: Front): void {
     if (top instanceof TwoScreen && !cloud.question) front.back();
     else if (top instanceof AccountScreen) top.refresh();
   });
-  online.watch(() => {
-    if (!online.account) void cloud.hear(null, 0);
-    front.reread();
-  });
+  // The pages themselves are read again by the app.
+  online.watch(() => void (online.account || cloud.hear(null, 0)));
   onSave((key, gone) => cloud.changed(key, gone));
 
   let last = -Infinity, none = false, arrived = back === 'in';

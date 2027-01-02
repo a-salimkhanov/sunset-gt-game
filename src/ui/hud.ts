@@ -3,6 +3,7 @@ import { load } from '../core/storage';
 import { formatTime } from '../game/laps';
 import { hundredths, type TestRun } from '../career/licences';
 import type { Participant, Session } from '../game/session';
+import type { Company } from '../ghost/module';
 import { T } from '../i18n';
 import { hints } from '../input/hints';
 import { el, setText, svg } from './dom';
@@ -26,6 +27,9 @@ const arc = (from: number, to: number, r: number): string => {
 
 /** Text changes at most this often, s: repainting it every frame costs whole milliseconds. */
 const TEXT_PERIOD = 0.045;
+
+/** The gap to a ghost changes this often, s: hundredths that run with the clock cannot be read. */
+const GAP_PERIOD = 0.2;
 
 /** Seconds the green lamps stay after the start. */
 const GREEN = 1.3;
@@ -80,6 +84,12 @@ export class Hud {
   private aimText = '';
   private clockAt = -1;
   private raceBlock: RaceBlock | null = null;
+  /** How far the ghost is ahead or behind, and where it is on the map. */
+  private readonly gapName = el('span');
+  private readonly gapTime = el('b');
+  private readonly gapBox = el('div.gap', {}, this.gapName, this.gapTime);
+  private readonly ghostDot = el('i.ghost');
+  private gapIn = 0;
   /** Seconds the player has been standing still. */
   private idle = 0;
   /** Words that stay on the glass from the start to the end, and where they come from. */
@@ -103,6 +113,7 @@ export class Hud {
       this.map,
       this.lamps,
       this.aim,
+      this.gapBox,
       this.message,
       el('div.cluster', {}, this.dial, el('div.readout', {}, this.speed, label('.unit', () => T.units.speed)), el('div.gearbox', {}, this.gear, this.mode)),
     );
@@ -144,7 +155,7 @@ export class Hud {
       svg('path', { d: shape.d, class: 'road' }),
       svg('line', { x1: track.px[0] - lx * 26, y1: track.pz[0] - lz * 26, x2: track.px[0] + lx * 26, y2: track.pz[0] + lz * 26, class: 'line' }),
     );
-    this.map.replaceChildren(view, this.dot);
+    this.map.replaceChildren(view, this.ghostDot, this.dot);
     this.textIn = 0;
     this.message.classList.remove('on');
     this.messageLeft = 0;
@@ -153,7 +164,7 @@ export class Hud {
     this.idle = 0;
     this.times.hidden = false;
     this.times.classList.remove('short');
-    this.raceBox.hidden = this.testBox.hidden = this.lamps.hidden = this.aim.hidden = true;
+    this.raceBox.hidden = this.testBox.hidden = this.lamps.hidden = this.aim.hidden = this.gapBox.hidden = this.ghostDot.hidden = true;
   }
 
   /** Everything that is not written anew in every frame, in the language of now. A message that is up runs out by itself. */
@@ -162,7 +173,7 @@ export class Hud {
     if (this.raceBlock) setText(this.field, T.hud.of(this.raceBlock.session.participants.length));
     if (this.testCard) this.testBox.replaceChildren(...this.testCard());
     this.clockAt = -1;
-    this.textIn = 0;
+    this.textIn = this.gapIn = 0;
   }
 
   /** Switches the overlay to a race. Call after `attach`. */
@@ -247,6 +258,23 @@ export class Hud {
     setText(this.clock, seconds(run.time));
     const shown = hundredths(run.time);
     this.testBox.querySelectorAll('.medals span').forEach((n, i) => n.classList.toggle('gone', shown > medals[i]));
+  }
+
+  /** Once a frame: the ghost that drives along, if there is one. */
+  meet({ gap, name, x, z }: Company, dt: number): void {
+    this.ghostDot.hidden = Number.isNaN(x);
+    if (!this.ghostDot.hidden) {
+      const [mx, my] = this.toMap(x, z);
+      this.ghostDot.style.transform = `translate(${mx.toFixed(2)}cqw, ${my.toFixed(2)}cqw)`;
+    }
+    const shown = !this.gapBox.hidden;
+    this.gapBox.hidden = gap === null;
+    if (gap === null || ((this.gapIn -= dt) > 0 && shown)) return;
+    this.gapIn = GAP_PERIOD;
+    const off = Math.round(gap * 100);
+    setText(this.gapName, name ?? T.ghost.name);
+    setText(this.gapTime, `${off < 0 ? '−' : off ? '+' : ''}${T.decimal(Math.abs(off) / 100, 2)}`);
+    this.gapBox.classList.toggle('ahead', off < 0);
   }
 
   say(text: string, seconds = 2.2): void {

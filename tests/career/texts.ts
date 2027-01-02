@@ -14,6 +14,8 @@ const SAMPLES: Record<string, (t: Texts) => string[]> = {
   helpShort: (t) => [t.helpShort('WASD', 'C', 'R')],
   'menu.careerGoOn': (t) => [t.menu.careerGoOn(3, 1200, 'Piko'), t.menu.careerGoOn(1, 1200, '')],
   'quick.best': (t) => [t.quick.best('Piko')],
+  'ghost.placed': (t) => [t.ghost.placed(3)],
+  'times.players': (t) => [t.times.players(12)],
   'garage.bought': (t) => [t.garage.bought(3, 5000)],
   'garage.record': (t) => [t.garage.record(0, 0), t.garage.record(1, 1), t.garage.record(5, 2)],
   'garage.sellAsk': (t) => [t.garage.sellAsk('Piko')],
